@@ -1,0 +1,84 @@
+// Copyright (c) ZenlessCombat. All Rights Reserved.
+
+#include "ZCGameMode.h"
+
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
+#include "ZCBaseEnemy.h"
+#include "ZCPlayerCharacter.h"
+#include "ZCLogChannels.h"
+
+AZCGameMode::AZCGameMode()
+{
+	// 默认 Pawn 用项目角色；PlayerController 暂用引擎默认实现
+	DefaultPawnClass = AZCPlayerCharacter::StaticClass();
+
+	// 测试目标默认用敌人基类
+	DebugTargetClass = AZCBaseEnemy::StaticClass();
+}
+
+void AZCGameMode::StartPlay()
+{
+	Super::StartPlay();
+
+	if (bSpawnDebugTarget)
+	{
+		SpawnDebugTarget();
+	}
+
+#if !UE_BUILD_SHIPPING
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 10.0f, FColor::Cyan,
+			TEXT("[ZC 阶段一] WASD 移动 / 鼠标转视角 / 空格跳跃 / 左键攻击测试目标"));
+	}
+#endif
+}
+
+void AZCGameMode::SpawnDebugTarget()
+{
+	UWorld* World = GetWorld();
+	if (!World || !DebugTargetClass)
+	{
+		return;
+	}
+
+	// 已有目标（或已失效但存在）时不再重复生成
+	if (SpawnedDebugTarget.IsValid())
+	{
+		return;
+	}
+
+	APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!PlayerPawn)
+	{
+		UE_LOG(LogZC, Warning, TEXT("[GameMode] 找不到玩家 Pawn，跳过测试目标生成"));
+		return;
+	}
+
+	// 生成在玩家正前方；朝向面对玩家，方便观察受击表现
+	const FVector SpawnLocation = PlayerPawn->GetActorLocation()
+		+ PlayerPawn->GetActorForwardVector() * DebugTargetDistance;
+
+	const FRotator SpawnRotation = FRotator(
+		0.0f,
+		(PlayerPawn->GetActorLocation() - SpawnLocation).Rotation().Yaw,
+		0.0f);
+
+	FActorSpawnParameters SpawnParameters;
+	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	AActor* SpawnedActor = World->SpawnActor<AActor>(DebugTargetClass, SpawnLocation, SpawnRotation, SpawnParameters);
+	if (!SpawnedActor)
+	{
+		UE_LOG(LogZC, Warning, TEXT("[GameMode] 测试目标生成失败"));
+		return;
+	}
+
+	SpawnedDebugTarget = SpawnedActor;
+
+	UE_LOG(LogZC, Log, TEXT("[GameMode] 已在玩家前方 %.0f 处生成测试目标 %s"),
+		DebugTargetDistance, *SpawnedActor->GetName());
+}

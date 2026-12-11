@@ -1,0 +1,26 @@
+// Copyright (c) ZenlessCombat. All Rights Reserved.
+
+#include "ZCGameplayTags.h"
+
+/**
+ * FNativeGameplayTag 的实际定义点。
+ * 每个标签在模块启动时注册一次，模块卸载时自动注销；
+ * 第三个参数是编辑器里看到的注释，方便策划/程序对齐语义。
+ */
+namespace ZCGameplayTags
+{
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(InputTag_Move, "InputTag.Move", "移动输入（Axis2D）");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(InputTag_Look, "InputTag.Look", "视角输入（Axis2D）");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(InputTag_Jump, "InputTag.Jump", "跳跃输入");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(InputTag_Attack, "InputTag.Attack", "普攻输入");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Test_MeleeAttack, "Ability.Test.MeleeAttack", "阶段一测试用近战攻击技能");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Attacking, "State.Attacking", "攻击中，用于技能互斥");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Hit, "State.Hit", "受击硬直");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Dead, "State.Dead", "已死亡");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage, "Data.Damage", "SetByCaller：本次伤害数值");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Effect_Damage_Melee, "Effect.Damage.Melee", "近战伤害效果（表现层用）");
+}

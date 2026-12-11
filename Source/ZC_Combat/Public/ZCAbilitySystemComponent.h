@@ -1,0 +1,35 @@
+// Copyright (c) ZenlessCombat. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "AbilitySystemComponent.h"
+#include "ZCAbilitySystemComponent.generated.h"
+
+/**
+ * 项目专用 ASC。
+ *
+ * 目前只做两件事，后续阶段按需扩展：
+ *   1. 统一授予技能的入口（避免各角色自己写重复逻辑）
+ *   2. 修正单机场景下的网络复制设置
+ *
+ * 未来会加入：技能与输入 Tag 的绑定表、技能冷却/资源查询缓存、
+ * 以及连携技的排队激活接口。
+ */
+UCLASS()
+class ZC_COMBAT_API UZCAbilitySystemComponent : public UAbilitySystemComponent
+{
+	GENERATED_BODY()
+
+public:
+	UZCAbilitySystemComponent();
+
+	/** 授予单个技能，已授予则忽略 */
+	void GrantAbility(TSubclassOf<UGameplayAbility> AbilityClass);
+
+	/** 批量授予技能（角色初始化时调用） */
+	void GrantAbilities(const TArray<TSubclassOf<UGameplayAbility>>& AbilityClasses);
+
+	/** 按技能类激活，返回是否成功激活（阶段一无输入资产时由代码直接调用） */
+	bool TryActivateAbilityByClassSafe(TSubclassOf<UGameplayAbility> AbilityClass);
+};

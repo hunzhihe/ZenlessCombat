@@ -1,0 +1,52 @@
+// Copyright (c) ZenlessCombat. All Rights Reserved.
+
+#include "ZCAbilitySystemComponent.h"
+
+#include "AbilitySystemGlobals.h"
+#include "GameplayAbilitySpec.h"
+#include "ZCLogChannels.h"
+
+UZCAbilitySystemComponent::UZCAbilitySystemComponent()
+{
+	// 单机项目：不参与网络复制，避免无谓的带宽与激活预测开销
+	SetIsReplicatedByDefault(false);
+
+	// 阶段一不使用 GameplayCue 的批量转发，保持默认即可；
+	// 后续 ZC_Presentation 接管表现时再统一打开。
+}
+
+void UZCAbilitySystemComponent::GrantAbility(TSubclassOf<UGameplayAbility> AbilityClass)
+{
+	if (!AbilityClass)
+	{
+		UE_LOG(LogZCCombat, Warning, TEXT("[ASC] GrantAbility 收到空技能类，已忽略"));
+		return;
+	}
+
+	// GrantAbility 内部会对同类技能做去重，重复调用不会叠加授予
+	FGameplayAbilitySpec Spec(AbilityClass, 1, INDEX_NONE, this);
+	GiveAbility(Spec);
+
+	UE_LOG(LogZCCombat, Verbose, TEXT("[ASC] 已授予技能 %s"), *AbilityClass->GetName());
+}
+
+void UZCAbilitySystemComponent::GrantAbilities(const TArray<TSubclassOf<UGameplayAbility>>& AbilityClasses)
+{
+	for (const TSubclassOf<UGameplayAbility>& AbilityClass : AbilityClasses)
+	{
+		GrantAbility(AbilityClass);
+	}
+}
+
+bool UZCAbilitySystemComponent::TryActivateAbilityByClassSafe(TSubclassOf<UGameplayAbility> AbilityClass)
+{
+	if (!AbilityClass)
+	{
+		return false;
+	}
+
+	const bool bActivated = TryActivateAbilityByClass(AbilityClass);
+	UE_LOG(LogZCCombat, Verbose, TEXT("[ASC] 尝试激活 %s：%s"),
+		*AbilityClass->GetName(), bActivated ? TEXT("成功") : TEXT("失败（可能未授予或被 Tag 阻塞）"));
+	return bActivated;
+}

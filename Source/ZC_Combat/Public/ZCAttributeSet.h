@@ -1,0 +1,71 @@
+// Copyright (c) ZenlessCombat. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "AttributeSet.h"
+// 属性访问器宏（GAMEPLAYATTRIBUTE_*）内部依赖 ASC 的完整类型声明
+#include "AbilitySystemComponent.h"
+#include "ZCAttributeSet.generated.h"
+
+/** 属性访问器：生成 Get/Set/Init 与 FGameplayAttribute 静态函数 */
+#define ZC_ATTRIBUTE_ACCESSORS(ClassName, PropertyName) \
+	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(ClassName, PropertyName) \
+	GAMEPLAYATTRIBUTE_VALUE_GETTER(PropertyName) \
+	GAMEPLAYATTRIBUTE_VALUE_SETTER(PropertyName) \
+	GAMEPLAYATTRIBUTE_VALUE_INITTER(PropertyName)
+
+/**
+ * 角色基础属性集。
+ *
+ * 阶段一只包含战斗闭环必需的四项：
+ *   Health / MaxHealth —— 生命值，Health 被限制在 [0, MaxHealth]
+ *   Attack             —— 攻击力，参与伤害计算
+ *   Defense            —— 防御力，参与伤害计算
+ *
+ * 注意：所有属性修改都必须走 GameplayEffect，不要直接改字段，
+ * 否则 PreAttributeChange / PostGameplayEffectExecute 不会触发，削减与死亡判定会漏。
+ */
+UCLASS()
+class ZC_COMBAT_API UZCAttributeSet : public UAttributeSet
+{
+	GENERATED_BODY()
+
+public:
+	UZCAttributeSet();
+
+	// ---------------- 生命 ----------------
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
+	FGameplayAttributeData Health;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
+	FGameplayAttributeData MaxHealth;
+
+	// ---------------- 攻击 / 防御 ----------------
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
+	FGameplayAttributeData Attack;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
+	FGameplayAttributeData Defense;
+
+	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Health)
+	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, MaxHealth)
+	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Attack)
+	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Defense)
+
+	/**
+	 * 属性即将变化时调用：在这里做范围裁剪。
+	 * 这里改的是"最终值"，不会写回 BaseValue，所以每次修改都要重新裁一次。
+	 */
+	virtual void PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue) override;
+
+	/**
+	 * GameplayEffect 结算之后调用：阶段一在这里处理死亡判定与调试输出。
+	 * 注意：该函数只在"由 GE 引起"的修改后触发，直接 SetHealth 不会进来。
+	 */
+	virtual void PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data) override;
+
+private:
+	/** 把数值钳制在合法区间，避免出现负血或超上限 */
+	void ClampAttribute(const FGameplayAttribute& Attribute, float& NewValue) const;
+};

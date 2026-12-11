@@ -1,0 +1,239 @@
+// Copyright (c) ZenlessCombat. All Rights Reserved.
+
+#include "ZCPlayerCharacter.h"
+
+#include "Camera/CameraComponent.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "InputAction.h"
+#include "InputCoreTypes.h"
+#include "InputMappingContext.h"
+#include "InputModifiers.h"
+#include "ZCAttributeSet.h"
+#include "ZCAbilitySystemComponent.h"
+#include "ZCCombatComponent.h"
+#include "ZCLogChannels.h"
+#include "ZCTestMeleeAbility.h"
+
+AZCPlayerCharacter::AZCPlayerCharacter()
+{
+	// 摇臂：挂在胶囊体上，随控制器 Pitch 但不随角色朝向
+	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
+	CameraBoom->SetupAttachment(RootComponent);
+	CameraBoom->TargetArmLength = CameraBoomLength;
+	CameraBoom->bUsePawnControlRotation = true;
+	CameraBoom->bEnableCameraLag = true;
+	CameraBoom->CameraLagSpeed = 12.0f;
+
+	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
+	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
+	FollowCamera->bUsePawnControlRotation = false;
+
+	// 战斗组件：攻击判定与伤害结算
+	CreateDefaultSubobject<UZCCombatComponent>(TEXT("CombatComponent"));
+
+	// 阶段一：默认授予测试近战技能
+	DefaultAbilities.Add(UZCTestMeleeAbility::StaticClass());
+
+	// 玩家角色移动稍快，便于验证手感
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->MaxWalkSpeed = 650.0f;
+	}
+}
+
+void AZCPlayerCharacter::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+
+	// 输入资产必须在绑定（SetupPlayerInputComponent）之前准备好
+	CreateRuntimeInputAssets();
+}
+
+void AZCPlayerCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// 兜底：某些启动路径下 PawnClientRestart 早于输入子系统就绪
+	AddDefaultMappingContext();
+}
+
+void AZCPlayerCharacter::PawnClientRestart()
+{
+	Super::PawnClientRestart();
+
+	// 标准的"客户端 Pawn 就绪"时机：这里挂映射上下文最稳
+	AddDefaultMappingContext();
+}
+
+void AZCPlayerCharacter::CreateRuntimeInputAssets()
+{
+	if (MoveAction || LookAction || JumpAction || AttackAction)
+	{
+		return;
+	}
+
+	MoveAction = NewObject<UInputAction>(this, TEXT("IA_Move"));
+	MoveAction->ValueType = EInputActionValueType::Axis2D;
+
+	LookAction = NewObject<UInputAction>(this, TEXT("IA_Look"));
+	LookAction->ValueType = EInputActionValueType::Axis2D;
+
+	JumpAction = NewObject<UInputAction>(this, TEXT("IA_Jump"));
+	JumpAction->ValueType = EInputActionValueType::Boolean;
+
+	AttackAction = NewObject<UInputAction>(this, TEXT("IA_Attack"));
+	AttackAction->ValueType = EInputActionValueType::Boolean;
+
+	DefaultMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Default"));
+
+	// —— WASD 映射到 Axis2D ——
+	// 说明：Axis2D 的 X 表示左右、Y 表示前后。
+	// W/S 的原生输入是"X 轴 +1"，需要 Swizzle(YXZ) 把它换到 Y 轴；
+	// S 还要先取反；A 直接取反即可，D 不用任何修饰。
+	auto MapMoveKey = [this](const FKey& Key, bool bNegate, bool bSwizzle)
+	{
+		FEnhancedActionKeyMapping& Mapping = DefaultMappingContext->MapKey(MoveAction, Key);
+
+		if (bNegate)
+		{
+			UInputModifierNegate* NegateModifier = NewObject<UInputModifierNegate>(this);
+			Mapping.Modifiers.Add(NegateModifier);
+		}
+
+		if (bSwizzle)
+		{
+			UInputModifierSwizzleAxis* SwizzleModifier = NewObject<UInputModifierSwizzleAxis>(this);
+			SwizzleModifier->Order = EInputAxisSwizzle::YXZ;
+			Mapping.Modifiers.Add(SwizzleModifier);
+		}
+	};
+
+	MapMoveKey(EKeys::W, /*bNegate=*/false, /*bSwizzle=*/true);
+	MapMoveKey(EKeys::S, /*bNegate=*/true, /*bSwizzle=*/true);
+	MapMoveKey(EKeys::A, /*bNegate=*/true, /*bSwizzle=*/false);
+	MapMoveKey(EKeys::D, /*bNegate=*/false, /*bSwizzle=*/false);
+
+	// —— 鼠标视角 ——
+	// Mouse2D 本身就是二维轴，不需要修饰
+	DefaultMappingContext->MapKey(LookAction, EKeys::Mouse2D);
+
+	// —— 跳跃 / 攻击 ——
+	DefaultMappingContext->MapKey(JumpAction, EKeys::SpaceBar);
+	DefaultMappingContext->MapKey(AttackAction, EKeys::LeftMouseButton);
+
+	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已生成运行时输入资产（WASD / 鼠标 / 空格 / 左键）"));
+}
+
+void AZCPlayerCharacter::AddDefaultMappingContext()
+{
+	if (bMappingContextAdded || !DefaultMappingContext)
+	{
+		return;
+	}
+
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController)
+	{
+		return;
+	}
+
+	ULocalPlayer* LocalPlayer = PlayerController->GetLocalPlayer();
+	if (!LocalPlayer)
+	{
+		return;
+	}
+
+	if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem =
+		ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LocalPlayer))
+	{
+		InputSubsystem->AddMappingContext(DefaultMappingContext, 0);
+		bMappingContextAdded = true;
+
+		UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已挂载默认输入映射上下文"));
+	}
+}
+
+void AZCPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+
+	// 输入资产若尚未创建（例如直接被放置进关卡），这里补一次
+	CreateRuntimeInputAssets();
+
+	UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	if (!EnhancedInput)
+	{
+		UE_LOG(LogZCCharacter, Error, TEXT("[输入] 输入组件不是 EnhancedInputComponent，请检查 DefaultInput.ini 配置"));
+		return;
+	}
+
+	if (MoveAction)
+	{
+		EnhancedInput->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AZCPlayerCharacter::Input_Move);
+	}
+	if (LookAction)
+	{
+		EnhancedInput->BindAction(LookAction, ETriggerEvent::Triggered, this, &AZCPlayerCharacter::Input_Look);
+	}
+	if (JumpAction)
+	{
+		EnhancedInput->BindAction(JumpAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_JumpStarted);
+		EnhancedInput->BindAction(JumpAction, ETriggerEvent::Completed, this, &AZCPlayerCharacter::Input_JumpCompleted);
+	}
+	if (AttackAction)
+	{
+		EnhancedInput->BindAction(AttackAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_AttackStarted);
+	}
+}
+
+void AZCPlayerCharacter::Input_Move(const FInputActionValue& Value)
+{
+	const FVector2D MoveValue = Value.Get<FVector2D>();
+	if (!Controller || MoveValue.IsNearlyZero())
+	{
+		return;
+	}
+
+	// 只取控制器的 Yaw：相机俯仰不应影响移动方向
+	const FRotator YawRotation(0.0f, Controller->GetControlRotation().Yaw, 0.0f);
+	const FVector ForwardDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
+	const FVector RightDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
+
+	AddMovementInput(ForwardDirection, MoveValue.Y);
+	AddMovementInput(RightDirection, MoveValue.X);
+}
+
+void AZCPlayerCharacter::Input_Look(const FInputActionValue& Value)
+{
+	const FVector2D LookValue = Value.Get<FVector2D>();
+
+	// 鼠标 Y 轴原生方向与"抬头"相反，这里取反以符合直觉
+	AddControllerYawInput(LookValue.X * LookSensitivity);
+	AddControllerPitchInput(-LookValue.Y * LookSensitivity);
+}
+
+void AZCPlayerCharacter::Input_JumpStarted(const FInputActionValue& Value)
+{
+	Jump();
+}
+
+void AZCPlayerCharacter::Input_JumpCompleted(const FInputActionValue& Value)
+{
+	StopJumping();
+}
+
+void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
+{
+	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
+	if (!ASC)
+	{
+		return;
+	}
+
+	// 阶段一：直接按类激活测试技能；阶段二会改为按输入 Tag 走技能绑定表
+	ASC->TryActivateAbilityByClassSafe(UZCTestMeleeAbility::StaticClass());
+}

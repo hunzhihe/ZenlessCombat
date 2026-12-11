@@ -1,0 +1,92 @@
+// Copyright (c) ZenlessCombat. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "InputActionValue.h"
+#include "ZCBaseCharacter.h"
+#include "ZCPlayerCharacter.generated.h"
+
+class UCameraComponent;
+class UInputAction;
+class UInputMappingContext;
+class USpringArmComponent;
+
+/**
+ * 玩家角色。
+ *
+ * 阶段一负责三件事：
+ *   1. 相机与移动（第三人称，鼠标控制视角）
+ *   2. Enhanced Input 的输入映射与绑定
+ *   3. 把"攻击"输入转成技能激活
+ *
+ * 关于输入资产：正式做法是在编辑器里做 IA_/IMC_ 资产。
+ * 但目前工程还没有任何输入资产，为了阶段一能立刻跑起来，
+ * 这里在运行时用 C++ 构造等价的 InputAction / MappingContext（见 CreateRuntimeInputAssets）。
+ * 等美术/策划做出资产后，把 DefaultMappingContext 换成资产引用即可，输入绑定代码不用改。
+ */
+UCLASS()
+class ZC_CHARACTERS_API AZCPlayerCharacter : public AZCBaseCharacter
+{
+	GENERATED_BODY()
+
+public:
+	AZCPlayerCharacter();
+
+	virtual void PostInitializeComponents() override;
+	virtual void BeginPlay() override;
+	virtual void PawnClientRestart() override;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+protected:
+	// ---------------- 输入处理 ----------------
+	void Input_Move(const FInputActionValue& Value);
+	void Input_Look(const FInputActionValue& Value);
+	void Input_JumpStarted(const FInputActionValue& Value);
+	void Input_JumpCompleted(const FInputActionValue& Value);
+	void Input_AttackStarted(const FInputActionValue& Value);
+
+	/** 运行时构造输入资产（阶段一临时方案，见类注释） */
+	void CreateRuntimeInputAssets();
+
+	/** 把默认映射上下文挂到本地玩家输入子系统 */
+	void AddDefaultMappingContext();
+
+	// ---------------- 组件 ----------------
+	/** 相机摇臂：控制第三人称距离与碰撞回避 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Camera")
+	TObjectPtr<USpringArmComponent> CameraBoom;
+
+	/** 跟随相机 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Camera")
+	TObjectPtr<UCameraComponent> FollowCamera;
+
+	// ---------------- 运行时输入资产 ----------------
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> MoveAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> LookAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> JumpAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> AttackAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputMappingContext> DefaultMappingContext;
+
+	// ---------------- 手感参数 ----------------
+	/** 鼠标灵敏度 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Input", meta = (ClampMin = "0.01"))
+	float LookSensitivity = 1.0f;
+
+	/** 摇臂长度 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Camera", meta = (ClampMin = "50.0"))
+	float CameraBoomLength = 400.0f;
+
+private:
+	/** 映射上下文是否已添加，避免重复添加 */
+	bool bMappingContextAdded = false;
+};

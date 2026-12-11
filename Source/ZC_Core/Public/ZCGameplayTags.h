@@ -1,0 +1,41 @@
+// Copyright (c) ZenlessCombat. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "NativeGameplayTags.h"
+
+/**
+ * 项目原生 Gameplay Tag 集中声明。
+ *
+ * 采用 UE5 的 FNativeGameplayTag：标签在模块加载时自动注册，
+ * 不需要在 DefaultGameplayTags.ini 里手写字符串，避免拼错和不同步。
+ * 命名遵循 A.B.C 层级，第一段表示归属域（InputTag / Ability / State / Data / Effect）。
+ */
+namespace ZCGameplayTags
+{
+	// ---------- 输入（Enhanced Input 与技能输入绑定共用） ----------
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputTag_Move);
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputTag_Look);
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputTag_Jump);
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputTag_Attack);
+
+	// ---------- 能力分类 ----------
+	/** 测试用近战普攻（阶段一验证技能链路） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Test_MeleeAttack);
+
+	// ---------- 战斗状态 ----------
+	/** 正在攻击：用于互斥判定，避免一次攻击里重复触发同一招式 */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Attacking);
+	/** 受击硬直 */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Hit);
+	/** 已死亡 */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dead);
+
+	// ---------- SetByCaller 数据通道 ----------
+	/** 伤害数值通道，GameplayEffect 通过它读取本次伤害 */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage);
+
+	// ---------- 效果 / 表现 ----------
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Effect_Damage_Melee);
+}

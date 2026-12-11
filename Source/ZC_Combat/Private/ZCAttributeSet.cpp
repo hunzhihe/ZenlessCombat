@@ -1,0 +1,83 @@
+// Copyright (c) ZenlessCombat. All Rights Reserved.
+
+#include "ZCAttributeSet.h"
+
+#include "AbilitySystemComponent.h"
+#include "GameplayEffectExtension.h"
+#include "Engine/Engine.h"
+#include "ZCLogChannels.h"
+#include "ZCGameplayTags.h"
+
+UZCAttributeSet::UZCAttributeSet()
+{
+	// 属性初始值。注意这些是 BaseValue，之后应通过 GameplayEffect 修改。
+	InitHealth(100.0f);
+	InitMaxHealth(100.0f);
+	InitAttack(10.0f);
+	InitDefense(2.0f);
+}
+
+void UZCAttributeSet::ClampAttribute(const FGameplayAttribute& Attribute, float& NewValue) const
+{
+	if (Attribute == GetHealthAttribute())
+	{
+		// 生命值不允许为负，也不允许超过当前上限
+		NewValue = FMath::Clamp(NewValue, 0.0f, GetMaxHealth());
+	}
+	else if (Attribute == GetMaxHealthAttribute())
+	{
+		// 上限至少为 1，避免除零与"瞬间死亡"
+		NewValue = FMath::Max(NewValue, 1.0f);
+	}
+	else if (Attribute == GetAttackAttribute() || Attribute == GetDefenseAttribute())
+	{
+		// 攻防不允许为负，否则伤害公式会出现反向加血
+		NewValue = FMath::Max(NewValue, 0.0f);
+	}
+}
+
+void UZCAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
+{
+	Super::PreAttributeChange(Attribute, NewValue);
+	ClampAttribute(Attribute, NewValue);
+}
+
+void UZCAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data)
+{
+	Super::PostGameplayEffectExecute(Data);
+
+	// 只关心生命值变化：这里做最终裁剪、调试输出与死亡判定
+	if (Data.EvaluatedData.Attribute != GetHealthAttribute())
+	{
+		return;
+	}
+
+	// GE 结算后 Health 仍可能越界（PreAttributeChange 不写回 BaseValue），再裁一次
+	SetHealth(FMath::Clamp(GetHealth(), 0.0f, GetMaxHealth()));
+
+	UAbilitySystemComponent& TargetASC = Data.Target;
+	AActor* TargetAvatar = TargetASC.GetAvatarActor();
+	const FString TargetName = TargetAvatar ? TargetAvatar->GetName() : TEXT("Unknown");
+
+	UE_LOG(LogZCCombat, Log, TEXT("[伤害结算] 目标=%s 剩余生命=%.1f / %.1f"),
+		*TargetName, GetHealth(), GetMaxHealth());
+
+#if !UE_BUILD_SHIPPING
+	// 阶段一还没有 HUD，先用屏幕调试信息给出即时反馈，方便 PIE 里肉眼验收
+	if (GEngine && TargetAvatar)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 3.0f, FColor::Yellow,
+			FString::Printf(TEXT("[ZC] %s 受到 %.1f 伤害，剩余 %.1f / %.1f"),
+				*TargetName,
+				Data.EvaluatedData.Magnitude < 0.0f ? -Data.EvaluatedData.Magnitude : Data.EvaluatedData.Magnitude,
+				GetHealth(), GetMaxHealth()));
+	}
+#endif
+
+	// 死亡：阶段一只打标记并记录日志，后续由角色模块负责播放死亡表现
+	if (GetHealth() <= 0.0f && !TargetASC.HasMatchingGameplayTag(ZCGameplayTags::State_Dead))
+	{
+		TargetASC.AddLooseGameplayTag(ZCGameplayTags::State_Dead);
+		UE_LOG(LogZCCombat, Log, TEXT("[死亡] %s 生命值归零"), *TargetName);
+	}
+}
