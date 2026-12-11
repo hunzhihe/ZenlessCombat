@@ -32,6 +32,7 @@ void UZCAbilitySystemComponent::GrantAbility(TSubclassOf<UGameplayAbility> Abili
 
 void UZCAbilitySystemComponent::GrantAbilities(const TArray<TSubclassOf<UGameplayAbility>>& AbilityClasses)
 {
+	// 逐个授予；GrantAbility 内部已做空指针检查与去重，这里无需再判断
 	for (const TSubclassOf<UGameplayAbility>& AbilityClass : AbilityClasses)
 	{
 		GrantAbility(AbilityClass);

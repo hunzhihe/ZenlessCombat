@@ -1,5 +1,15 @@
 // Copyright (c) ZenlessCombat. All Rights Reserved.
 
+/**
+ * 玩家角色实现。
+ *
+ * 输入链路（阶段一）：
+ *   鼠标/键盘 → EnhancedInputComponent → 绑定函数 → 移动组件 / 技能激活
+ *
+ * 输入资产在 PostInitializeComponents 里用 C++ 构造（CreateRuntimeInputAssets），
+ * 这样在没有任何 .uasset 输入资源的情况下也能立刻跑通操作；
+ * 资产就绪后替换 DefaultMappingContext 即可，绑定逻辑无需改动。
+ */
 #include "ZCPlayerCharacter.h"
 
 #include "Camera/CameraComponent.h"

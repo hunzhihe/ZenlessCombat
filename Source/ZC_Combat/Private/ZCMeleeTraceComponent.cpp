@@ -1,5 +1,15 @@
 // Copyright (c) ZenlessCombat. All Rights Reserved.
 
+/**
+ * 近战命中判定实现。
+ *
+ * 当前是"一次攻击一次球形扫掠"的简化版：
+ *   起点 = 角色前方偏移点，终点 = 起点 + 攻击距离，用球体扫过这段体积，
+ *   这样比单点射线更不容易漏掉体型较小的目标。
+ *
+ * 阶段二会改为按武器 Socket 逐帧扫掠（上一帧位置 → 当前帧位置），
+ * 以解决快速挥刀时的穿透漏判；接口 SweepOnce 保持不变，调用方无感。
+ */
 #include "ZCMeleeTraceComponent.h"
 
 #include "CollisionQueryParams.h"

@@ -1,5 +1,17 @@
 // Copyright (c) ZenlessCombat. All Rights Reserved.
 
+/**
+ * 战斗组件实现。
+ *
+ * 一次攻击的完整链路：
+ *   角色朝向 → 计算扫描起点/终点 → MeleeTrace 球形扫掠 → 逐目标算伤害 → GE 结算
+ *
+ * 这里刻意不碰动画和表现：
+ *   - 什么时候打、打第几段由技能与连招决定
+ *   - 打中了什么、掉多少血由本组件决定
+ *   - 打中之后放什么特效由表现层订阅事件决定
+ * 三条链路各自独立，改其中一条不会牵动另外两条。
+ */
 #include "ZCCombatComponent.h"
 
 #include "AbilitySystemComponent.h"

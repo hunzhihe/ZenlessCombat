@@ -1,5 +1,17 @@
 // Copyright (c) ZenlessCombat. All Rights Reserved.
 
+/**
+ * 属性集实现。
+ *
+ * 数据的唯一写入口是 GameplayEffect，本文件负责三件事：
+ *   1. 构造时给出各项属性的初始基值（BaseValue）
+ *   2. PreAttributeChange：把即将写入的值裁剪到合法区间
+ *   3. PostGameplayEffectExecute：GE 结算后做最终裁剪、调试输出与死亡状态标记
+ *
+ * 为什么死亡判定放在 PostGameplayEffectExecute 而不是 PreAttributeChange：
+ * PreAttributeChange 只改"待写入值"，不保证一定写入成功；
+ * 只有 PostXXX 才是"已经生效"的确定时机。
+ */
 #include "ZCAttributeSet.h"
 
 #include "AbilitySystemComponent.h"

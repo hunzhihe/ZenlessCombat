@@ -85,6 +85,10 @@ void AZCBaseCharacter::InitializeAbilitySystem()
 		*GetName(), DefaultAbilities.Num(), GetHealth());
 }
 
+// ---------------------------------------------------------------------------
+// 属性读取便捷函数
+// 统一做空判断，避免 UI / AI 在属性集尚未创建时访问导致崩溃
+// ---------------------------------------------------------------------------
 float AZCBaseCharacter::GetHealth() const
 {
 	return AttributeSet ? AttributeSet->GetHealth() : 0.0f;

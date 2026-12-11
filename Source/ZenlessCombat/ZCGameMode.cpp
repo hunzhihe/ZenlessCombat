@@ -1,5 +1,12 @@
 // Copyright (c) ZenlessCombat. All Rights Reserved.
 
+/**
+ * 阶段一 GameMode 实现。
+ *
+ * StartPlay 时会在玩家前方生成一个测试敌人，目的是让"攻击 → 命中 → 扣血"
+ * 这条链路无需手动摆关卡即可验证。正式关卡流程（阶段六）会替换掉这段调试逻辑：
+ * 改为读取关卡配置、控制战斗开始/结束与刷怪，而不是无脑生成一个木桩。
+ */
 #include "ZCGameMode.h"
 
 #include "Engine/Engine.h"
