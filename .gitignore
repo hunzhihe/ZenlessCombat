@@ -74,3 +74,21 @@ Plugins/**/Intermediate/*
 
 # Cache files for the editor to use
 DerivedDataCache/*
+
+# ==============================================================================
+# 动画序列资产（AnimSequence）不纳入版本控制
+# 说明：UE 的资产统一使用 .uasset 扩展名，git 无法按资产类型（AnimSequence /
+#       SkeletalMesh / BlendSpace）过滤，因此这里用「目录约定 + 命名约定」排除。
+# 约定 1：动画序列统一用 SK_<角色>0X_* 命名（当前项目已有命名）
+# 约定 2：新建动画序列建议放在各角色的 Animations 目录下，并以 AS_ 或 Anim_ 开头
+# ==============================================================================
+# 现有约定：混放在 SkeletalMeshes 目录下的动画序列
+Content/**/SkeletalMeshes/SK_*0?_*.uasset
+
+# 目录约定：Animations 目录下的动画序列
+Content/**/Animations/AS_*.uasset
+Content/**/Animations/Anim_*.uasset
+Content/**/Animations/*_Anim.uasset
+
+# 注意：动画蓝图（ABP_*）、混合空间（BS_*）、骨骼（*_Skeleton）、物理资产
+#       （*_PhysicsAsset）等信息量小且需要协作，仍然正常提交。
