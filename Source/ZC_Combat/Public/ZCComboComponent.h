@@ -95,6 +95,35 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo")
 	TObjectPtr<UZCComboDataAsset> ComboData;
 
+	// ---------------- 动画衔接（可选） ----------------
+	// 两种用法二选一，都留空则纯逻辑运行（不播动画）：
+	//   A. 单蒙太奇多 Section：给 ComboMontage 一个蒙太奇，再按段填 SegmentSectionNames
+	//   B. 每段独立蒙太奇：直接按顺序填 SegmentMontages（第 1 段放下标 0）
+
+	/** 单蒙太奇：整段连招共用同一个蒙太奇，靠 Section 切换段 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
+	TSoftObjectPtr<UAnimMontage> ComboMontage;
+
+	/** 与连招段一一对应的 Section 名（单蒙太奇模式下使用；留空则整段播放） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
+	TArray<FName> SegmentSectionNames;
+
+	/** 每段独立蒙太奇（优先于 ComboMontage；某一段留空则回退到单蒙太奇） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
+	TArray<TSoftObjectPtr<UAnimMontage>> SegmentMontages;
+
+	/**
+	 * 是否按段时长缩放播放速率（仅"每段独立蒙太奇"模式生效）。
+	 * 开启后蒙太奇总长会被拉伸/压缩到与该段总时长一致，动画和判定不会错位；
+	 * 关闭后按原速播放，动画比逻辑短时会出现"摆完姿势还站着"。
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
+	bool bSyncMontageRateToSegment = true;
+
+	/** 停蒙太奇时的融合时间（秒） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation", meta = (ClampMin = "0.0"))
+	float MontageBlendOutTime = 0.15f;
+
 	/** 是否打印连招推进日志（调试用） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo")
 	bool bLogComboState = false;
@@ -108,6 +137,23 @@ protected:
 
 	/** 结束收尾：关 Tick、清委托广播 */
 	void FinishCombo(bool bBroadcast);
+
+	// ---------------- 动画 ----------------
+	/** 播放指定段的动画（单蒙太奇切 Section，或播该段独立蒙太奇） */
+	void PlaySegmentAnimation(int32 SegmentIndex);
+
+	/** 停掉连招动画（收招 / 被打断时调用） */
+	void StopComboAnimation();
+
+	/** 取角色网格上的 AnimInstance（没有网格或没有动画实例时返回 nullptr） */
+	class UAnimInstance* GetOwnerAnimInstance() const;
+
+	/** 解析某段应播放的蒙太奇与 Section；找不到返回 nullptr */
+	class UAnimMontage* ResolveSegmentMontage(int32 SegmentIndex, FName& OutSectionName) const;
+
+	/** 当前正在播放的蒙太奇，用于停止时精确指定 */
+	UPROPERTY(Transient)
+	TObjectPtr<class UAnimMontage> PlayingMontage;
 
 	/** 纯逻辑状态机 */
 	FZCComboRuntime Runtime;

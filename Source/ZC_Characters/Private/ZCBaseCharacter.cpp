@@ -3,6 +3,7 @@
 #include "ZCBaseCharacter.h"
 
 #include "AbilitySystemComponent.h"
+#include "Animation/AnimInstance.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -50,6 +51,20 @@ AZCBaseCharacter::AZCBaseCharacter()
 	else
 	{
 		UE_LOG(LogZCCharacter, Warning, TEXT("[角色] 未找到默认骨骼网格，角色将以胶囊体形式出现"));
+	}
+
+	// 动画蓝图：连招蒙太奇要靠 AnimInstance 播放，没有它就只剩逻辑没有动作。
+	// 这里默认指向 Anbi 的 ABP；换角色时同步改路径，或在角色蓝图里覆盖 AnimClass。
+	static ConstructorHelpers::FClassFinder<UAnimInstance> DefaultAnimBlueprintFinder(
+		TEXT("/Game/zzz/Character/Anbi/Animations/ABP_Anbi_Base"));
+
+	if (DefaultAnimBlueprintFinder.Succeeded() && GetMesh())
+	{
+		GetMesh()->SetAnimInstanceClass(DefaultAnimBlueprintFinder.Class);
+	}
+	else
+	{
+		UE_LOG(LogZCCharacter, Warning, TEXT("[角色] 未找到默认动画蓝图，蒙太奇不会播放（连招逻辑仍正常）"));
 	}
 }
 

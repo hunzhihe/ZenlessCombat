@@ -2,7 +2,11 @@
 
 #include "ZCComboComponent.h"
 
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
+#include "GameFramework/Character.h"
 #include "ZCComboDataAsset.h"
 #include "ZCCombatComponent.h"
 #include "ZCLogChannels.h"
@@ -12,6 +16,12 @@ UZCComboComponent::UZCComboComponent()
 	// 连招靠 Tick 推进时间轴：只有连招进行中才需要 Tick，平时保持关闭
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
+
+	// 临时默认：指向工程里现成的那个蒙太奇，保证不建蓝图也能看到动作。
+	// 正式资产就绪后，在角色蓝图里覆盖 ComboMontage / SegmentMontages / SegmentSectionNames 即可，
+	// 或者把这里改成你们的正式路径。
+	ComboMontage = TSoftObjectPtr<UAnimMontage>(
+		FSoftObjectPath(TEXT("/Game/zzz/Character/Anbi/Animations/NewAnimMontage.NewAnimMontage")));
 }
 
 void UZCComboComponent::BeginPlay()
@@ -20,6 +30,13 @@ void UZCComboComponent::BeginPlay()
 
 	// 提前缓存，避免第一次攻击时再找组件
 	GetCombatComponent();
+
+	// 没配动画时给一次明确提示：连招照常能打，只是没有动作
+	if (ComboMontage.IsNull() && SegmentMontages.Num() == 0)
+	{
+		UE_LOG(LogZCCombat, Warning,
+			TEXT("[连招动画] 未配置蒙太奇：请给 ComboMontage（单蒙太奇+Section）或 SegmentMontages（每段一个）赋值，连招逻辑不受影响"));
+	}
 }
 
 TArray<FZCComboSegment> UZCComboComponent::ResolveSegments() const
@@ -58,6 +75,9 @@ bool UZCComboComponent::StartCombo()
 	}
 
 	SetComponentTickEnabled(true);
+
+	// 先起动画再广播，监听方在回调里查询时动画已经在播
+	PlaySegmentAnimation(Runtime.GetCurrentSegmentIndex());
 	OnSegmentStarted.Broadcast(Runtime.GetCurrentSegmentIndex());
 
 	if (bLogComboState)
@@ -106,6 +126,9 @@ void UZCComboComponent::CancelCombo()
 
 void UZCComboComponent::FinishCombo(bool bBroadcast)
 {
+	// 先停动画：避免收招后蒙太奇继续播，留下"空挥"动作
+	StopComboAnimation();
+
 	Runtime.Stop();
 	SetComponentTickEnabled(false);
 
@@ -152,9 +175,10 @@ void UZCComboComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 		}
 	}
 
-	// 2) 进入新的一段
+	// 2) 进入新的一段：换动画，再广播
 	if (Events.bSegmentStarted)
 	{
+		PlaySegmentAnimation(Events.StartedSegmentIndex);
 		OnSegmentStarted.Broadcast(Events.StartedSegmentIndex);
 
 		if (bLogComboState)
@@ -180,4 +204,146 @@ float UZCComboComponent::GetCurrentDamageMultiplier() const
 {
 	const FZCComboSegment* Segment = Runtime.GetCurrentSegment();
 	return Segment ? Segment->DamageMultiplier : 1.0f;
+}
+
+// ---------------------------------------------------------------------------
+// 动画衔接
+//
+// 设计取舍：连招时序归状态机（前摇/窗口/收招由数据决定），动画只负责"看起来对"。
+// 因此这里做两件事：
+//   1. 段开始时播对应动画
+//   2. 需要时按段时长缩放播放速率，让蒙太奇长度贴合逻辑时长
+// 反过来（让动画 Notify 驱动判定）需要每段蒙太奇都配窗口 Notify，
+// 阶段二后半段接动画之后再考虑，届时只需把 AttackWindow Notify 转成调用
+// CombatComponent->PerformMeleeAttack，状态机不用改。
+// ---------------------------------------------------------------------------
+
+UAnimInstance* UZCComboComponent::GetOwnerAnimInstance() const
+{
+	const ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner());
+	if (!OwnerCharacter)
+	{
+		return nullptr;
+	}
+
+	const USkeletalMeshComponent* MeshComponent = OwnerCharacter->GetMesh();
+	return MeshComponent ? MeshComponent->GetAnimInstance() : nullptr;
+}
+
+UAnimMontage* UZCComboComponent::ResolveSegmentMontage(int32 SegmentIndex, FName& OutSectionName) const
+{
+	OutSectionName = NAME_None;
+
+	// 方案 B：每段独立蒙太奇优先
+	if (SegmentMontages.IsValidIndex(SegmentIndex) && !SegmentMontages[SegmentIndex].IsNull())
+	{
+		return SegmentMontages[SegmentIndex].LoadSynchronous();
+	}
+
+	// 方案 A：单蒙太奇 + Section 名
+	UAnimMontage* Montage = ComboMontage.IsNull() ? nullptr : ComboMontage.LoadSynchronous();
+	if (!Montage)
+	{
+		return nullptr;
+	}
+
+	if (SegmentSectionNames.IsValidIndex(SegmentIndex) && SegmentSectionNames[SegmentIndex] != NAME_None)
+	{
+		// 显式配置的段名优先
+		OutSectionName = SegmentSectionNames[SegmentIndex];
+	}
+	else if (Montage->GetNumSections() > 1 && SegmentIndex < Montage->GetNumSections())
+	{
+		// 未显式配置时按 Section 顺序自动对应：
+		// 只要在蒙太奇里按"第 1 段 → 第 5 段"的顺序排好 Section，不用填任何名字
+		OutSectionName = Montage->GetSectionName(SegmentIndex);
+	}
+
+	return Montage;
+}
+
+void UZCComboComponent::PlaySegmentAnimation(int32 SegmentIndex)
+{
+	UAnimInstance* AnimInstance = GetOwnerAnimInstance();
+	if (!AnimInstance)
+	{
+		// 没有骨骼网格或没挂 AnimBP 时不报错：纯逻辑仍然可以跑
+		return;
+	}
+
+	FName SectionName = NAME_None;
+	UAnimMontage* Montage = ResolveSegmentMontage(SegmentIndex, SectionName);
+	if (!Montage)
+	{
+		if (bLogComboState)
+		{
+			UE_LOG(LogZCCombat, Verbose, TEXT("[连招动画] 第 %d 段没有配置蒙太奇，跳过播放"), SegmentIndex + 1);
+		}
+		return;
+	}
+
+	// 已经在播旧动画时先停掉，避免两层蒙太奇在同槽位叠加
+	if (PlayingMontage && AnimInstance->Montage_IsPlaying(PlayingMontage))
+	{
+		AnimInstance->Montage_Stop(0.08f, PlayingMontage);
+	}
+
+	// 仅"每段独立蒙太奇"模式做时长对齐：单蒙太奇模式下整段长度不代表该段长度
+	const bool bUsingSegmentMontage =
+		SegmentMontages.IsValidIndex(SegmentIndex) && !SegmentMontages[SegmentIndex].IsNull();
+
+	float PlayRate = 1.0f;
+	if (bUsingSegmentMontage && bSyncMontageRateToSegment && Montage->GetPlayLength() > KINDA_SMALL_NUMBER)
+	{
+		const FZCComboSegment* Segment = Runtime.GetCurrentSegment();
+		const float SegmentDuration = Segment
+			? FMath::Max(Segment->GetEffectiveWindowEnd(), Segment->WindupTime + Segment->RecoveryTime)
+			: 0.0f;
+
+		if (SegmentDuration > KINDA_SMALL_NUMBER)
+		{
+			// 蒙太奇越长速率越快，保证"动画刚好在该段结束时播完"
+			PlayRate = Montage->GetPlayLength() / SegmentDuration;
+		}
+	}
+
+	AnimInstance->Montage_Play(Montage, PlayRate);
+
+	// Section 不存在时保持整段播放，避免因名字写错导致完全不播
+	if (SectionName != NAME_None && Montage->GetSectionIndex(SectionName) != INDEX_NONE)
+	{
+		AnimInstance->Montage_JumpToSection(SectionName, Montage);
+	}
+	else if (SectionName != NAME_None)
+	{
+		UE_LOG(LogZCCombat, Warning, TEXT("[连招动画] 蒙太奇 %s 找不到 Section「%s」，改为整段播放"),
+			*Montage->GetName(), *SectionName.ToString());
+	}
+
+	PlayingMontage = Montage;
+
+	if (bLogComboState)
+	{
+		UE_LOG(LogZCCombat, Log, TEXT("[连招动画] 播放第 %d 段：%s（Section=%s，速率 %.2f）"),
+			SegmentIndex + 1, *Montage->GetName(),
+			SectionName == NAME_None ? TEXT("无") : *SectionName.ToString(), PlayRate);
+	}
+}
+
+void UZCComboComponent::StopComboAnimation()
+{
+	if (!PlayingMontage)
+	{
+		return;
+	}
+
+	if (UAnimInstance* AnimInstance = GetOwnerAnimInstance())
+	{
+		if (AnimInstance->Montage_IsPlaying(PlayingMontage))
+		{
+			AnimInstance->Montage_Stop(MontageBlendOutTime, PlayingMontage);
+		}
+	}
+
+	PlayingMontage = nullptr;
 }
