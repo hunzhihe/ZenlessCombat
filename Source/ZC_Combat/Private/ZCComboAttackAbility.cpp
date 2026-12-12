@@ -1,0 +1,93 @@
+// Copyright (c) ZenlessCombat. All Rights Reserved.
+
+#include "ZCComboAttackAbility.h"
+
+#include "ZCComboComponent.h"
+#include "ZCGameplayTags.h"
+#include "ZCLogChannels.h"
+
+UZCComboAttackAbility::UZCComboAttackAbility()
+{
+	// 技能标签：便于按标签查询，也方便后续做"技能—输入"绑定表
+	FGameplayTagContainer AssetTags;
+	AssetTags.AddTag(ZCGameplayTags::Ability_Combo_Attack);
+	SetAssetTags(AssetTags);
+
+	// 死亡状态下不可起手
+	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Dead);
+
+	// 激活期间自动带上"攻击中"，用于互斥（闪避、受击打断可据此实现）
+	ActivationOwnedTags.AddTag(ZCGameplayTags::State_Attacking);
+}
+
+void UZCComboAttackAbility::ActivateAbility(
+	const FGameplayAbilitySpecHandle Handle,
+	const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo,
+	const FGameplayEventData* TriggerEventData)
+{
+	// 冷却/消耗/BlockedTag 统一在这里过一遍
+	if (!CommitAbility(Handle, ActorInfo, ActivationInfo))
+	{
+		UE_LOG(LogZCCombat, Warning, TEXT("[连招技能] 提交失败（冷却/消耗/状态限制）"));
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	AActor* AvatarActor = GetAvatarActorFromActorInfo();
+	UZCComboComponent* FoundComponent = AvatarActor ? AvatarActor->FindComponentByClass<UZCComboComponent>() : nullptr;
+	if (!FoundComponent)
+	{
+		UE_LOG(LogZCCombat, Error, TEXT("[连招技能] 角色上没有 ComboComponent，无法起手"));
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	ComboComponent = FoundComponent;
+
+	// 先绑事件再起手：起手失败的极端情况下也能通过 EndAbility 统一解绑
+	ComboComponent->OnComboEnded.AddDynamic(this, &UZCComboAttackAbility::HandleComboEnded);
+
+	if (!ComboComponent->StartCombo())
+	{
+		UE_LOG(LogZCCombat, Warning, TEXT("[连招技能] 起手失败（可能已在连招中或未配置段）"));
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	// 技能保持激活直到连招结束：这样 State.Attacking 会覆盖整个连招过程
+	UE_LOG(LogZCCombat, Log, TEXT("[连招技能] 起手成功"));
+}
+
+void UZCComboAttackAbility::EndAbility(
+	const FGameplayAbilitySpecHandle Handle,
+	const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo,
+	bool bReplicateEndAbility,
+	bool bWasCancelled)
+{
+	// 先解绑，避免 CancelCombo 触发的广播再次进到 HandleComboEnded 造成重入
+	if (ComboComponent)
+	{
+		ComboComponent->OnComboEnded.RemoveDynamic(this, &UZCComboAttackAbility::HandleComboEnded);
+
+		// 技能被外部取消（受击、闪避、切人）时，连招也必须停，不能留下"空转"的时间轴
+		if (ComboComponent->IsComboActive())
+		{
+			ComboComponent->CancelCombo();
+		}
+
+		ComboComponent = nullptr;
+	}
+
+	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+}
+
+void UZCComboAttackAbility::HandleComboEnded()
+{
+	// 连招正常收招 / 超时中断：把技能一并结束
+	if (IsActive())
+	{
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+	}
+}

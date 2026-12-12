@@ -24,9 +24,10 @@
 #include "InputModifiers.h"
 #include "ZCAttributeSet.h"
 #include "ZCAbilitySystemComponent.h"
+#include "ZCComboAttackAbility.h"
+#include "ZCComboComponent.h"
 #include "ZCCombatComponent.h"
 #include "ZCLogChannels.h"
-#include "ZCTestMeleeAbility.h"
 
 AZCPlayerCharacter::AZCPlayerCharacter()
 {
@@ -45,8 +46,11 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	// 战斗组件：攻击判定与伤害结算
 	CreateDefaultSubobject<UZCCombatComponent>(TEXT("CombatComponent"));
 
-	// 阶段一：默认授予测试近战技能
-	DefaultAbilities.Add(UZCTestMeleeAbility::StaticClass());
+	// 连招组件：驱动五段普攻的时间轴（前摇 / 判定 / 连招窗口 / 输入缓存）
+	CreateDefaultSubobject<UZCComboComponent>(TEXT("ComboComponent"));
+
+	// 默认授予连招技能；阶段一的测试技能保留在工程里，但不再授予
+	DefaultAbilities.Add(UZCComboAttackAbility::StaticClass());
 
 	// 玩家角色移动稍快，便于验证手感
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
@@ -238,12 +242,19 @@ void AZCPlayerCharacter::Input_JumpCompleted(const FInputActionValue& Value)
 
 void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 {
+	// 连招中：这次按键交给连招组件（窗口内立即衔接，窗口前缓存）
+	UZCComboComponent* ComboComponent = FindComponentByClass<UZCComboComponent>();
+	if (ComboComponent && ComboComponent->RequestNextAttack())
+	{
+		return;
+	}
+
+	// 不在连招中（或输入已经过期）：走技能激活重新起手
 	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
 	if (!ASC)
 	{
 		return;
 	}
 
-	// 阶段一：直接按类激活测试技能；阶段二会改为按输入 Tag 走技能绑定表
-	ASC->TryActivateAbilityByClassSafe(UZCTestMeleeAbility::StaticClass());
+	ASC->TryActivateAbilityByClassSafe(UZCComboAttackAbility::StaticClass());
 }

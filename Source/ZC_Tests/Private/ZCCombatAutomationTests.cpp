@@ -3,6 +3,8 @@
 #include "Misc/AutomationTest.h"
 
 #include "ZCAttributeSet.h"
+#include "ZCComboDataAsset.h"
+#include "ZCComboRuntime.h"
 #include "ZCCombatComponent.h"
 #include "ZCDamageGameplayEffect.h"
 #include "ZCGameplayTags.h"
@@ -101,6 +103,139 @@ bool FZCDamageEffectConfigTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("伤害效果必须是瞬时效果"),
 		static_cast<int32>(DamageEffect->DurationPolicy),
 		static_cast<int32>(EGameplayEffectDurationType::Instant));
+
+	return true;
+}
+
+/**
+ * 阶段二回归测试：默认连招数据。
+ * 守住三条基本约定：五段、窗口不早于判定、倍率递增。
+ * 这三条一旦被改坏，手感会直接崩，但代码不会报错，所以必须用测试兜住。
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboDefaultDataTest,
+	"ZC.Combo.DefaultData",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FZCComboDefaultDataTest::RunTest(const FString& Parameters)
+{
+	const TArray<FZCComboSegment> Segments = UZCComboDataAsset::MakeDefaultCombo();
+
+	TestEqual(TEXT("默认连招为五段"), Segments.Num(), 5);
+
+	float PreviousMultiplier = 0.0f;
+	for (int32 Index = 0; Index < Segments.Num(); ++Index)
+	{
+		const FZCComboSegment& Segment = Segments[Index];
+
+		TestTrue(FString::Printf(TEXT("第 %d 段窗口不早于判定生效"), Index + 1),
+			Segment.GetEffectiveWindowStart() >= Segment.WindupTime);
+
+		TestTrue(FString::Printf(TEXT("第 %d 段窗口结束晚于窗口开始"), Index + 1),
+			Segment.GetEffectiveWindowEnd() >= Segment.GetEffectiveWindowStart());
+
+		TestTrue(FString::Printf(TEXT("第 %d 段倍率高于前一段"), Index + 1),
+			Segment.DamageMultiplier > PreviousMultiplier);
+
+		PreviousMultiplier = Segment.DamageMultiplier;
+	}
+
+	return true;
+}
+
+/**
+ * 阶段二回归测试：窗口前的输入会被缓存，并在窗口打开后自动衔接。
+ * 这是"按早了也能连上"的手感基础。
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboInputBufferTest,
+	"ZC.Combo.InputBuffer",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FZCComboInputBufferTest::RunTest(const FString& Parameters)
+{
+	FZCComboRuntime Runtime;
+	TestTrue(TEXT("连招可以起手"), Runtime.Start(UZCComboDataAsset::MakeDefaultCombo()));
+	TestEqual(TEXT("起手落在第 1 段"), Runtime.GetCurrentSegmentIndex(), 0);
+
+	// 前摇早期按攻击键：此时窗口未开，输入应被缓存
+	Runtime.Tick(0.05f);
+	TestTrue(TEXT("窗口前的输入被接受"), Runtime.NotifyAttackInput());
+	TestTrue(TEXT("输入进入缓存"), Runtime.HasBufferedInput());
+	TestEqual(TEXT("仍在第 1 段"), Runtime.GetCurrentSegmentIndex(), 0);
+
+	// 推进到窗口打开：应触发第 1 段判定并衔接第 2 段
+	const FZCComboTickEvents Events = Runtime.Tick(0.15f);
+	TestTrue(TEXT("第 1 段判定生效"), Events.bHitTriggered);
+	TestEqual(TEXT("判定的段索引为 0"), Events.HitSegmentIndex, 0);
+	TestTrue(TEXT("衔接到第 2 段"), Events.bSegmentStarted);
+	TestEqual(TEXT("当前段为第 2 段"), Runtime.GetCurrentSegmentIndex(), 1);
+	TestFalse(TEXT("缓存已被消费"), Runtime.HasBufferedInput());
+
+	return true;
+}
+
+/**
+ * 阶段二回归测试：无输入时连招会自己结束。
+ * 防止"窗口过了还停在 Attacking 状态"这种卡死。
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboAutoEndTest,
+	"ZC.Combo.AutoEnd",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FZCComboAutoEndTest::RunTest(const FString& Parameters)
+{
+	FZCComboRuntime Runtime;
+	Runtime.Start(UZCComboDataAsset::MakeDefaultCombo());
+
+	// 直接推进到远超第一段窗口结束时刻
+	const FZCComboTickEvents Events = Runtime.Tick(1.0f);
+
+	TestTrue(TEXT("第 1 段判定生效"), Events.bHitTriggered);
+	TestTrue(TEXT("连招结束"), Events.bComboEnded);
+	TestFalse(TEXT("状态机回到空闲"), Runtime.IsActive());
+	TestEqual(TEXT("段索引已清空"), Runtime.GetCurrentSegmentIndex(), INDEX_NONE);
+
+	return true;
+}
+
+/**
+ * 阶段二回归测试：五段打满后不再循环。
+ * 每段都"打到窗口 → 按一次 → 推进"，验证第 5 段按完即收招。
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboFiveSegmentCapTest,
+	"ZC.Combo.FiveSegmentCap",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FZCComboFiveSegmentCapTest::RunTest(const FString& Parameters)
+{
+	const TArray<FZCComboSegment> Segments = UZCComboDataAsset::MakeDefaultCombo();
+
+	FZCComboRuntime Runtime;
+	Runtime.Start(Segments);
+
+	// 五段逐段推进：每段推进到窗口内（0.31s 覆盖最慢一段的前摇 0.30s）
+	for (int32 Index = 0; Index < Segments.Num(); ++Index)
+	{
+		TestEqual(FString::Printf(TEXT("第 %d 段索引正确"), Index + 1), Runtime.GetCurrentSegmentIndex(), Index);
+
+		const FZCComboTickEvents HitEvents = Runtime.Tick(0.31f);
+		TestTrue(FString::Printf(TEXT("第 %d 段判定生效"), Index + 1), HitEvents.bHitTriggered);
+
+		TestTrue(FString::Printf(TEXT("第 %d 段窗口内输入被接受"), Index + 1), Runtime.NotifyAttackInput());
+
+		const FZCComboTickEvents AdvanceEvents = Runtime.Tick(0.01f);
+
+		if (Index < Segments.Num() - 1)
+		{
+			TestTrue(FString::Printf(TEXT("第 %d 段衔接到下一段"), Index + 1), AdvanceEvents.bSegmentStarted);
+			TestTrue(TEXT("连招仍在进行"), Runtime.IsActive());
+		}
+		else
+		{
+			// 最后一段按完：没有下一段，直接收招
+			TestTrue(TEXT("第 5 段后连招结束"), AdvanceEvents.bComboEnded);
+			TestFalse(TEXT("最后一段后不再保持激活"), Runtime.IsActive());
+		}
+	}
 
 	return true;
 }
