@@ -288,10 +288,10 @@ void UZCComboComponent::PlaySegmentAnimation(int32 SegmentIndex)
 	UAnimMontage* Montage = ResolveSegmentMontage(SegmentIndex, SectionName);
 	if (!Montage)
 	{
-		if (bLogComboState)
-		{
-			UE_LOG(LogZCCombat, Verbose, TEXT("[连招动画] 第 %d 段没有配置蒙太奇，跳过播放"), SegmentIndex + 1);
-		}
+		// 提到 Warning：配错了必须能立刻看到，否则只会表现为"逻辑在跑、画面不动"
+		UE_LOG(LogZCCombat, Warning,
+			TEXT("[连招动画] 第 %d 段找不到蒙太奇，请检查 ComboMontage / SegmentMontages 的资产路径"),
+			SegmentIndex + 1);
 		return;
 	}
 
@@ -335,12 +335,21 @@ void UZCComboComponent::PlaySegmentAnimation(int32 SegmentIndex)
 
 	PlayingMontage = Montage;
 
-	if (bLogComboState)
-	{
-		UE_LOG(LogZCCombat, Log, TEXT("[连招动画] 播放第 %d 段：%s（Section=%s，速率 %.2f）"),
-			SegmentIndex + 1, *Montage->GetName(),
-			SectionName == NAME_None ? TEXT("无") : *SectionName.ToString(), PlayRate);
-	}
+	// 没有 Slot 节点的动画图不会显示任何蒙太奇，
+	// 所以这里把"实际播放到的 Slot 名"和 AnimInstance 类型一起打出来，便于对照 ABP
+	const FName MontageSlotName = Montage->SlotAnimTracks.Num() > 0
+		? Montage->SlotAnimTracks[0].SlotName
+		: NAME_None;
+
+	UE_LOG(LogZCCombat, Log,
+		TEXT("[连招动画] 第 %d 段：%s  Section=%s  Slot=%s  AnimInstance=%s  实际在播=%s  速率=%.2f"),
+		SegmentIndex + 1,
+		*Montage->GetName(),
+		SectionName == NAME_None ? TEXT("整段") : *SectionName.ToString(),
+		MontageSlotName == NAME_None ? TEXT("无") : *MontageSlotName.ToString(),
+		*AnimInstance->GetClass()->GetName(),
+		AnimInstance->Montage_IsPlaying(Montage) ? TEXT("是") : TEXT("否"),
+		PlayRate);
 }
 
 void UZCComboComponent::StopComboAnimation()
