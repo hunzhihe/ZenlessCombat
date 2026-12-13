@@ -109,7 +109,7 @@ bool FZCDamageEffectConfigTest::RunTest(const FString& Parameters)
 
 /**
  * 阶段二回归测试：默认连招数据。
- * 守住三条基本约定：五段、窗口不早于判定、倍率递增。
+ * 守住三条基本约定：段数（与蒙太奇 Section 数一致）、窗口不早于判定、倍率递增。
  * 这三条一旦被改坏，手感会直接崩，但代码不会报错，所以必须用测试兜住。
  */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboDefaultDataTest,
@@ -120,7 +120,7 @@ bool FZCComboDefaultDataTest::RunTest(const FString& Parameters)
 {
 	const TArray<FZCComboSegment> Segments = UZCComboDataAsset::MakeDefaultCombo();
 
-	TestEqual(TEXT("默认连招为五段"), Segments.Num(), 5);
+	TestEqual(TEXT("默认连招为四段（与 AMT_NormalAttack 的 Attack1~4 对齐）"), Segments.Num(), 4);
 
 	float PreviousMultiplier = 0.0f;
 	for (int32 Index = 0; Index < Segments.Num(); ++Index)
@@ -198,21 +198,21 @@ bool FZCComboAutoEndTest::RunTest(const FString& Parameters)
 }
 
 /**
- * 阶段二回归测试：五段打满后不再循环。
- * 每段都"打到窗口 → 按一次 → 推进"，验证第 5 段按完即收招。
+ * 阶段二回归测试：最后一段打满后不再循环。
+ * 每段都"打到窗口 → 按一次 → 推进"，验证最后一段按完即收招。
  */
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboFiveSegmentCapTest,
-	"ZC.Combo.FiveSegmentCap",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboSegmentCapTest,
+	"ZC.Combo.SegmentCap",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-bool FZCComboFiveSegmentCapTest::RunTest(const FString& Parameters)
+bool FZCComboSegmentCapTest::RunTest(const FString& Parameters)
 {
 	const TArray<FZCComboSegment> Segments = UZCComboDataAsset::MakeDefaultCombo();
 
 	FZCComboRuntime Runtime;
 	Runtime.Start(Segments);
 
-	// 五段逐段推进：每段推进到窗口内（0.31s 覆盖最慢一段的前摇 0.30s）
+	// 逐段推进：0.31s 覆盖最慢一段的前摇（0.30s），保证每段都先判定再进窗口
 	for (int32 Index = 0; Index < Segments.Num(); ++Index)
 	{
 		TestEqual(FString::Printf(TEXT("第 %d 段索引正确"), Index + 1), Runtime.GetCurrentSegmentIndex(), Index);
@@ -232,7 +232,7 @@ bool FZCComboFiveSegmentCapTest::RunTest(const FString& Parameters)
 		else
 		{
 			// 最后一段按完：没有下一段，直接收招
-			TestTrue(TEXT("第 5 段后连招结束"), AdvanceEvents.bComboEnded);
+			TestTrue(TEXT("最后一段后连招结束"), AdvanceEvents.bComboEnded);
 			TestFalse(TEXT("最后一段后不再保持激活"), Runtime.IsActive());
 		}
 	}

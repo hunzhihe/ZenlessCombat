@@ -24,7 +24,7 @@ namespace ZCGameplayTags
 	/** 测试用近战普攻（阶段一验证技能链路） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Test_MeleeAttack);
 
-	/** 五段普攻连招技能（阶段二，纯逻辑版本） */
+	/** 四段普攻连招技能（阶段二，纯逻辑版本） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Combo_Attack);
 
 	// ---------- 战斗状态 ----------

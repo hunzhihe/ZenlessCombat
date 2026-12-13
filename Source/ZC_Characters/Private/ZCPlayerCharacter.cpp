@@ -46,7 +46,7 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	// 战斗组件：攻击判定与伤害结算
 	CreateDefaultSubobject<UZCCombatComponent>(TEXT("CombatComponent"));
 
-	// 连招组件：驱动五段普攻的时间轴（前摇 / 判定 / 连招窗口 / 输入缓存）
+	// 连招组件：驱动四段普攻的时间轴（前摇 / 判定 / 连招窗口 / 输入缓存）
 	CreateDefaultSubobject<UZCComboComponent>(TEXT("ComboComponent"));
 
 	// 默认授予连招技能；阶段一的测试技能保留在工程里，但不再授予

@@ -27,10 +27,8 @@ TArray<FZCComboSegment> UZCComboDataAsset::MakeDefaultCombo()
 	Segments.Add(MakeSegment(0.16f, 0.26f, 0.11f, 0.42f, 1.1f));
 	// 第 3 段：开始变重，前摇变长
 	Segments.Add(MakeSegment(0.20f, 0.30f, 0.14f, 0.50f, 1.25f));
-	// 第 4 段：重击，倍率提升明显
-	Segments.Add(MakeSegment(0.24f, 0.34f, 0.17f, 0.58f, 1.5f));
-	// 第 5 段：收尾，最慢也最重
-	Segments.Add(MakeSegment(0.30f, 0.45f, 0.22f, 0.75f, 2.0f));
+	// 第 4 段：收尾，最慢也最重（对应 AMT_NormalAttack 的 Attack4）
+	Segments.Add(MakeSegment(0.30f, 0.42f, 0.22f, 0.72f, 1.6f));
 
 	return Segments;
 }

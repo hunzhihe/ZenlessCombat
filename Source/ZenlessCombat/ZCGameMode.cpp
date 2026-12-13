@@ -39,7 +39,7 @@ void AZCGameMode::StartPlay()
 	if (GEngine)
 	{
 		GEngine->AddOnScreenDebugMessage(-1, 10.0f, FColor::Cyan,
-			TEXT("[ZC 阶段二] WASD 移动 / 鼠标转视角 / 空格跳跃 / 左键连按五段普攻"));
+			TEXT("[ZC 阶段二] WASD 移动 / 鼠标转视角 / 空格跳跃 / 左键连按四段普攻"));
 	}
 #endif
 }

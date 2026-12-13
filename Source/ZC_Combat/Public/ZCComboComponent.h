@@ -91,7 +91,7 @@ public:
 	FZCComboEndedSignature OnComboEnded;
 
 	// ---------------- 配置 ----------------
-	/** 连招配置；为空时回退到内置五段默认配置 */
+	/** 连招配置；为空时回退到内置四段默认配置 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo")
 	TObjectPtr<UZCComboDataAsset> ComboData;
 

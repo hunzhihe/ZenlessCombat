@@ -13,7 +13,7 @@
  * 一段连招 = 若干 FZCComboSegment 的顺序表。角色身上可以挂不同资产，
  * 从而实现"每个角色一套连招"而不改代码。
  *
- * 当前阶段没有制作资产，组件在未指定资产时回退到 MakeDefaultCombo() 的内置五段，
+ * 当前阶段没有制作资产，组件在未指定资产时回退到 MakeDefaultCombo() 的内置四段，
  * 保证逻辑可以先跑通；等策划配好资产，替换引用即可。
  */
 UCLASS(BlueprintType)
@@ -27,9 +27,8 @@ public:
 	TArray<FZCComboSegment> Segments;
 
 	/**
-	 * 内置默认五段连招（无资产时使用）。
-	 * 数值刻意做成"越往后越慢、倍率越高"，符合二次元动作游戏的手感预期：
-	 * 前两段快而轻，第三段开始变重，第五段收尾最重。
+	 * 内置默认四段连招（无资产时使用），与 AMT_NormalAttack 的 Attack1~Attack4 对齐。
+	 * 数值刻意做成"越往后越慢、倍率越高"：前两段快而轻，第三段变重，第四段收尾最重。
 	 */
 	UFUNCTION(BlueprintPure, Category = "ZC|Combo")
 	static TArray<FZCComboSegment> MakeDefaultCombo();

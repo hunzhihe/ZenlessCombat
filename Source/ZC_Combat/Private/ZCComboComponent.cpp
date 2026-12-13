@@ -42,7 +42,7 @@ void UZCComboComponent::BeginPlay()
 
 TArray<FZCComboSegment> UZCComboComponent::ResolveSegments() const
 {
-	// 有资产用资产，没有资产用内置五段：保证没有美术/策划资产时逻辑也能跑
+	// 有资产用资产，没有资产用内置四段：保证没有美术/策划资产时逻辑也能跑
 	if (ComboData && ComboData->Segments.Num() > 0)
 	{
 		return ComboData->Segments;
@@ -256,7 +256,7 @@ UAnimMontage* UZCComboComponent::ResolveSegmentMontage(int32 SegmentIndex, FName
 	if (Montage->GetNumSections() > 1)
 	{
 		// 未显式配置时按 Section 顺序自动对应：
-		// 只要在蒙太奇里按"第 1 段 → 第 5 段"的顺序排好 Section，不用填任何名字
+		// 只要在蒙太奇里按"第 1 段 → 最后一段"的顺序排好 Section，不用填任何名字
 		const int32 SectionCount = Montage->GetNumSections();
 		const int32 SectionIndex = FMath::Min(SegmentIndex, SectionCount - 1);
 
