@@ -1,0 +1,2390 @@
+# ZenlessCombatUE5.8二次元动作战斗系统技术设计文档
+
+
+
+**文档版本：** V1.2  
+
+**项目代号：** ZenlessCombat  
+
+**最近变更：** V1.2 普攻连招定为四段并以纯逻辑状态机实现（2026-12-13）  
+
+**历史变更：** V1.1 确定 UI 采用 CommonUI（2026-12-12）  
+
+**引擎版本：** Unreal Engine 5.8  
+
+**开发语言：** 纯 C++  
+
+**目标平台：** Windows PC  
+
+**开发模式：** 单机，暂不实现联机  
+
+**核心架构：** GAS + 自研 Combat Framework  
+
+**项目定位：** 参考《绝区零》的高速动作战斗体验，开发可扩展的三人小队动作战斗框架。
+
+
+
+---
+
+
+
+# 1. 项目概述
+
+
+
+## 1.1 项目目标
+
+
+
+本项目旨在使用 Unreal Engine 5.8 和纯 C++ 开发一套二次元动作游戏战斗系统。
+
+
+
+项目以《绝区零》的核心战斗体验为参考，重点实现：
+
+
+
+- 高响应性的角色移动与战斗操作。
+
+- 多段普攻和技能连招。
+
+- 闪避、极限闪避和闪避反击。
+
+- 弹刀、招架及攻击打断。
+
+- 敌人失衡和连携攻击。
+
+- 三人小队角色切换。
+
+- 支援攻击和终结技。
+
+- 普通敌人、精英敌人及 Boss 战斗 AI。
+
+- 二次元风格渲染及战斗表现。
+
+
+
+第一阶段不开发开放世界、剧情、抽卡、角色养成和完整关卡探索系统。
+
+
+
+## 1.2 项目技术原则
+
+
+
+1. 所有核心玩法逻辑使用 C++ 实现。
+
+2. 使用 GAS 管理技能生命周期和 Gameplay Effect。
+
+3. 战斗规则与动画表现解耦。
+
+4. 角色、技能、连招和敌人攻击采用数据驱动。
+
+5. 模块之间保持低耦合。
+
+6. 优先使用成熟的 UE5 原生系统。
+
+7. 对第三方开源代码进行许可证审查后再集成。
+
+8. 每个开发阶段必须通过明确的功能和性能验收。
+
+
+
+## 1.3 项目范围
+
+
+
+| 系统 | 第一阶段 | 后续扩展 |
+
+|---|---|---|
+
+| 玩家移动 | 实现 | 精细化动作 |
+
+| 普攻连招 | 实现 | 多角色招式 |
+
+| 特殊技 | 实现 | 角色专属技能 |
+
+| 闪避系统 | 实现 | 更多闪避分支 |
+
+| 弹刀系统 | 实现 | 不同敌人攻击类型 |
+
+| 失衡系统 | 实现 | 复杂失衡规则 |
+
+| 三人小队 | 实现 | 更多队伍机制 |
+
+| 连携技 | 实现 | 多种连携分支 |
+
+| 敌人 AI | 实现 | 复杂 Boss 行为 |
+
+| 二次元渲染 | 基础实现 | 完整风格化 |
+
+| 开放世界 | 不实现 | 暂不规划 |
+
+| 联机系统 | 不实现 | 暂不规划 |
+
+
+
+---
+
+
+
+# 2. 总体技术架构
+
+
+
+## 2.1 技术选型
+
+
+
+| 技术 | 采用方案 | 用途 |
+
+|---|---|---|
+
+| 引擎 | UE5.8 | 游戏基础框架 |
+
+| 语言 | C++ | 核心逻辑 |
+
+| 技能系统 | GAS | 技能、效果、属性 |
+
+| 输入系统 | Enhanced Input | 战斗输入 |
+
+| 动画系统 | Montage / AnimInstance | 动作衔接 |
+
+| 动作辅助 | Motion Warping | 攻击位移 |
+
+| AI | Behavior Tree / C++ AI | 敌人行为 |
+
+| 命中判定 | 自研 Trace Component | 武器检测 |
+
+| 特效 | Niagara | 技能和战斗特效 |
+
+| 镜头 | Gameplay Cameras / Camera System | 战斗镜头 |
+
+| UI | CommonUI（C++ 基类） | 战斗 HUD、通用控件、输入路由 |
+
+| 数据配置 | Data Asset | 角色、技能和招式 |
+
+| 测试 | UE Automation Framework | 自动化验收 |
+
+
+
+## 2.2 总体架构
+
+
+
+采用主游戏工程 + 多个 Runtime Module + 独立战斗插件的结构。
+
+
+
+```text
+
+ZenlessCombat
+
+│
+
+├── Game Module
+
+│   └── ZenlessCombat
+
+│
+
+├── Runtime Modules
+
+│   ├── ZC_Core
+
+│   ├── ZC_Combat
+
+│   ├── ZC_Characters
+
+│   ├── ZC_Animation
+
+│   ├── ZC_AI
+
+│   ├── ZC_Presentation
+
+│   ├── ZC_UI
+
+│   └── ZC_Tests
+
+│
+
+├── Plugins
+
+│   └── ZC_CombatFramework
+
+│
+
+└── Content
+
+    ├── Characters
+
+    ├── Combat
+
+    ├── Animations
+
+    ├── VFX
+
+    ├── Materials
+
+    ├── UI
+
+    ├── Audio
+
+    └── Maps
+
+```
+
+
+
+## 2.3 模块依赖原则
+
+
+
+```text
+
+ZC_Core
+
+   ↑
+
+   ├── ZC_Combat
+
+   ├── ZC_Characters
+
+   ├── ZC_Animation
+
+   ├── ZC_AI
+
+   ├── ZC_Presentation
+
+   └── ZC_UI
+
+
+
+ZC_Combat
+
+   ↑
+
+   ├── ZC_Characters
+
+   ├── ZC_Animation
+
+   └── ZC_AI
+
+```
+
+
+
+依赖方向必须保持单向，禁止模块循环依赖。
+
+
+
+战斗事件通过接口、Gameplay Event 或统一事件分发机制传递。
+
+
+
+---
+
+
+
+# 3. 模块设计、开源参考项目与验收标准
+
+
+
+## 3.1 ZC_Core：基础框架模块
+
+
+
+**模块目标：**
+
+
+
+提供全项目通用的基础设施。
+
+
+
+主要功能：
+
+
+
+- 全局数据类型。
+
+- 日志系统。
+
+- Gameplay Tags 注册。
+
+- 通用事件管理。
+
+- 角色和战斗接口。
+
+- 通用数据结构。
+
+- 项目级调试功能。
+
+
+
+核心 C++ 类：
+
+
+
+```text
+
+ZC_Core/
+
+├── ZCGameplayTags.h/.cpp
+
+├── ZCLogChannels.h/.cpp
+
+├── ZCCombatTypes.h
+
+├── ZCEventSubsystem.h/.cpp
+
+├── ZCInterfaces.h
+
+└── ZCDataTypes.h
+
+```
+
+
+
+**开源参考：**
+
+
+
+| 项目 | 参考内容 |
+
+|---|---|
+
+| Epic Lyra | Gameplay Tags、模块化架构、Gameplay Event |
+
+| UE Gameplay Framework | Actor、Component、Subsystem |
+
+
+
+参考地址：
+
+
+
+- https://dev.epicgames.com/documentation/en-us/unreal-engine/lyra-sample-game-in-unreal-engine
+
+
+
+**验收标准：**
+
+
+
+1. 所有 Runtime Module 可以正常编译。
+
+2. 全局 Gameplay Tags 能正确注册。
+
+3. 不同模块可以通过接口交换战斗事件。
+
+4. 不存在循环依赖。
+
+5. 日志可以区分 Combat、AI、Animation 等类别。
+
+6. 项目启动时没有缺失模块和注册错误。
+
+
+
+---
+
+
+
+## 3.2 ZC_Combat：核心战斗模块
+
+
+
+**模块目标：**
+
+
+
+实现所有战斗规则，是整个项目的核心。
+
+
+
+主要子系统：
+
+
+
+| 子系统 | 功能 |
+
+|---|---|
+
+| Ability System | 技能生命周期 |
+
+| Combo System | 连招管理 |
+
+| Combat State | 战斗状态 |
+
+| Hit Detection | 命中判定 |
+
+| Damage System | 伤害计算 |
+
+| Dodge System | 闪避与反击 |
+
+| Parry System | 弹刀与招架 |
+
+| Stagger System | 失衡管理 |
+
+| Assist System | 支援和连携 |
+
+
+
+核心 C++ 类：
+
+
+
+```text
+
+ZC_Combat/
+
+├── AbilitySystem/
+
+│   ├── ZCAbilitySystemComponent
+
+│   ├── ZCGameplayAbility
+
+│   └── ZCAttributeSet
+
+│
+
+├── Combo/
+
+│   ├── ZCComboComponent
+
+│   └── ZCComboDataAsset
+
+│
+
+├── HitDetection/
+
+│   ├── ZCMeleeTraceComponent
+
+│   └── ZCHitboxComponent
+
+│
+
+├── Damage/
+
+│   ├── ZCDamageExecution
+
+│   └── ZCDamageContext
+
+│
+
+├── Dodge/
+
+│   ├── ZCDodgeComponent
+
+│   └── ZCPerfectDodgeComponent
+
+│
+
+├── Stagger/
+
+│   └── ZCStaggerComponent
+
+│
+
+└── Assist/
+
+    ├── ZCAssistComponent
+
+    └── ZCChainAttackComponent
+
+```
+
+
+
+**开源参考项目：**
+
+
+
+| 项目 | 重点参考 | 复用策略 |
+
+|---|---|---|
+
+| Lyra Starter Game | GAS 架构、Ability、Gameplay Effect | 优先研究 |
+
+| ActionSwordCombat | Combo、Lock-on、武器判定 | MIT 源码可评估移植 |
+
+| UE5_MeleeCombat_System | GAS 近战连招 | MIT 源码可评估移植 |
+
+| MeleeTrace | 连续武器轨迹检测 | MIT 插件可评估集成 |
+
+| GAS_DEMO | 数据驱动连招、双角色切换 | 先作为研究参考，核实授权 |
+
+
+
+项目地址：
+
+
+
+- https://github.com/AbanAlfaify/ActionSwordCombat
+
+- https://github.com/vishwah13/UE5_MeleeCombat_System
+
+- https://github.com/rlewicki/MeleeTrace
+
+- https://github.com/Aykuz/GAS_DEMO
+
+- https://github.com/EpicGames/Lyra
+
+
+
+**验收标准：**
+
+
+
+### A. GAS
+
+
+
+- 可以正确初始化 ASC。
+
+- 可以授予、激活和取消技能。
+
+- 技能冷却和资源消耗正确。
+
+- Gameplay Effect 可以修改角色属性。
+
+- Gameplay Tags 能正确限制技能激活。
+
+- 技能异常结束不会遗留战斗状态。
+
+
+
+### B. Combo
+
+
+
+- 支持至少四段普攻。
+
+- 支持连续输入缓存。
+
+- 支持连招窗口。
+
+- 支持特殊技分支。
+
+- 支持闪避或技能取消。
+
+- 攻击被打断后能够正确清理连招状态。
+
+- 输入缓存不会导致重复触发。
+
+
+
+### C. Hit Detection
+
+
+
+- 支持多个武器 Socket。
+
+- 支持上一帧至当前帧的连续 Sweep。
+
+- 支持多个敌人命中。
+
+- 单次攻击窗口内同一目标不重复结算。
+
+- 攻击窗口结束后立即停止判定。
+
+- 快速挥刀不会出现明显穿透漏判。
+
+
+
+### D. Dodge / Parry
+
+
+
+- 支持方向闪避。
+
+- 支持无敌帧。
+
+- 支持极限闪避。
+
+- 支持闪避反击。
+
+- 支持招架时间窗口。
+
+- 超出有效窗口时不能触发成功反馈。
+
+
+
+### E. Stagger
+
+
+
+- 失衡值独立于 HP。
+
+- 攻击可以增加失衡值。
+
+- 达到阈值后进入失衡状态。
+
+- 失衡状态能够触发连携技。
+
+- 失衡结束后正确恢复。
+
+- 失衡倍率正确参与伤害计算。
+
+
+
+---
+
+
+
+## 3.3 ZC_Characters：角色模块
+
+
+
+**模块目标：**
+
+
+
+建立统一的角色基类和三人小队管理系统。
+
+
+
+主要功能：
+
+
+
+- 玩家角色。
+
+- 角色属性。
+
+- 独立 ASC。
+
+- 角色技能配置。
+
+- 角色切换。
+
+- 支援角色。
+
+- 角色状态同步。
+
+
+
+核心 C++ 类：
+
+
+
+```text
+
+ZC_Characters/
+
+├── ZCBaseCharacter
+
+├── ZCPlayerCharacter
+
+├── ZCTeamSubsystem
+
+├── ZCTeamComponent
+
+├── ZCCharacterDataAsset
+
+├── ZCCharacterSwitchComponent
+
+└── ZCCharacterRoster
+
+```
+
+
+
+**开源参考：**
+
+
+
+| 项目 | 参考内容 |
+
+|---|---|
+
+| GAS_DEMO | 双角色切换、独立 ASC、Possess |
+
+| Lyra | Pawn 生命周期、角色能力授予 |
+
+| Unreal Gameplay Framework | PlayerController、Pawn、Possess |
+
+
+
+参考地址：
+
+
+
+- https://github.com/Aykuz/GAS_DEMO
+
+- https://github.com/EpicGames/Lyra
+
+
+
+**验收标准：**
+
+
+
+1. 可以创建三个独立角色实例。
+
+2. 每个角色拥有独立 ASC。
+
+3. 每个角色拥有独立 HP 和技能状态。
+
+4. 可以在三个角色之间切换。
+
+5. 切换后角色位置和朝向正确。
+
+6. 切换后镜头和输入控制正常。
+
+7. 不会出现两个角色同时接受玩家输入。
+
+8. 角色离场和入场动画能够正常播放。
+
+9. 角色切换不会错误重置 HP 和技能冷却。
+
+
+
+---
+
+
+
+## 3.4 ZC_Animation：动画模块
+
+
+
+**模块目标：**
+
+
+
+建立与战斗逻辑解耦的动画控制框架。
+
+
+
+主要功能：
+
+
+
+- 普攻动画。
+
+- 特殊技动画。
+
+- 闪避动画。
+
+- 受击动画。
+
+- 失衡动画。
+
+- 角色切换动画。
+
+- Root Motion。
+
+- Motion Warping。
+
+- 动画事件通知。
+
+
+
+核心 C++ 类：
+
+
+
+```text
+
+ZC_Animation/
+
+├── ZCAnimationComponent
+
+├── ZCAnimInstance
+
+├── ZCAnimNotifyState_AttackWindow
+
+├── ZCAnimNotifyState_ComboWindow
+
+├── ZCAnimNotifyState_CancelWindow
+
+├── ZCAnimNotifyState_IFrame
+
+├── ZCAnimNotifyState_ParryWindow
+
+└── ZCAnimNotifyState_WeaponTrace
+
+```
+
+
+
+**开源参考：**
+
+
+
+| 项目 | 参考内容 |
+
+|---|---|
+
+| Epic Game Animation Sample | Motion Matching、动作融合 |
+
+| Lyra | 动画架构、角色动画状态 |
+
+| GASPALS | Overlay Layering、Linked Anim Graph |
+
+
+
+参考地址：
+
+
+
+- https://dev.epicgames.com/documentation/en-us/unreal-engine/game-animation-sample-project-in-unreal-engine
+
+- https://github.com/PolygonHive/GASPALS
+
+
+
+**验收标准：**
+
+
+
+1. 普攻 Montage 可以连续衔接。
+
+2. 连招窗口与动画时间正确同步。
+
+3. 攻击窗口能够准确启停。
+
+4. 闪避无敌窗口与实际动作同步。
+
+5. 受击动画可以正确打断普通攻击。
+
+6. 角色切换动画不会出现明显位置跳变。
+
+7. Root Motion 不会造成角色异常位移。
+
+8. 不同角色可以使用独立的动画配置。
+
+9. 动画通知不直接承担复杂伤害计算。
+
+
+
+---
+
+
+
+## 3.5 ZC_AI：敌人与 Boss 模块
+
+
+
+**模块目标：**
+
+
+
+实现可扩展的敌人战斗 AI。
+
+
+
+主要功能：
+
+
+
+- 普通敌人。
+
+- 精英敌人。
+
+- Boss。
+
+- 目标感知。
+
+- 距离判断。
+
+- 攻击模式。
+
+- 攻击预警。
+
+- 多阶段行为。
+
+- 失衡和受击反应。
+
+
+
+核心 C++ 类：
+
+
+
+```text
+
+ZC_AI/
+
+├── ZCBaseEnemy
+
+├── ZCEnemyAIController
+
+├── ZCEnemyCombatComponent
+
+├── ZCAttackPatternData
+
+├── ZCAttackTelegraphComponent
+
+├── ZCBossPhaseComponent
+
+└── ZCAITaskBase
+
+```
+
+
+
+**开源参考：**
+
+
+
+| 项目 | 参考内容 |
+
+|---|---|
+
+| Lyra | AI、Gameplay Ability、模块化系统 |
+
+| StealthDemo | Behavior Tree、AI Perception、C++ BT Task |
+
+| UE5 Action Game | C++ 敌人 AI、攻击任务 |
+
+
+
+参考地址：
+
+
+
+- https://github.com/CanReader/StealthDemo
+
+- https://github.com/omarswar/ue5-ai-action-game
+
+
+
+以上两个社区项目主要用于学习和研究；复用代码前应单独确认授权。
+
+
+
+**验收标准：**
+
+
+
+1. 敌人可以感知玩家。
+
+2. 敌人可以追踪玩家。
+
+3. 敌人可以根据距离选择攻击。
+
+4. 攻击前能够显示预警。
+
+5. 攻击结束后进入恢复状态。
+
+6. 敌人能够正确受到攻击和硬直。
+
+7. 精英敌人支持霸体。
+
+8. Boss 支持至少两个战斗阶段。
+
+9. Boss 可以正确进入失衡状态。
+
+10. Boss 不会在受击、失衡和死亡状态下错误执行攻击。
+
+
+
+---
+
+
+
+## 3.6 ZC_Presentation：战斗表现模块
+
+
+
+**模块目标：**
+
+
+
+负责战斗中的视觉和反馈表现。
+
+
+
+主要功能：
+
+
+
+- Niagara 特效。
+
+- 命中火花。
+
+- 闪避特效。
+
+- 技能特效。
+
+- 镜头震动。
+
+- Hit Stop。
+
+- Slow Motion。
+
+- 战斗后处理。
+
+- 音效触发。
+
+
+
+核心 C++ 类：
+
+
+
+```text
+
+ZC_Presentation/
+
+├── ZCCameraManager
+
+├── ZCHitStopSubsystem
+
+├── ZCCameraShakeManager
+
+├── ZCVFXManager
+
+├── ZCAudioManager
+
+└── ZCCombatFeedbackComponent
+
+```
+
+
+
+**开源参考：**
+
+
+
+| 项目 | 参考内容 |
+
+|---|---|
+
+| Lyra | Niagara、UI、Gameplay Feedback |
+
+| KawaiiToonShading | 二次元渲染 |
+
+| UE5 原生 Niagara | 技能和命中特效 |
+
+
+
+参考地址：
+
+
+
+- https://github.com/EpicGames/Lyra
+
+- https://github.com/pookiepied/KawaiiToonShading
+
+
+
+KawaiiToonShading 使用 MIT License，包含第三方衍生内容，重新分发时必须保留 NOTICE.md。
+
+
+
+**验收标准：**
+
+
+
+1. 命中时可以正确播放特效。
+
+2. 不同攻击类型具有不同反馈。
+
+3. Hit Stop 不会导致角色永久卡顿。
+
+4. Slow Motion 结束后恢复正常时间。
+
+5. 镜头震动能够根据攻击强度调整。
+
+6. 特效不会在角色死亡后无限残留。
+
+7. 特效管理不会造成明显性能下降。
+
+
+
+---
+
+
+
+## 3.7 ZC_UI：战斗 UI 模块
+
+
+
+**模块目标：**
+
+
+
+建立战斗 HUD 和角色状态显示系统。
+
+**UI 技术方案（V1.1 确定）：**
+
+战斗 UI 统一基于 CommonUI 实现，不使用裸 UMG 自建输入切换逻辑。
+
+- 战斗 HUD 控件继承 `UCommonUserWidget`；需要独占输入的面板（暂停菜单、队伍编成等）继承 `UCommonActivatableWidget`。
+
+- 常驻 HUD **不进入可激活控件堆栈**，避免抢占战斗输入。
+
+- 输入模式（Game / UI）由 CommonUI 的 Activatable Widget Stack 统一驱动；战斗模块只订阅输入模式变化，不自行调用 `SetInputMode`。
+
+- 键鼠与手柄两套输入通过 CommonInput 的输入数据配置统一映射，不在业务代码里硬编码按键。
+
+- 工程内已有一套自研的 AdvanceFrontUI（同样基于 CommonUI + CommonInput + EnhancedInput），战斗 HUD 是否复用其控件基类，进入 UI 设计阶段前确认。
+
+
+
+主要功能：
+
+
+
+- 玩家 HP。
+
+- 角色切换界面。
+
+- 技能冷却。
+
+- 能量显示。
+
+- 敌人 HP。
+
+- 敌人失衡条。
+
+- 连携技提示。
+
+- 终结技提示。
+
+
+
+核心 C++ 类：
+
+
+
+```text
+
+ZC_UI/
+
+├── ZCCombatHUD
+
+├── ZCPlayerStatusWidget
+
+├── ZCEnemyStatusWidget
+
+├── ZCTeamStatusWidget
+
+├── ZCAbilityStatusWidget
+
+└── ZCChainAttackWidget
+
+```
+
+
+
+**开源参考：**
+
+
+
+| 项目 | 参考内容 |
+
+|---|---|
+
+| Lyra | UMG、状态栏、模块化 UI |
+
+| Unreal UMG | Widget、数据绑定 |
+
+
+
+参考地址：
+
+
+
+- https://github.com/EpicGames/Lyra
+
+
+
+**验收标准：**
+
+
+
+1. 玩家 HP 实时更新。
+
+2. 敌人 HP 和失衡值实时更新。
+
+3. 角色切换后 HUD 正确更新。
+
+4. 技能冷却显示正确。
+
+5. 连携技触发提示准确。
+
+6. UI 不直接修改战斗核心数据。
+
+7. UI 与战斗逻辑保持解耦。
+
+8. UI 输入与战斗输入的切换由 CommonUI 输入模式统一管理，切换过程中不丢失、不粘连战斗输入。
+
+9. 常驻战斗 HUD 不占据输入焦点，手柄与键鼠都能正常操作角色。
+
+
+
+---
+
+
+
+## 3.8 ZC_Tests：自动化测试模块
+
+
+
+**模块目标：**
+
+
+
+提供全项目自动化测试和战斗回归测试。
+
+
+
+主要测试：
+
+
+
+- 技能激活。
+
+- 连招输入。
+
+- 命中判定。
+
+- 闪避窗口。
+
+- 失衡结算。
+
+- 角色切换。
+
+- AI 行为。
+
+- 性能测试。
+
+
+
+**参考：**
+
+
+
+UE Automation Framework：
+
+
+
+https://dev.epicgames.com/documentation/en-us/unreal-engine/automation-test-framework-in-unreal-engine
+
+
+
+**验收标准：**
+
+
+
+1. 核心模块至少拥有基础自动化测试。
+
+2. 关键战斗规则有回归测试。
+
+3. 自动化测试可以在 Development Editor 配置下运行。
+
+4. 测试失败能够输出具体错误信息。
+
+5. 每次重大战斗逻辑修改后执行相关回归测试。
+
+
+
+---
+
+
+
+# 4. 开源项目复用与许可证管理
+
+
+
+## 4.1 项目优先级
+
+
+
+| 开源项目 | 对应模块 | 推荐程度 |
+
+|---|---|---|
+
+| Lyra | Core、Combat、Characters、UI | 极高 |
+
+| ActionSwordCombat | Combat、Combo | 高 |
+
+| MeleeTrace | Hit Detection | 高 |
+
+| UE5_MeleeCombat_System | GAS、Combo | 中 |
+
+| GAS_DEMO | Combat、Characters | 研究参考 |
+
+| Game Animation Sample | Animation | 极高 |
+
+| GASPALS | Animation | 中 |
+
+| KawaiiToonShading | Presentation | 高 |
+
+| StealthDemo | AI | 中 |
+
+
+
+## 4.2 复用原则
+
+
+
+将开源项目分为三种使用方式：
+
+
+
+**A 类：允许按照许可证复用**
+
+
+
+例如 MIT License 项目。
+
+
+
+执行要求：
+
+
+
+- 保留原始 LICENSE。
+
+- 保留版权声明。
+
+- 保留必要的 NOTICE。
+
+- 记录修改内容。
+
+- 核实第三方资源是否属于许可证范围。
+
+
+
+**B 类：只作为技术研究参考**
+
+
+
+例如许可证不明确的项目。
+
+
+
+执行要求：
+
+
+
+- 可以分析其公开技术思路。
+
+- 不直接复制其代码。
+
+- 不直接打包其资源。
+
+- 需要复用时先取得作者授权。
+
+
+
+**C 类：官方示例项目**
+
+
+
+例如 Lyra 和 Game Animation Sample。
+
+
+
+执行要求：
+
+
+
+- 遵循 Epic Games 对示例内容和 Unreal Engine 的授权条款。
+
+- 区分示例源码、引擎代码和第三方资源。
+
+- 不将整个示例工程直接作为本项目架构。
+
+- 只提取符合项目需要的设计和实现。
+
+
+
+## 4.3 第三方依赖记录
+
+
+
+每个引入的项目必须登记：
+
+
+
+```text
+
+ThirdParty/
+
+├── README.md
+
+├── LICENSES/
+
+├── NOTICES/
+
+└── DependencyManifest.md
+
+```
+
+
+
+记录内容：
+
+
+
+- 项目名称。
+
+- GitHub 地址。
+
+- 作者。
+
+- 使用版本或 Commit。
+
+- 许可证类型。
+
+- 使用的代码文件。
+
+- 修改情况。
+
+- 第三方资源来源。
+
+- 是否允许商业使用。
+
+
+
+未经审核，不允许将第三方仓库代码直接合并到主分支。
+
+
+
+---
+
+
+
+# 5. 项目开发阶段和阶段验收
+
+
+
+## 阶段一：工程基础设施
+
+
+
+**目标：** 建立能够正常运行的 C++ 工程。
+
+
+
+工作内容：
+
+
+
+- 创建 UE5.8 工程。
+
+- 建立 Runtime Modules。
+
+- 配置 GAS。
+
+- 配置 Enhanced Input。
+
+- 建立 Gameplay Tags。
+
+- 建立角色基类。
+
+- 建立属性系统。
+
+
+
+交付物：
+
+
+
+- 可编译工程。
+
+- 模块目录结构。
+
+- 基础角色。
+
+- ASC 初始化代码。
+
+- 测试技能。
+
+
+
+验收：
+
+
+
+- Development Editor 编译成功。
+
+- 项目能够启动。
+
+- 角色能够移动。
+
+- ASC 能够正常初始化。
+
+- 测试技能能够激活和结束。
+
+- 无严重运行时错误。
+
+
+
+## 阶段二：基础战斗
+
+
+
+**目标：** 完成普攻和基础伤害循环。
+
+
+
+工作内容：
+
+
+
+- Combo Component。
+
+- 普攻连段。
+
+- 输入缓存。
+
+- Montage。
+
+- 武器 Trace。
+
+- 伤害计算。
+
+- 受击反馈。
+
+
+
+交付物：
+
+
+
+- 一套四段普攻。
+
+- 一个可受击敌人。
+
+- 完整的攻击判定流程。
+
+
+
+验收：
+
+
+
+- 四段连招正常执行。
+
+- 连招可以正确中断。
+
+- 不会出现重复命中。
+
+- 攻击能够正确扣除 HP。
+
+- 高速挥刀不会出现明显漏判。
+
+
+
+## 阶段三：闪避和弹刀
+
+
+
+**目标：** 建立高速动作游戏的防御反馈。
+
+
+
+工作内容：
+
+
+
+- Dodge Ability。
+
+- IFrame。
+
+- Perfect Dodge。
+
+- Dodge Counter。
+
+- Parry。
+
+- 敌人攻击预警。
+
+
+
+交付物：
+
+
+
+- 完整闪避系统。
+
+- 完整弹刀判定。
+
+- 敌人基础攻击模式。
+
+
+
+验收：
+
+
+
+- 闪避无敌帧准确。
+
+- 极限闪避判定正确。
+
+- 闪避反击能够执行。
+
+- 弹刀成功和失败能够正确区分。
+
+- 不存在无敌状态残留。
+
+
+
+## 阶段四：失衡和连携
+
+
+
+**目标：** 完成核心战斗循环。
+
+
+
+工作内容：
+
+
+
+- Stagger Component。
+
+- 失衡值计算。
+
+- 失衡状态。
+
+- 连携技触发。
+
+- 连携动画。
+
+- 伤害倍率。
+
+
+
+交付物：
+
+
+
+- 一个具有失衡机制的精英敌人。
+
+- 一套连携攻击。
+
+- 失衡 UI。
+
+
+
+验收：
+
+
+
+- 失衡值累积正确。
+
+- 达到阈值后进入失衡。
+
+- 失衡期间可以触发连携。
+
+- 连携结束后敌人恢复。
+
+- 失衡倍率计算正确。
+
+
+
+## 阶段五：三人小队
+
+
+
+**目标：** 实现三人角色协同战斗。
+
+
+
+工作内容：
+
+
+
+- Team Subsystem。
+
+- 三个角色实例。
+
+- 独立 ASC。
+
+- Possess 切换。
+
+- 支援攻击。
+
+- 终结技。
+
+
+
+交付物：
+
+
+
+- 三个可操作角色。
+
+- 角色切换系统。
+
+- 支援技能系统。
+
+
+
+验收：
+
+
+
+- 三个角色可以切换。
+
+- 角色属性相互独立。
+
+- 技能状态相互独立。
+
+- 切换时没有输入冲突。
+
+- 角色位置和镜头正确。
+
+- 支援技能能够正常触发。
+
+
+
+## 阶段六：敌人和 Boss
+
+
+
+**目标：** 完成完整的战斗关卡。
+
+
+
+工作内容：
+
+
+
+- 普通敌人。
+
+- 精英敌人。
+
+- Boss AI。
+
+- 攻击模式数据。
+
+- Boss 阶段管理。
+
+- Boss 失衡和受击。
+
+
+
+交付物：
+
+
+
+- 一组普通敌人。
+
+- 一个精英敌人。
+
+- 一个双阶段 Boss。
+
+- 一个完整战斗测试关卡。
+
+
+
+验收：
+
+
+
+- 敌人能够正确感知玩家。
+
+- 攻击模式正确执行。
+
+- Boss 阶段切换正常。
+
+- Boss 可以被打断或失衡。
+
+- Boss 战斗能够正常结束。
+
+- 死亡、重试和重新开始没有状态残留。
+
+
+
+## 阶段七：最终表现和优化
+
+
+
+**目标：** 形成完整的二次元动作战斗 Demo。
+
+
+
+工作内容：
+
+
+
+- 二次元 Shader。
+
+- 角色描边。
+
+- 面部阴影。
+
+- Niagara。
+
+- Hit Stop。
+
+- 镜头震动。
+
+- Slow Motion。
+
+- 战斗 HUD。
+
+- 音效。
+
+
+
+交付物：
+
+
+
+- 完整战斗场景。
+
+- 三人小队。
+
+- 普通敌人和 Boss。
+
+- 完整 UI。
+
+- 可运行的 Windows PC Demo。
+
+
+
+验收：
+
+
+
+- 完整战斗流程可以连续运行。
+
+- 没有阻断流程的严重 Bug。
+
+- 所有战斗机制符合设计。
+
+- 视觉反馈与攻击事件同步。
+
+- 性能达到项目目标。
+
+
+
+---
+
+
+
+# 6. 全项目量化验收标准
+
+
+
+以下为项目自己的开发目标，不代表《绝区零》的内部参数。
+
+
+
+## 6.1 功能验收
+
+
+
+| 项目 | 验收要求 |
+
+|---|---|
+
+| 普攻 | 至少四段连招 |
+
+| 特殊技 | 至少一种 |
+
+| 强化特殊技 | 至少一种 |
+
+| 闪避 | 具备方向和无敌窗口 |
+
+| 极限闪避 | 可以触发反击 |
+
+| 弹刀 | 支持独立判定 |
+
+| 失衡 | 独立失衡值 |
+
+| 连携 | 可以触发角色切换攻击 |
+
+| 小队 | 三个独立角色 |
+
+| Boss | 至少两个阶段 |
+
+| UI | HP、失衡、技能、角色状态 |
+
+
+
+## 6.2 性能验收
+
+
+
+首版目标：
+
+
+
+| 项目 | 目标 |
+
+|---|---|
+
+| 游戏帧率 | 60 FPS |
+
+| 帧预算 | 16.67 ms |
+
+| 普通战斗 | 稳定运行 |
+
+| 多敌人战斗 | 不出现明显卡顿 |
+
+| 命中检测 | 无明显漏判和重复结算 |
+
+| 内存 | 无持续增长趋势 |
+
+| GC | 无明显战斗中断 |
+
+| 特效 | 无异常残留 |
+
+
+
+测试平台：
+
+
+
+- Windows PC。
+
+- 目标分辨率 1920×1080。
+
+- 目标帧率 60 FPS。
+
+- 使用 Unreal Insights、stat unit、stat game、stat gpu 等工具分析。
+
+
+
+具体硬件规格应在项目启动时锁定，避免不同机器的性能数据无法比较。
+
+
+
+## 6.3 稳定性验收
+
+
+
+- 连续战斗 30 分钟无崩溃。
+
+- 连续切换角色 100 次无状态异常。
+
+- 连续释放技能 1000 次无资源泄漏迹象。
+
+- 反复进入和退出战斗关卡无残留状态。
+
+- 死亡和重试后战斗状态正确重置。
+
+
+
+---
+
+
+
+# 7. 项目开发排期
+
+
+
+以熟悉 UE C++ 的单人开发为初步估算：
+
+
+
+| 阶段 | 预计时间 |
+
+|---|---|
+
+| 工程基础 | 1～2 周 |
+
+| 基础战斗 | 2～4 周 |
+
+| 闪避和弹刀 | 2～3 周 |
+
+| 失衡和连携 | 2～3 周 |
+
+| 三人小队 | 2～4 周 |
+
+| 敌人和 Boss | 3～5 周 |
+
+| 最终表现 | 3～6 周 |
+
+
+
+整体预计约 15～27 周。
+
+
+
+此排期不包含大规模角色建模、动画制作和原创美术资产生产。
+
+
+
+每个阶段必须完成验收后才能进入下一阶段。
+
+
+
+---
+
+
+
+# 8. 第一阶段具体开发任务
+
+
+
+建议项目正式启动时，首先实现以下文件：
+
+
+
+```text
+
+Source/
+
+├── ZenlessCombat/
+
+│
+
+├── ZC_Core/
+
+│   ├── ZCGameplayTags.h
+
+│   ├── ZCGameplayTags.cpp
+
+│   ├── ZCCombatTypes.h
+
+│   └── ZCLogChannels.h
+
+│
+
+├── ZC_Combat/
+
+│   ├── ZCAbilitySystemComponent.h
+
+│   ├── ZCAbilitySystemComponent.cpp
+
+│   ├── ZCAttributeSet.h
+
+│   ├── ZCAttributeSet.cpp
+
+│   ├── ZCCombatComponent.h
+
+│   ├── ZCCombatComponent.cpp
+
+│   ├── ZCComboComponent.h
+
+│   ├── ZCComboComponent.cpp
+
+│   ├── ZCMeleeTraceComponent.h
+
+│   └── ZCMeleeTraceComponent.cpp
+
+│
+
+├── ZC_Characters/
+
+│   ├── ZCBaseCharacter.h
+
+│   ├── ZCBaseCharacter.cpp
+
+│   ├── ZCPlayerCharacter.h
+
+│   └── ZCPlayerCharacter.cpp
+
+│
+
+└── ZC_Tests/
+
+    └── ZCCombatAutomationTests.cpp
+
+```
+
+
+
+第一阶段的最终目标：
+
+
+
+1. 工程能够正常编译。
+
+2. 玩家能够移动。
+
+3. 玩家能够初始化 GAS。
+
+4. 玩家拥有 HP、Attack、Defense 等基础属性。
+
+5. 玩家能够激活一个测试攻击技能。
+
+6. 测试攻击能够检测敌人。
+
+7. 敌人能够正确扣血。
+
+8. 所有基础模块可以独立编译和测试。
+
+
+
+完成以上任务后，再进入连招系统开发。
+
+
+
+---
+
+
+
+# 9. 项目风险与注意事项
+
+
+
+## 9.1 动画资源风险
+
+
+
+绝区零式动作游戏非常依赖高质量动画。
+
+
+
+技术框架完成不代表动作表现已经完成。
+
+
+
+需要提前准备：
+
+
+
+- 普攻动画。
+
+- 特殊技动画。
+
+- 闪避动画。
+
+- 受击动画。
+
+- 角色切换动画。
+
+- 连携动画。
+
+- Boss 攻击动画。
+
+
+
+## 9.2 GAS 复杂度风险
+
+
+
+GAS 不负责全部战斗规则。
+
+
+
+不要把连招树、所有战斗状态和攻击判定都写进 Gameplay Ability。
+
+
+
+需要保持独立的 Combo、Combat、Trace 和 Stagger 系统。
+
+
+
+## 9.3 动画和战斗逻辑耦合风险
+
+
+
+AnimNotify 只负责发送时间窗口事件。
+
+
+
+伤害、失衡和技能判定统一由战斗模块处理。
+
+
+
+## 9.4 性能风险
+
+
+
+高频 Trace、动画更新和 Niagara 特效可能成为性能瓶颈。
+
+
+
+必须定期使用 Unreal Insights 分析。
+
+
+
+## 9.5 版权和许可证风险
+
+
+
+本项目只复刻游戏机制和技术表现。
+
+
+
+角色、美术、音乐、动画和原作素材必须使用自制资源或合法授权资源。
+
+
+
+开源项目必须经过许可证审核，不得默认所有 GitHub 公开代码均可商用。
+
+
+
+---
+
+
+
+# 10. 最终项目交付标准
+
+
+
+项目 V1.0 完成时必须交付：
+
+
+
+| 交付物 | 要求 |
+
+|---|---|
+
+| UE5.8 C++ 工程 | 可独立打开和编译 |
+
+| 模块源码 | 完整且有注释 |
+
+| Combat Framework | 独立模块化 |
+
+| 三人角色系统 | 可运行 |
+
+| 战斗技能系统 | 可运行 |
+
+| 连招系统 | 可运行 |
+
+| 闪避与弹刀 | 可运行 |
+
+| 失衡与连携 | 可运行 |
+
+| 敌人 AI | 可运行 |
+
+| Boss 战斗 | 可运行 |
+
+| 战斗 UI | 可运行 |
+
+| 自动化测试 | 可执行 |
+
+| 技术文档 | 完整 |
+
+| 第三方许可证清单 | 完整 |
+
+| Windows Demo | 可以运行 |
+
+
+
+## 最终验收条件
+
+
+
+必须能够完成以下完整战斗流程：
+
+
+
+```text
+
+启动游戏
+
+   |
+
+   v
+
+进入战斗关卡
+
+   |
+
+   v
+
+选择初始角色
+
+   |
+
+   v
+
+接近敌人
+
+   |
+
+   v
+
+执行普攻连招
+
+   |
+
+   v
+
+使用特殊技
+
+   |
+
+   v
+
+敌人发起攻击
+
+   |
+
+   v
+
+玩家极限闪避 / 弹刀
+
+   |
+
+   v
+
+执行反击
+
+   |
+
+   v
+
+敌人进入失衡
+
+   |
+
+   v
+
+触发连携技
+
+   |
+
+   v
+
+切换其他角色
+
+   |
+
+   v
+
+释放终结技
+
+   |
+
+   v
+
+击败敌人 / Boss
+
+   |
+
+   v
+
+战斗结束
+
+```
+
+
+
+当以上流程稳定运行，并通过各模块的功能、稳定性和性能验收后，项目 V1.0 才算完成。
+
+
+
+---
+
+
+
+**文档结论**
+
+
+
+ZenlessCombat 采用 GAS + 自研战斗框架的架构。
+
+
+
+优先研究 Lyra、ActionSwordCombat、MeleeTrace 和 Game Animation Sample 等项目，按照模块化方式实现核心功能。
+
+
+
+第一阶段不追求完整复刻所有战斗内容，而是优先完成一个具备普攻、特殊技、闪避、弹刀、失衡、连携和三人切换的完整战斗闭环。
+
+
+
+以可编译、可测试、可扩展、可持续迭代作为整个工程的核心质量标准。
+
+
+
+**项目当前状态：技术设计阶段，尚未进入正式编码。**
+
+
+
