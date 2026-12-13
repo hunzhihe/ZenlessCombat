@@ -128,6 +128,18 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo")
 	bool bLogComboState = false;
 
+	/**
+	 * 连招衔接方式。
+	 * 默认"排队衔接"：按下的输入先缓存，本段完整播完才自动接下一段，
+	 * 动作不会被中途切断。想做成高速取消后摇的手感，切到 CancelWindow。
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo")
+	EZCComboChainMode ChainMode = EZCComboChainMode::QueueAtEnd;
+
+	/** 当前衔接方式（只读查询） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Combo")
+	EZCComboChainMode GetChainMode() const { return Runtime.GetChainMode(); }
+
 protected:
 	/** 取同 Actor 上的战斗组件（缓存） */
 	UZCCombatComponent* GetCombatComponent();

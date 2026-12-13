@@ -2,7 +2,7 @@
 
 #include "ZCComboRuntime.h"
 
-bool FZCComboRuntime::Start(const TArray<FZCComboSegment>& InSegments)
+bool FZCComboRuntime::Start(const TArray<FZCComboSegment>& InSegments, EZCComboChainMode InChainMode)
 {
 	Stop();
 
@@ -13,6 +13,7 @@ bool FZCComboRuntime::Start(const TArray<FZCComboSegment>& InSegments)
 	}
 
 	Segments = InSegments;
+	ChainMode = InChainMode;
 	CurrentIndex = 0;
 	Elapsed = 0.0f;
 	Phase = EZCComboPhase::Windup;
@@ -22,6 +23,19 @@ bool FZCComboRuntime::Start(const TArray<FZCComboSegment>& InSegments)
 	bWindowInputRequested = false;
 
 	return true;
+}
+
+float FZCComboRuntime::GetCurrentSegmentDuration() const
+{
+	const FZCComboSegment* Segment = GetCurrentSegment();
+	if (!Segment)
+	{
+		return 0.0f;
+	}
+
+	// 段时长取两者较大值：
+	// 窗口结束可能早于"前摇+后摇"（动作还没播完就该收招），也可能更晚（留出额外缓冲）
+	return FMath::Max(Segment->GetEffectiveWindowEnd(), Segment->WindupTime + Segment->RecoveryTime);
 }
 
 void FZCComboRuntime::Stop()
@@ -56,6 +70,18 @@ bool FZCComboRuntime::NotifyAttackInput()
 
 	const float WindowStart = Segment->GetEffectiveWindowStart();
 	const float WindowEnd = Segment->GetEffectiveWindowEnd();
+
+	// 排队模式：整段都接受预输入，统一在本段结束时消费
+	// （不需要区分"窗口前/窗口内"，节奏完全由段时长决定）
+	if (ChainMode == EZCComboChainMode::QueueAtEnd)
+	{
+		if (Elapsed <= GetCurrentSegmentDuration())
+		{
+			bBufferedInput = true;
+			return true;
+		}
+		return false;
+	}
 
 	// 窗口之前：缓存输入，等窗口打开自动衔接
 	if (Elapsed < WindowStart)
@@ -107,21 +133,49 @@ FZCComboTickEvents FZCComboRuntime::Tick(float DeltaTime)
 		Events.HitDamageMultiplier = Segment->DamageMultiplier;
 	}
 
-	// 2) 刷新窗口状态
-	bWindowOpen = (Elapsed >= WindowStart) && (Elapsed <= WindowEnd);
-
-	// 3) 有输入（缓存的或窗口内按下的）且窗口已开 → 衔接下一段
-	if (bWindowOpen && (bBufferedInput || bWindowInputRequested))
+	// 2) 刷新"是否还能接输入"的状态
+	if (ChainMode == EZCComboChainMode::CancelWindow)
 	{
-		AdvanceOrEnd(Events);
-		return Events;
+		bWindowOpen = (Elapsed >= WindowStart) && (Elapsed <= WindowEnd);
+	}
+	else
+	{
+		// 排队模式下，判定生效之后到本段结束前都算可接
+		bWindowOpen = (Elapsed >= WindowStart) && (Elapsed <= GetCurrentSegmentDuration());
 	}
 
-	// 4) 窗口走完仍没有输入 → 连招结束
-	if (Elapsed >= WindowEnd)
+	// 3) 推进 / 收招
+	if (ChainMode == EZCComboChainMode::CancelWindow)
 	{
-		Stop();
-		Events.bComboEnded = true;
+		// 窗口内按下的输入：立即衔接，本段剩余后摇被取消
+		if (bWindowOpen && (bBufferedInput || bWindowInputRequested))
+		{
+			AdvanceOrEnd(Events);
+			return Events;
+		}
+
+		// 窗口走完仍没有输入 → 连招结束
+		if (Elapsed >= WindowEnd)
+		{
+			Stop();
+			Events.bComboEnded = true;
+		}
+	}
+	else
+	{
+		// 排队模式：本段完整播完才结算，有缓存就接下一段，否则收招
+		if (Elapsed >= GetCurrentSegmentDuration())
+		{
+			if (bBufferedInput || bWindowInputRequested)
+			{
+				AdvanceOrEnd(Events);
+			}
+			else
+			{
+				Stop();
+				Events.bComboEnded = true;
+			}
+		}
 	}
 
 	return Events;

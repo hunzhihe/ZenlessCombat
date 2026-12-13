@@ -69,7 +69,7 @@ bool UZCComboComponent::StartCombo()
 	}
 
 	const TArray<FZCComboSegment> Segments = ResolveSegments();
-	if (!Runtime.Start(Segments))
+	if (!Runtime.Start(Segments, ChainMode))
 	{
 		UE_LOG(LogZCCombat, Warning, TEXT("[连招] 段配置为空，无法起手"));
 		return false;

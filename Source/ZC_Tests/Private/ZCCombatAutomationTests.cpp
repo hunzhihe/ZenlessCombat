@@ -153,7 +153,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboInputBufferTest,
 bool FZCComboInputBufferTest::RunTest(const FString& Parameters)
 {
 	FZCComboRuntime Runtime;
-	TestTrue(TEXT("连招可以起手"), Runtime.Start(UZCComboDataAsset::MakeDefaultCombo()));
+	TestTrue(TEXT("连招可以起手"), Runtime.Start(UZCComboDataAsset::MakeDefaultCombo(), EZCComboChainMode::CancelWindow));
 	TestEqual(TEXT("起手落在第 1 段"), Runtime.GetCurrentSegmentIndex(), 0);
 
 	// 前摇早期按攻击键：此时窗口未开，输入应被缓存
@@ -184,7 +184,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboAutoEndTest,
 bool FZCComboAutoEndTest::RunTest(const FString& Parameters)
 {
 	FZCComboRuntime Runtime;
-	Runtime.Start(UZCComboDataAsset::MakeDefaultCombo());
+	Runtime.Start(UZCComboDataAsset::MakeDefaultCombo(), EZCComboChainMode::CancelWindow);
 
 	// 直接推进到远超第一段窗口结束时刻
 	const FZCComboTickEvents Events = Runtime.Tick(1.0f);
@@ -210,7 +210,7 @@ bool FZCComboSegmentCapTest::RunTest(const FString& Parameters)
 	const TArray<FZCComboSegment> Segments = UZCComboDataAsset::MakeDefaultCombo();
 
 	FZCComboRuntime Runtime;
-	Runtime.Start(Segments);
+	Runtime.Start(Segments, EZCComboChainMode::CancelWindow);
 
 	// 逐段推进：0.31s 覆盖最慢一段的前摇（0.30s），保证每段都先判定再进窗口
 	for (int32 Index = 0; Index < Segments.Num(); ++Index)
@@ -236,6 +236,49 @@ bool FZCComboSegmentCapTest::RunTest(const FString& Parameters)
 			TestFalse(TEXT("最后一段后不再保持激活"), Runtime.IsActive());
 		}
 	}
+
+	return true;
+}
+
+/**
+ * 阶段二回归测试：排队衔接（QueueAtEnd）。
+ *
+ * 这是"输入缓存 + 本段播完自动接下一段"的核心行为，与取消后摇是两种手感：
+ *   - 按早了：缓存住，但不会提前切段
+ *   - 到段末：有缓存就接下一段，没有就收招
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboQueueChainTest,
+	"ZC.Combo.QueueChain",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FZCComboQueueChainTest::RunTest(const FString& Parameters)
+{
+	FZCComboRuntime Runtime;
+	const bool bStarted = Runtime.Start(UZCComboDataAsset::MakeDefaultCombo(), EZCComboChainMode::QueueAtEnd);
+	TestTrue(TEXT("排队模式可以起手"), bStarted);
+	TestEqual(TEXT("衔接方式为排队"), static_cast<int32>(Runtime.GetChainMode()), static_cast<int32>(EZCComboChainMode::QueueAtEnd));
+
+	// 起手后立刻按键：应当被缓存（排队模式下整段都接受预输入）
+	Runtime.Tick(0.02f);
+	TestTrue(TEXT("早期输入被接受"), Runtime.NotifyAttackInput());
+	TestTrue(TEXT("输入进入缓存"), Runtime.HasBufferedInput());
+
+	// 判定已发生但还没到段末：不允许提前切段
+	const FZCComboTickEvents MidEvents = Runtime.Tick(0.40f);
+	TestTrue(TEXT("第 1 段判定已生效"), MidEvents.bHitTriggered);
+	TestFalse(TEXT("未到段末不衔接"), MidEvents.bSegmentStarted);
+	TestEqual(TEXT("仍停在第 1 段"), Runtime.GetCurrentSegmentIndex(), 0);
+
+	// 越过段末：自动接上第 2 段
+	const FZCComboTickEvents EndEvents = Runtime.Tick(0.20f);
+	TestTrue(TEXT("段末自动衔接第 2 段"), EndEvents.bSegmentStarted);
+	TestEqual(TEXT("当前段为第 2 段"), Runtime.GetCurrentSegmentIndex(), 1);
+	TestFalse(TEXT("缓存已被消费"), Runtime.HasBufferedInput());
+
+	// 没有输入时，第 2 段播完应自动收招
+	const FZCComboTickEvents IdleEvents = Runtime.Tick(1.0f);
+	TestTrue(TEXT("无输入时第 2 段结束"), IdleEvents.bComboEnded);
+	TestFalse(TEXT("连招已结束"), Runtime.IsActive());
 
 	return true;
 }

@@ -72,3 +72,24 @@ enum class EZCComboPhase : uint8
 	Windup		UMETA(DisplayName = "前摇"),
 	Recovery	UMETA(DisplayName = "后摇")
 };
+
+/**
+ * 连招衔接方式，决定"窗口内按下攻击键"如何生效。
+ *
+ * 两种都是业界常见做法，手感差别很大，按项目需要选：
+ */
+UENUM(BlueprintType)
+enum class EZCComboChainMode : uint8
+{
+	/**
+	 * 取消后摇：窗口内按键立即衔接下一段，本段剩余后摇被砍掉。
+	 * 手感脆、跟手，绝区零/鬼泣这类高速动作游戏的做法。
+	 */
+	CancelWindow	UMETA(DisplayName = "窗口内立即衔接（取消后摇）"),
+
+	/**
+	 * 排队衔接：按键先缓存，等本段完整播完再自动接上下一段。
+	 * 动作完整、节奏稳定，适合偏"读招/打完整套"的体验。
+	 */
+	QueueAtEnd		UMETA(DisplayName = "输入排队，本段播完再衔接")
+};

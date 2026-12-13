@@ -48,8 +48,14 @@ struct ZC_COMBAT_API FZCComboTickEvents
 struct ZC_COMBAT_API FZCComboRuntime
 {
 public:
-	/** 用给定段配置启动连招；段数组为空时返回 false（不进入连招） */
-	bool Start(const TArray<FZCComboSegment>& InSegments);
+	/**
+	 * 用给定段配置启动连招。
+	 * @param InSegments  段配置
+	 * @param InChainMode 衔接方式（取消后摇 / 排队衔接），默认取消后摇以保持向后兼容
+	 * @return 是否成功进入连招（段数组为空时返回 false）
+	 */
+	bool Start(const TArray<FZCComboSegment>& InSegments,
+		EZCComboChainMode InChainMode = EZCComboChainMode::CancelWindow);
 
 	/** 强制停止（受击、闪避、切人时调用），不产生"正常结束"事件 */
 	void Stop();
@@ -71,6 +77,10 @@ public:
 	int32 GetSegmentCount() const { return Segments.Num(); }
 	float GetElapsed() const { return Elapsed; }
 	EZCComboPhase GetPhase() const { return Phase; }
+	EZCComboChainMode GetChainMode() const { return ChainMode; }
+
+	/** 当前段总时长：取"窗口结束"与"前摇+后摇"的较大者 */
+	float GetCurrentSegmentDuration() const;
 
 	/** 当前段的配置；未激活时返回 nullptr */
 	const FZCComboSegment* GetCurrentSegment() const;
@@ -90,6 +100,9 @@ private:
 
 	/** 当前阶段 */
 	EZCComboPhase Phase = EZCComboPhase::Idle;
+
+	/** 衔接方式，Start 时确定，整段连招保持不变 */
+	EZCComboChainMode ChainMode = EZCComboChainMode::CancelWindow;
 
 	/** 是否处于连招中 */
 	bool bActive = false;
