@@ -46,6 +46,15 @@ public:
 	UFUNCTION(Exec)
 	void ZCTestCombo();
 
+	/**
+	 * 调试用控制台命令：自动连打一整套连招（每 0.2 秒补一次输入），
+	 * 跑完 6 秒自动退出进程。
+	 * 用途：无头环境一次性验证四段的蒙太奇/时长/缩放是否都对得上。
+	 * 用法：-ExecCmds="ZCTestComboChain"
+	 */
+	UFUNCTION(Exec)
+	void ZCTestComboChain();
+
 protected:
 	// ---------------- 输入处理 ----------------
 	void Input_Move(const FInputActionValue& Value);
@@ -97,4 +106,7 @@ protected:
 private:
 	/** 映射上下文是否已添加，避免重复添加 */
 	bool bMappingContextAdded = false;
+
+	/** 自动连打调试用的定时器句柄 */
+	FTimerHandle ComboChainTestTimerHandle;
 };

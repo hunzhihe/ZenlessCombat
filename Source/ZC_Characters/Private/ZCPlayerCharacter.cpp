@@ -18,6 +18,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "HAL/PlatformMisc.h"
+#include "TimerManager.h"
 #include "InputAction.h"
 #include "InputCoreTypes.h"
 #include "InputMappingContext.h"
@@ -246,6 +248,41 @@ void AZCPlayerCharacter::ZCTestCombo()
 	Input_AttackStarted(FInputActionValue(true));
 
 	UE_LOG(LogZCCharacter, Log, TEXT("[调试] ZCTestCombo 已模拟一次攻击输入"));
+}
+
+void AZCPlayerCharacter::ZCTestComboChain()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	// 第一次输入起手
+	Input_AttackStarted(FInputActionValue(true));
+
+	// 每 0.2 秒补一次输入：排队模式下这些输入都会在各自段的末尾被消费，
+	// 因此能把四段全部串起来，且不依赖人工点击节奏
+	World->GetTimerManager().SetTimer(
+		ComboChainTestTimerHandle,
+		this,
+		&AZCPlayerCharacter::ZCTestCombo,
+		0.2f,
+		/*bLoop=*/true,
+		/*FirstDelay=*/0.2f);
+
+	// 6 秒后退出进程，避免无头运行一直挂着
+	FTimerHandle QuitTimerHandle;
+	World->GetTimerManager().SetTimer(
+		QuitTimerHandle,
+		FTimerDelegate::CreateLambda([]()
+		{
+			FPlatformMisc::RequestExit(false);
+		}),
+		6.0f,
+		false);
+
+	UE_LOG(LogZCCharacter, Log, TEXT("[调试] ZCTestComboChain 已启动：每 0.2s 补一次输入，6s 后退出"));
 }
 
 void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
