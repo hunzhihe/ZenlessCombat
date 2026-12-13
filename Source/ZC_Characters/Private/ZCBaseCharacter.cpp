@@ -53,19 +53,54 @@ AZCBaseCharacter::AZCBaseCharacter()
 		UE_LOG(LogZCCharacter, Warning, TEXT("[角色] 未找到默认骨骼网格，角色将以胶囊体形式出现"));
 	}
 
-	// 动画蓝图：连招蒙太奇要靠 AnimInstance 播放，没有它就只剩逻辑没有动作。
-	// 这里默认指向 Anbi 的 ABP；换角色时同步改路径，或在角色蓝图里覆盖 AnimClass。
-	static ConstructorHelpers::FClassFinder<UAnimInstance> DefaultAnimBlueprintFinder(
-		TEXT("/Game/zzz/Character/Anbi/Animations/ABP_Anbi_Base"));
+	// 动画实例兜底：先挂一个引擎原生 UAnimInstance。
+	// 原因：工程里现有的 ABP_Anbi_Base 父类是 /Script/zzz.ZzzAnimInstance（来自另一个工程），
+	// 在本工程加载失败，直接挂它会让角色在 CDO 构造时报错。
+	// 原生 UAnimInstance 足以播放蒙太奇，先保证"连招有动作"；
+	// 等动画蓝图修好后，BeginPlay 会自动升级（见 TryUpgradeAnimBlueprint）。
+	if (GetMesh())
+	{
+		GetMesh()->SetAnimInstanceClass(UAnimInstance::StaticClass());
+	}
+}
 
-	if (DefaultAnimBlueprintFinder.Succeeded() && GetMesh())
+void AZCBaseCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// 运行时尝试升级到项目动画蓝图（软路径加载，失败只提示不报错）
+	TryUpgradeAnimBlueprint();
+}
+
+void AZCBaseCharacter::TryUpgradeAnimBlueprint()
+{
+	USkeletalMeshComponent* MeshComponent = GetMesh();
+	if (!MeshComponent)
 	{
-		GetMesh()->SetAnimInstanceClass(DefaultAnimBlueprintFinder.Class);
+		return;
 	}
-	else
+
+	// 已经挂的不是兜底类，说明蓝图里指定过，尊重外部配置
+	if (MeshComponent->GetAnimClass() && MeshComponent->GetAnimClass() != UAnimInstance::StaticClass())
 	{
-		UE_LOG(LogZCCharacter, Warning, TEXT("[角色] 未找到默认动画蓝图，蒙太奇不会播放（连招逻辑仍正常）"));
+		return;
 	}
+
+	// 蓝图路径集中在这里；换角色时只改这一行
+	const TCHAR* AnimBlueprintPath = TEXT("/Game/zzz/Character/Anbi/Animations/ABP_Anbi_Base.ABP_Anbi_Base_C");
+
+	UClass* AnimBlueprintClass = LoadClass<UAnimInstance>(nullptr, AnimBlueprintPath);
+	if (!AnimBlueprintClass)
+	{
+		// 这是可预期状态（蓝图可能尚未修好），只记一次普通日志
+		UE_LOG(LogZCCharacter, Log,
+			TEXT("[角色] 未找到可用的动画蓝图 %s，使用原生 UAnimInstance：蒙太奇可播，但缺少移动/待机动画"),
+			AnimBlueprintPath);
+		return;
+	}
+
+	MeshComponent->SetAnimInstanceClass(AnimBlueprintClass);
+	UE_LOG(LogZCCharacter, Log, TEXT("[角色] 已升级到动画蓝图 %s"), *AnimBlueprintClass->GetName());
 }
 
 UAbilitySystemComponent* AZCBaseCharacter::GetAbilitySystemComponent() const

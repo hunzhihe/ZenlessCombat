@@ -21,7 +21,9 @@ public class ZC_Animation : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"GameplayTags",
-			"ZC_Core"
+			"ZC_Core",
+			// 动画实例需要读取连招状态（段索引、窗口是否打开）
+			"ZC_Combat"
 		});
 	}
 }

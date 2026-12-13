@@ -33,6 +33,10 @@ public:
 
 	// ---------------- 生命周期 ----------------
 	virtual void PostInitializeComponents() override;
+	virtual void BeginPlay() override;
+
+	/** 尝试把兜底的 UAnimInstance 升级为项目动画蓝图（失败保持兜底，不阻塞逻辑） */
+	void TryUpgradeAnimBlueprint();
 
 	/** 取强类型的 ASC */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Ability")

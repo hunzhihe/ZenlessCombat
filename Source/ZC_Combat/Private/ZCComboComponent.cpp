@@ -17,11 +17,12 @@ UZCComboComponent::UZCComboComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 
-	// 临时默认：指向工程里现成的那个蒙太奇，保证不建蓝图也能看到动作。
+	// 临时默认：指向工程里现成的连招蒙太奇（AMT_NormalAttack 内含 Attack1~Attack4 四个 Section），
+	// 保证不建蓝图也能直接看到四段不同动作。
 	// 正式资产就绪后，在角色蓝图里覆盖 ComboMontage / SegmentMontages / SegmentSectionNames 即可，
 	// 或者把这里改成你们的正式路径。
 	ComboMontage = TSoftObjectPtr<UAnimMontage>(
-		FSoftObjectPath(TEXT("/Game/zzz/Character/Anbi/Animations/NewAnimMontage.NewAnimMontage")));
+		FSoftObjectPath(TEXT("/Game/zzz/Character/Anbi/Animations/AMT_NormalAttack.AMT_NormalAttack")));
 }
 
 void UZCComboComponent::BeginPlay()
@@ -252,11 +253,23 @@ UAnimMontage* UZCComboComponent::ResolveSegmentMontage(int32 SegmentIndex, FName
 		// 显式配置的段名优先
 		OutSectionName = SegmentSectionNames[SegmentIndex];
 	}
-	else if (Montage->GetNumSections() > 1 && SegmentIndex < Montage->GetNumSections())
+	if (Montage->GetNumSections() > 1)
 	{
 		// 未显式配置时按 Section 顺序自动对应：
 		// 只要在蒙太奇里按"第 1 段 → 第 5 段"的顺序排好 Section，不用填任何名字
-		OutSectionName = Montage->GetSectionName(SegmentIndex);
+		const int32 SectionCount = Montage->GetNumSections();
+		const int32 SectionIndex = FMath::Min(SegmentIndex, SectionCount - 1);
+
+		// 段数多于 Section 数时复用最后一个 Section，并告警提示补齐资产；
+		// 这比"退回整段播放"更接近预期（至少不会从第 1 段动作重新播一遍）
+		if (SegmentIndex >= SectionCount)
+		{
+			UE_LOG(LogZCCombat, Warning,
+				TEXT("[连招动画] 第 %d 段没有对应 Section（蒙太奇只有 %d 个），复用最后一个 Section"),
+				SegmentIndex + 1, SectionCount);
+		}
+
+		OutSectionName = Montage->GetSectionName(SectionIndex);
 	}
 
 	return Montage;
