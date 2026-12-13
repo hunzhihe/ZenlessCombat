@@ -311,6 +311,23 @@ void AZCPlayerCharacter::ZCTestComboChain()
 #endif
 }
 
+void AZCPlayerCharacter::ZCToggleTrail()
+{
+#if UE_BUILD_SHIPPING
+	return;
+#else
+	UZCCombatComponent* CombatComponent = FindComponentByClass<UZCCombatComponent>();
+	if (!CombatComponent)
+	{
+		return;
+	}
+
+	CombatComponent->bDrawWeaponTrail = !CombatComponent->bDrawWeaponTrail;
+	UE_LOG(LogZCCharacter, Log, TEXT("[调试] 武器轨迹绘制：%s"),
+		CombatComponent->bDrawWeaponTrail ? TEXT("开") : TEXT("关"));
+#endif
+}
+
 void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 {
 	// 连招中：这次按键交给连招组件（窗口内立即衔接，窗口前缓存）

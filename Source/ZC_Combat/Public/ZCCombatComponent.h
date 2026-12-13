@@ -98,11 +98,16 @@ public:
 	float AttackRadius = 80.0f;
 
 	/**
-	 * 武器 Socket 名（逐帧判定时用它取采样点）。
-	 * 留空或骨骼网格上找不到该 Socket 时，退回"角色位置 + 前方偏移"。
+	 * 武器 Socket / 骨骼名（逐帧判定时用它取采样点）。
+	 * 默认 Anbi 的武器骨骼 Anbi_Weapon_02；找不到时退回"角色位置 + 前方偏移"。
+	 * 换角色时同步改成对应骨骼名即可，判定代码不用动。
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack")
-	FName WeaponSocketName = NAME_None;
+	FName WeaponSocketName = TEXT("Anbi_Weapon_02");
+
+	/** 是否绘制逐帧扫掠轨迹（仅非 Shipping；用来确认刀真的在走轨迹） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack")
+	bool bDrawWeaponTrail = true;
 
 protected:
 	/** 命中判定组件（独立出来便于阶段二替换为武器轨迹） */
@@ -118,6 +123,11 @@ protected:
 	/** 骨骼网格上是否存在配置的武器 Socket（决定用增量扫掠还是全长度扫掠） */
 	bool HasUsableWeaponSocket() const;
 
+#if !UE_BUILD_SHIPPING
+	/** 临时诊断：打印候选骨骼的世界坐标 */
+	void LogTraceBonePositions(const TCHAR* Stage) const;
+#endif
+
 	/** 持续判定是否激活 */
 	bool bMeleeTraceActive = false;
 
@@ -126,6 +136,15 @@ protected:
 
 	/** 本次持续判定的伤害倍率 */
 	float CurrentTraceMultiplier = 1.0f;
+
+	/** 本次判定窗口内的采样帧数（用于日志核对轨迹是否真的在动） */
+	int32 TraceSampleCount = 0;
+
+	/** 判定窗口第一帧的采样点，用于计算本次挥刀走了多远 */
+	FVector TraceFirstPoint = FVector::ZeroVector;
+
+	/** 是否已就"找不到武器骨骼"告警过（避免每帧刷屏） */
+	bool bWarnedMissingWeaponSocket = false;
 
 	/** 自身 ASC 缓存 */
 	UPROPERTY(Transient)

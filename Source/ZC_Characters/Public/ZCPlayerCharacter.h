@@ -64,6 +64,11 @@ public:
 	UFUNCTION(Exec)
 	void ZCTestComboChain();
 
+	/** 调试用：开/关武器轨迹绘制（PIE 里看清刀扫过哪里） */
+	UFUNCTION(Exec)
+	void ZCToggleTrail();
+
+
 protected:
 	// ---------------- 输入处理 ----------------
 	void Input_Move(const FInputActionValue& Value);

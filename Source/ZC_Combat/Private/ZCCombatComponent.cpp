@@ -16,6 +16,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
+#include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "GameplayEffect.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -118,6 +119,38 @@ int32 UZCCombatComponent::PerformMeleeAttack(float DamageMultiplier)
 	return HitCount;
 }
 
+#if !UE_BUILD_SHIPPING
+void UZCCombatComponent::LogTraceBonePositions(const TCHAR* Stage) const
+{
+	// 临时诊断：确认哪根骨骼真的被动画驱动。
+	// 若武器骨骼位置恒定而手部骨骼在动，说明武器骨骼没被攻击动画驱动，
+	// 应改用持武器的手部骨骼作为采样点。
+	const ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner());
+	const USkeletalMeshComponent* Mesh = OwnerCharacter ? OwnerCharacter->GetMesh() : nullptr;
+	if (!Mesh)
+	{
+		return;
+	}
+
+	static const FName Candidates[] = {
+		TEXT("Anbi_Weapon_02"), TEXT("Anbi_Weapon_01"),
+		TEXT("Bip001_R_UpArmTwist02"), TEXT("Bip001_L_UpArmTwist02")
+	};
+
+	FString Line;
+	for (const FName& BoneName : Candidates)
+	{
+		if (Mesh->DoesSocketExist(BoneName) || Mesh->GetBoneIndex(BoneName) != INDEX_NONE)
+		{
+			const FVector Location = Mesh->GetSocketLocation(BoneName);
+			Line += FString::Printf(TEXT("%s=%s "), *BoneName.ToString(), *Location.ToCompactString());
+		}
+	}
+
+	UE_LOG(LogZCCombat, Verbose, TEXT("[TraceBone] %s %s"), Stage, *Line);
+}
+#endif
+
 void UZCCombatComponent::BeginMeleeTrace(float DamageMultiplier)
 {
 	if (!MeleeTrace)
@@ -128,8 +161,41 @@ void UZCCombatComponent::BeginMeleeTrace(float DamageMultiplier)
 	// 新一轮判定：清空"已命中"缓存，允许重复命中上一次打过的目标
 	MeleeTrace->ResetHitCache();
 	CurrentTraceMultiplier = FMath::Max(DamageMultiplier, 0.0f);
+
 	LastTracePoint = ComputeTracePoint();
+	TraceFirstPoint = LastTracePoint;
+	TraceSampleCount = 0;
 	bMeleeTraceActive = true;
+
+#if !UE_BUILD_SHIPPING
+	LogTraceBonePositions(TEXT("窗口开始"));
+
+	if (bDrawWeaponTrail)
+	{
+		if (UWorld* World = GetWorld())
+		{
+			// 青色大球 = 这一帧的判定覆盖范围（半径 AttackRadius），2 秒后消失
+			DrawDebugSphere(World, LastTracePoint, AttackRadius, 12, FColor::Cyan, false, 2.0f);
+		}
+	}
+#endif
+	UE_LOG(LogZCCombat, Verbose, TEXT("[Trace] 窗口开始：采样点 %s，角色 %s，范围 %.0f，半径 %.0f"),
+		*LastTracePoint.ToString(),
+		GetOwner() ? *GetOwner()->GetActorLocation().ToString() : TEXT("无"),
+		AttackRange, AttackRadius);
+
+	UE_LOG(LogZCCombat, Verbose, TEXT("[Trace] 窗口开始：采样点 %s，角色 %s，范围 %.0f，半径 %.0f"),
+		*LastTracePoint.ToString(),
+		GetOwner() ? *GetOwner()->GetActorLocation().ToString() : TEXT("无"),
+		AttackRange, AttackRadius);
+
+	if (!HasUsableWeaponSocket() && !bWarnedMissingWeaponSocket)
+	{
+		// 只提示一次：没有武器骨骼时会退回"身前固定点 + 全长度扫掠"
+		bWarnedMissingWeaponSocket = true;
+		UE_LOG(LogZCCombat, Warning,
+			TEXT("[Trace] 骨骼网格上找不到武器 Socket/骨骼「%s」，改用身前固定点扫掠"), *WeaponSocketName.ToString());
+	}
 }
 
 int32 UZCCombatComponent::TickMeleeTrace(float DeltaTime)
@@ -157,6 +223,52 @@ int32 UZCCombatComponent::TickMeleeTrace(float DeltaTime)
 
 	const TArray<AActor*> Targets = MeleeTrace->SweepOnce(SweepStart, SweepEnd, AttackRadius, GetOwner());
 	LastTracePoint = CurrentPoint;
+	++TraceSampleCount;
+
+#if !UE_BUILD_SHIPPING
+	if (bDrawWeaponTrail)
+	{
+		if (UWorld* World = GetWorld())
+		{
+			// 橙线 = 本帧刀走过的线段（连起来就是真实轨迹）；红球 = 当前采样点
+			DrawDebugLine(World, SweepStart, SweepEnd, FColor::Orange, false, 1.0f, 0, 2.0f);
+			DrawDebugSphere(World, SweepEnd, 4.0f, 8, FColor::Red, false, 1.0f);
+		}
+	}
+#endif
+	++TraceSampleCount;
+
+#if !UE_BUILD_SHIPPING
+	if (bDrawWeaponTrail)
+	{
+		if (UWorld* World = GetWorld())
+		{
+			// 橙线 = 本帧刀走过的线段；黄球 = 扫掠半径，直观看到"管道"是否连上
+			DrawDebugLine(World, SweepStart, SweepEnd, FColor::Orange, false, 1.0f, 0, 2.0f);
+			DrawDebugSphere(World, SweepEnd, AttackRadius, 8, FColor::Yellow, false, 1.0f);
+		}
+	}
+#endif
+
+	if (Targets.Num() > 0)
+	{
+		for (const AActor* Target : Targets)
+		{
+			UE_LOG(LogZCCombat, Verbose, TEXT("[Trace] 扫掠命中 %s（采样点到目标 %.1f cm）"),
+				Target ? *Target->GetName() : TEXT("无效"),
+				Target ? FVector::Dist(SweepEnd, Target->GetActorLocation()) : 0.0f);
+		}
+	}
+
+	if (Targets.Num() > 0)
+	{
+		for (const AActor* Target : Targets)
+		{
+			UE_LOG(LogZCCombat, Verbose, TEXT("[Trace] 扫掠命中 %s（采样点到目标 %.1f cm）"),
+				Target ? *Target->GetName() : TEXT("无效"),
+				Target ? FVector::Dist(SweepEnd, Target->GetActorLocation()) : 0.0f);
+		}
+	}
 
 	if (Targets.Num() == 0)
 	{
@@ -173,7 +285,19 @@ int32 UZCCombatComponent::TickMeleeTrace(float DeltaTime)
 
 void UZCCombatComponent::EndMeleeTrace()
 {
+	if (bMeleeTraceActive && TraceSampleCount > 0)
+	{
+		// 位移能证明"刀真的在动"：固定点扫掠时这个值接近 0
+		const float TravelDistance = FVector::Dist(TraceFirstPoint, LastTracePoint);
+#if !UE_BUILD_SHIPPING
+		LogTraceBonePositions(TEXT("窗口结束"));
+#endif
+		UE_LOG(LogZCCombat, Verbose,
+			TEXT("[Trace] 判定窗口结束：采样 %d 帧，武器位移 %.1f cm"), TraceSampleCount, TravelDistance);
+	}
+
 	bMeleeTraceActive = false;
+	TraceSampleCount = 0;
 	LastTracePoint = FVector::ZeroVector;
 }
 
@@ -191,7 +315,13 @@ bool UZCCombatComponent::HasUsableWeaponSocket() const
 	}
 
 	const USkeletalMeshComponent* Mesh = OwnerCharacter->GetMesh();
-	return Mesh && Mesh->DoesSocketExist(WeaponSocketName);
+	if (!Mesh)
+	{
+		return false;
+	}
+
+	// 允许直接写骨骼名：Skeleton 上没建 Socket 时，用骨骼本身的位置也能取到轨迹
+	return Mesh->DoesSocketExist(WeaponSocketName) || Mesh->GetBoneIndex(WeaponSocketName) != INDEX_NONE;
 }
 
 FVector UZCCombatComponent::ComputeTracePoint() const

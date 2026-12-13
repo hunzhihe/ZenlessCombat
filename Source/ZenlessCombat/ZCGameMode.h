@@ -40,7 +40,7 @@ protected:
 
 	/** 测试目标出现在玩家前方的距离 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Debug", meta = (ClampMin = "50.0"))
-	float DebugTargetDistance = 350.0f;
+	float DebugTargetDistance = 240.0f;
 
 	/** 已生成的测试目标，避免重复生成 */
 	UPROPERTY(Transient)
