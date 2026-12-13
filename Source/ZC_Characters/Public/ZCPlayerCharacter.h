@@ -38,6 +38,14 @@ public:
 	virtual void PawnClientRestart() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
+	/**
+	 * 调试用控制台命令：模拟按一次攻击键。
+	 * 用途：无头环境（-game -nullrhi）下验证连招与蒙太奇链路，不依赖真实输入设备。
+	 * 用法：控制台输入 ZCTestCombo，或启动参数 -ExecCmds="ZCTestCombo"
+	 */
+	UFUNCTION(Exec)
+	void ZCTestCombo();
+
 protected:
 	// ---------------- 输入处理 ----------------
 	void Input_Move(const FInputActionValue& Value);

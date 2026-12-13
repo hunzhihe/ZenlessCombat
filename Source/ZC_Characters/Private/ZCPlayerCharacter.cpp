@@ -240,6 +240,14 @@ void AZCPlayerCharacter::Input_JumpCompleted(const FInputActionValue& Value)
 	StopJumping();
 }
 
+void AZCPlayerCharacter::ZCTestCombo()
+{
+	// 与控制台输入走同一条路径，避免调试命令和真实输入行为不一致
+	Input_AttackStarted(FInputActionValue(true));
+
+	UE_LOG(LogZCCharacter, Log, TEXT("[调试] ZCTestCombo 已模拟一次攻击输入"));
+}
+
 void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 {
 	// 连招中：这次按键交给连招组件（窗口内立即衔接，窗口前缓存）
