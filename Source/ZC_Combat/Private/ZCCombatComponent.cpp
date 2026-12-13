@@ -152,6 +152,7 @@ void UZCCombatComponent::BeginMeleeTrace(float DamageMultiplier)
 	ResolveWeaponPoints(FirstWeaponPoints);
 	LastWeaponPoints = FirstWeaponPoints;
 	TraceSampleCount = 0;
+	bWarnedStaticWeapon = false;
 	bMeleeTraceActive = true;
 
 	if (!HasUsableWeaponSockets() && !bWarnedMissingWeaponSocket)
@@ -179,10 +180,21 @@ void UZCCombatComponent::BeginMeleeTrace(float DamageMultiplier)
 	}
 #endif
 
-	UE_LOG(LogZCCombat, Verbose, TEXT("[Trace] 窗口开始：采样点 %d 个，角色 %s，范围 %.0f，半径 %.0f"),
-		LastWeaponPoints.Num(),
-		GetOwner() ? *GetOwner()->GetActorLocation().ToString() : TEXT("无"),
-		AttackRange, AttackRadius);
+	// 有效射程 = 最靠前的刀身采样点 + 半径；刀没被动画驱动时这个值会明显偏小
+	float MaxForwardReach = 0.0f;
+	if (const AActor* Owner = GetOwner())
+	{
+		const FVector Origin = Owner->GetActorLocation();
+		const FVector Forward = Owner->GetActorForwardVector();
+		for (const FVector& Point : LastWeaponPoints)
+		{
+			MaxForwardReach = FMath::Max(MaxForwardReach, FVector::DotProduct(Point - Origin, Forward));
+		}
+	}
+
+	UE_LOG(LogZCCombat, Verbose,
+		TEXT("[Trace] 窗口开始：采样点 %d 个，最远刀点前方 %.0f cm，有效射程 %.0f cm，半径 %.0f"),
+		LastWeaponPoints.Num(), MaxForwardReach, MaxForwardReach + AttackRadius, AttackRadius);
 }
 
 int32 UZCCombatComponent::TickMeleeTrace(float DeltaTime)
@@ -244,6 +256,32 @@ int32 UZCCombatComponent::TickMeleeTrace(float DeltaTime)
 			}
 		}
 #endif
+	}
+
+	// 刀身"没跟着动画动"检测：位移长时间接近 0 说明武器骨骼没有动画轨道，
+	// 此时多采样点等于一堆原地小球，判定会几乎打空；补一次全长度扫掠兜底，
+	// 保证游戏可玩，同时每段告警一次提示资产问题。
+	if (bUseSockets && TraceSampleCount >= 5 && !bWarnedStaticWeapon)
+	{
+		float MaxTravel = 0.0f;
+		const int32 Count = FMath::Min(FirstWeaponPoints.Num(), CurrentPoints.Num());
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			MaxTravel = FMath::Max(MaxTravel, FVector::Dist(FirstWeaponPoints[Index], CurrentPoints[Index]));
+		}
+
+		if (MaxTravel < 1.0f)
+		{
+			bWarnedStaticWeapon = true;
+
+			const FVector Forward = Owner ? Owner->GetActorForwardVector() : FVector::ForwardVector;
+			const FVector Start = ComputeFallbackTracePoint();
+			const FVector End = Start + Forward * FMath::Max(AttackRange, 1.0f);
+			Targets.Append(MeleeTrace->SweepOnce(Start, End, AttackRadius, Owner));
+
+			UE_LOG(LogZCCombat, Warning,
+				TEXT("[Trace] 刀身本段几乎没有位移（<1cm），判定降级为全长度扫掠；请检查武器骨骼是否被攻击动画驱动"));
+		}
 	}
 
 	LastWeaponPoints = CurrentPoints;

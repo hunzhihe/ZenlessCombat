@@ -93,9 +93,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack", meta = (ClampMin = "0.0"))
 	float AttackRange = 200.0f;
 
-	/** 球形扫描半径 */
+	/**
+	 * 球形扫描半径。
+	 * 刀身已经有 6 个插槽采样点覆盖，半径只需覆盖刀刃厚度与容差（20~30 足够）；
+	 * 数值过大会让判定虚胖：明明没碰到却掉血。
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack", meta = (ClampMin = "1.0"))
-	float AttackRadius = 80.0f;
+	float AttackRadius = 25.0f;
 
 	/**
 	 * 武器 Socket 名前缀：自动收集骨骼网格上所有以此开头的插槽作为采样点。
@@ -158,6 +162,9 @@ protected:
 
 	/** 是否已就"找不到武器骨骼"告警过（避免每帧刷屏） */
 	bool bWarnedMissingWeaponSocket = false;
+
+	/** 本次窗口是否已就"刀身不随动画移动→降级全长度扫掠"告警过 */
+	bool bWarnedStaticWeapon = false;
 
 	/** 自身 ASC 缓存 */
 	UPROPERTY(Transient)
