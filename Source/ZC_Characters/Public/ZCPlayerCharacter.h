@@ -38,6 +38,7 @@ public:
 	virtual void PawnClientRestart() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
+	// 调试命令：正式包中函数体为空（见 .cpp 里的 UE_BUILD_SHIPPING 守卫）
 	/**
 	 * 调试用控制台命令：模拟按一次攻击键。
 	 * 用途：无头环境（-game -nullrhi）下验证连招与蒙太奇链路，不依赖真实输入设备。

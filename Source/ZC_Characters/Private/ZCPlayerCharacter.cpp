@@ -244,14 +244,22 @@ void AZCPlayerCharacter::Input_JumpCompleted(const FInputActionValue& Value)
 
 void AZCPlayerCharacter::ZCTestCombo()
 {
+#if UE_BUILD_SHIPPING
+	// 正式包不提供调试入口（UFUNCTION 声明保留只是为了满足 UHT 的反射要求）
+	return;
+#else
 	// 与控制台输入走同一条路径，避免调试命令和真实输入行为不一致
 	Input_AttackStarted(FInputActionValue(true));
 
 	UE_LOG(LogZCCharacter, Log, TEXT("[调试] ZCTestCombo 已模拟一次攻击输入"));
+#endif
 }
 
 void AZCPlayerCharacter::ZCTestComboChain()
 {
+#if UE_BUILD_SHIPPING
+	return;
+#else
 	UWorld* World = GetWorld();
 	if (!World)
 	{
@@ -283,6 +291,7 @@ void AZCPlayerCharacter::ZCTestComboChain()
 		false);
 
 	UE_LOG(LogZCCharacter, Log, TEXT("[调试] ZCTestComboChain 已启动：每 0.2s 补一次输入，6s 后退出"));
+#endif
 }
 
 void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
