@@ -22,7 +22,8 @@ TArray<FZCComboSegment> UZCComboDataAsset::MakeDefaultCombo()
 	TArray<FZCComboSegment> Segments;
 
 	// 第 1 段：最快的起手，倍率 1.0
-	Segments.Add(MakeSegment(0.18f, 0.28f, 0.12f, 0.46f, 1.0f));
+	// 窗口刻意放宽到 0.18–0.60（0.42 秒），让"第一下按得不快"的玩家也能连上第二段
+	Segments.Add(MakeSegment(0.18f, 0.28f, 0.18f, 0.60f, 1.0f));
 	// 第 2 段：略快于第 1 段的收招，衔接更顺
 	Segments.Add(MakeSegment(0.16f, 0.26f, 0.11f, 0.42f, 1.1f));
 	// 第 3 段：开始变重，前摇变长
