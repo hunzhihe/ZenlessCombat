@@ -10,57 +10,69 @@ class UAnimMontage;
 /**
  * 连招中单段的配置。
  *
- * 语义约定（时间均以"本段起手"为 0 点，单位秒）：
- *   [0, WindupTime)                 前摇：动作正在起手，尚未产生判定
- *   WindupTime                      判定生效时刻（真正做攻击检测、结算伤害）
- *   [WindowStart, WindowEnd]        连招窗口：这期间按下攻击键，可以衔接下一段
- *   WindowEnd                       本段结束；没有输入则连招中断、回到待机
+ * 时间采用「归一化比例」而不是绝对秒数——这是为了让命中点跟着动画走：
+ * 动画多长，这一段的判定/窗口就按同样的百分比落在对应位置，
+ * 换动作、改动画长度都不用重新调表。
  *
- * 为了保证"先打中再有窗口"，运行时会把 WindowStart 钳到不小于 WindupTime，
- * 因此配置里即使写反也不会出现"还没打出去就被取消"的情况。
+ * 一帧内的相对位置（都取 0~1，相对于本段总时长）：
+ *
+ *   0 ──── HitRatio ──── WindowStartRatio ──────── WindowEndRatio ── 1
+ *   | 起手   | 判定生效     | 可衔接窗口开始          | 窗口结束（段末）
+ *
+ * 约束（由访问器自动兜底）：
+ *   - 窗口开始不早于命中时刻，避免"还没打出去就被取消"
+ *   - 窗口结束不早于窗口开始
  */
 USTRUCT(BlueprintType)
 struct ZC_COMBAT_API FZCComboSegment
 {
 	GENERATED_BODY()
 
-	/** 前摇时长：起手到判定生效 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo", meta = (ClampMin = "0.0"))
-	float WindupTime = 0.18f;
+	/**
+	 * 本段只播放动画的前 N%（0.1~1，1 表示整段播完）。
+	 * 配合"按动画长度定段时长"使用：动画里的多余收招会在到点时被下一段切掉，
+	 * 用来把整套连招的总时长压回可接受范围。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo", meta = (ClampMin = "0.1", ClampMax = "1.0"))
+	float PlayRatio = 0.75f;
 
-	/** 后摇时长：判定后到本段常规结束（窗口通常落在这段时间内） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo", meta = (ClampMin = "0.0"))
-	float RecoveryTime = 0.28f;
+	/** 判定生效时刻占段时长的比例 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float HitRatio = 0.30f;
 
-	/** 连招窗口开始时刻（相对本段起手） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo", meta = (ClampMin = "0.0"))
-	float ComboWindowStart = 0.12f;
+	/** 连招窗口开始时刻占比 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float WindowStartRatio = 0.35f;
 
-	/** 连招窗口结束时刻（相对本段起手）；到点仍无输入则中断 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo", meta = (ClampMin = "0.0"))
-	float ComboWindowEnd = 0.5f;
+	/** 连招窗口结束时刻占比；到点仍无输入则本段结束、连招中断 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float WindowEndRatio = 0.95f;
+
+	/**
+	 * 兜底段时长（秒）：没有可用动画时使用（纯逻辑调试、资产缺失、自动化测试）。
+	 * 有动画时这个值被忽略，段时长由「动画长度 × PlayRatio」决定。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo", meta = (ClampMin = "0.05"))
+	float FallbackDuration = 0.60f;
 
 	/** 本段伤害倍率，乘在攻防公式结果上 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo", meta = (ClampMin = "0.0"))
 	float DamageMultiplier = 1.0f;
 
-	/**
-	 * 本段对应的蒙太奇（阶段二后半段接动画时使用）。
-	 * 当前纯逻辑版本不读取它，留字段是为了后续"接动画只加配置不改状态机"。
-	 */
+	/** 本段对应的蒙太奇（每段独立蒙太奇模式下使用） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo")
 	TSoftObjectPtr<UAnimMontage> Montage;
 
-	/** 窗口开始时刻的安全取值：不早于判定生效时刻 */
-	float GetEffectiveWindowStart() const
+	/** 窗口开始占比的安全取值：不早于判定占比 */
+	float GetEffectiveWindowStartRatio() const
 	{
-		return FMath::Max(ComboWindowStart, WindupTime);
+		return FMath::Max(WindowStartRatio, HitRatio);
 	}
 
-	/** 窗口结束时刻的安全取值：不早于窗口开始，且不早于本段前摇 */
-	float GetEffectiveWindowEnd() const
+	/** 窗口结束占比的安全取值：不早于窗口开始占比 */
+	float GetEffectiveWindowEndRatio() const
 	{
-		return FMath::Max(ComboWindowEnd, GetEffectiveWindowStart());
+		return FMath::Max(WindowEndRatio, GetEffectiveWindowStartRatio());
 	}
 };
 

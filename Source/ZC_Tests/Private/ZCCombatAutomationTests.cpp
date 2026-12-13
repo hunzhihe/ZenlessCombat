@@ -108,9 +108,13 @@ bool FZCDamageEffectConfigTest::RunTest(const FString& Parameters)
 }
 
 /**
- * 阶段二回归测试：默认连招数据。
- * 守住三条基本约定：段数（与蒙太奇 Section 数一致）、窗口不早于判定、倍率递增。
- * 这三条一旦被改坏，手感会直接崩，但代码不会报错，所以必须用测试兜住。
+ * 阶段二回归测试：默认连招数据（归一化比例模型）。
+ *
+ * 守住四条约定：
+ *   1. 四段，与 AMT_NormalAttack 的 Attack1~Attack4 对齐
+ *   2. 比例都在合法区间内
+ *   3. 窗口开始不早于命中、窗口结束不早于窗口开始
+ *   4. 倍率逐段递增
  */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboDefaultDataTest,
 	"ZC.Combo.DefaultData",
@@ -127,11 +131,19 @@ bool FZCComboDefaultDataTest::RunTest(const FString& Parameters)
 	{
 		const FZCComboSegment& Segment = Segments[Index];
 
-		TestTrue(FString::Printf(TEXT("第 %d 段窗口不早于判定生效"), Index + 1),
-			Segment.GetEffectiveWindowStart() >= Segment.WindupTime);
+		TestTrue(FString::Printf(TEXT("第 %d 段播放比例在 (0.1, 1] 内"), Index + 1),
+			Segment.PlayRatio >= 0.1f && Segment.PlayRatio <= 1.0f);
 
-		TestTrue(FString::Printf(TEXT("第 %d 段窗口结束晚于窗口开始"), Index + 1),
-			Segment.GetEffectiveWindowEnd() >= Segment.GetEffectiveWindowStart());
+		TestTrue(FString::Printf(TEXT("第 %d 段命中比例在 [0, 1] 内"), Index + 1),
+			Segment.HitRatio >= 0.0f && Segment.HitRatio <= 1.0f);
+
+		TestTrue(FString::Printf(TEXT("第 %d 段窗口开始不早于命中"), Index + 1),
+			Segment.GetEffectiveWindowStartRatio() >= Segment.HitRatio);
+
+		TestTrue(FString::Printf(TEXT("第 %d 段窗口结束不早于窗口开始"), Index + 1),
+			Segment.GetEffectiveWindowEndRatio() >= Segment.GetEffectiveWindowStartRatio());
+
+		TestTrue(FString::Printf(TEXT("第 %d 段兜底时长为正"), Index + 1), Segment.FallbackDuration > 0.0f);
 
 		TestTrue(FString::Printf(TEXT("第 %d 段倍率高于前一段"), Index + 1),
 			Segment.DamageMultiplier > PreviousMultiplier);
@@ -143,8 +155,8 @@ bool FZCComboDefaultDataTest::RunTest(const FString& Parameters)
 }
 
 /**
- * 阶段二回归测试：窗口前的输入会被缓存，并在窗口打开后自动衔接。
- * 这是"按早了也能连上"的手感基础。
+ * 阶段二回归测试：取消后摇模式下的输入缓存。
+ * 判定点 = 命中比例 × 兜底时长（0.30 × 0.60 = 0.18s），窗口从 0.35 × 0.60 = 0.21s 开始。
  */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboInputBufferTest,
 	"ZC.Combo.InputBuffer",
@@ -163,7 +175,7 @@ bool FZCComboInputBufferTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("仍在第 1 段"), Runtime.GetCurrentSegmentIndex(), 0);
 
 	// 推进到窗口打开：应触发第 1 段判定并衔接第 2 段
-	const FZCComboTickEvents Events = Runtime.Tick(0.15f);
+	const FZCComboTickEvents Events = Runtime.Tick(0.20f);
 	TestTrue(TEXT("第 1 段判定生效"), Events.bHitTriggered);
 	TestEqual(TEXT("判定的段索引为 0"), Events.HitSegmentIndex, 0);
 	TestTrue(TEXT("衔接到第 2 段"), Events.bSegmentStarted);
@@ -198,8 +210,8 @@ bool FZCComboAutoEndTest::RunTest(const FString& Parameters)
 }
 
 /**
- * 阶段二回归测试：最后一段打满后不再循环。
- * 每段都"打到窗口 → 按一次 → 推进"，验证最后一段按完即收招。
+ * 阶段二回归测试：排队模式下逐段打满，最后一段后不再循环。
+ * 每段的兜底时长不同，因此逐段读取 FallbackDuration 推进。
  */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboSegmentCapTest,
 	"ZC.Combo.SegmentCap",
@@ -210,29 +222,27 @@ bool FZCComboSegmentCapTest::RunTest(const FString& Parameters)
 	const TArray<FZCComboSegment> Segments = UZCComboDataAsset::MakeDefaultCombo();
 
 	FZCComboRuntime Runtime;
-	Runtime.Start(Segments, EZCComboChainMode::CancelWindow);
+	Runtime.Start(Segments, EZCComboChainMode::QueueAtEnd);
 
-	// 逐段推进：0.31s 覆盖最慢一段的前摇（0.30s），保证每段都先判定再进窗口
 	for (int32 Index = 0; Index < Segments.Num(); ++Index)
 	{
 		TestEqual(FString::Printf(TEXT("第 %d 段索引正确"), Index + 1), Runtime.GetCurrentSegmentIndex(), Index);
 
-		const FZCComboTickEvents HitEvents = Runtime.Tick(0.31f);
-		TestTrue(FString::Printf(TEXT("第 %d 段判定生效"), Index + 1), HitEvents.bHitTriggered);
+		// 排入下一招（排队模式整段都接受预输入）
+		TestTrue(FString::Printf(TEXT("第 %d 段输入被接受"), Index + 1), Runtime.NotifyAttackInput());
 
-		TestTrue(FString::Printf(TEXT("第 %d 段窗口内输入被接受"), Index + 1), Runtime.NotifyAttackInput());
-
-		const FZCComboTickEvents AdvanceEvents = Runtime.Tick(0.01f);
+		// 推进越过段末
+		const FZCComboTickEvents StepEvents = Runtime.Tick(Segments[Index].FallbackDuration + 0.01f);
+		TestTrue(FString::Printf(TEXT("第 %d 段判定已生效"), Index + 1), StepEvents.bHitTriggered);
 
 		if (Index < Segments.Num() - 1)
 		{
-			TestTrue(FString::Printf(TEXT("第 %d 段衔接到下一段"), Index + 1), AdvanceEvents.bSegmentStarted);
+			TestTrue(FString::Printf(TEXT("第 %d 段衔接到下一段"), Index + 1), StepEvents.bSegmentStarted);
 			TestTrue(TEXT("连招仍在进行"), Runtime.IsActive());
 		}
 		else
 		{
-			// 最后一段按完：没有下一段，直接收招
-			TestTrue(TEXT("最后一段后连招结束"), AdvanceEvents.bComboEnded);
+			TestTrue(TEXT("最后一段后连招结束"), StepEvents.bComboEnded);
 			TestFalse(TEXT("最后一段后不再保持激活"), Runtime.IsActive());
 		}
 	}
@@ -243,9 +253,7 @@ bool FZCComboSegmentCapTest::RunTest(const FString& Parameters)
 /**
  * 阶段二回归测试：排队衔接（QueueAtEnd）。
  *
- * 这是"输入缓存 + 本段播完自动接下一段"的核心行为，与取消后摇是两种手感：
- *   - 按早了：缓存住，但不会提前切段
- *   - 到段末：有缓存就接下一段，没有就收招
+ * 按早了不会提前切段；到段末才消费缓存自动接下一段。
  */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboQueueChainTest,
 	"ZC.Combo.QueueChain",
@@ -256,9 +264,10 @@ bool FZCComboQueueChainTest::RunTest(const FString& Parameters)
 	FZCComboRuntime Runtime;
 	const bool bStarted = Runtime.Start(UZCComboDataAsset::MakeDefaultCombo(), EZCComboChainMode::QueueAtEnd);
 	TestTrue(TEXT("排队模式可以起手"), bStarted);
-	TestEqual(TEXT("衔接方式为排队"), static_cast<int32>(Runtime.GetChainMode()), static_cast<int32>(EZCComboChainMode::QueueAtEnd));
+	TestEqual(TEXT("衔接方式为排队"),
+		static_cast<int32>(Runtime.GetChainMode()), static_cast<int32>(EZCComboChainMode::QueueAtEnd));
 
-	// 起手后立刻按键：应当被缓存（排队模式下整段都接受预输入）
+	// 起手后立刻按键：应当被缓存
 	Runtime.Tick(0.02f);
 	TestTrue(TEXT("早期输入被接受"), Runtime.NotifyAttackInput());
 	TestTrue(TEXT("输入进入缓存"), Runtime.HasBufferedInput());
@@ -284,39 +293,44 @@ bool FZCComboQueueChainTest::RunTest(const FString& Parameters)
 }
 
 /**
- * 阶段二回归测试：时间缩放（按动画长度反推段时长的基础）。
+ * 阶段二回归测试：外部设定段时长（动画长度 × 播放比例的基础）。
  *
- * 组件会把「动画长度 / 原始段时长」作为缩放系数传给状态机，
- * 这里验证缩放确实同步影响了段时长与判定时刻，并且换段后自动复位。
+ * 验证：设定后段时长立刻改变；命中时刻按比例落在新时长上；
+ * 非法值被忽略；换段后自动清空、回落到兜底时长。
  */
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboTimeScaleTest,
-	"ZC.Combo.TimeScale",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboDurationOverrideTest,
+	"ZC.Combo.DurationOverride",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
-bool FZCComboTimeScaleTest::RunTest(const FString& Parameters)
+bool FZCComboDurationOverrideTest::RunTest(const FString& Parameters)
 {
+	const TArray<FZCComboSegment> Segments = UZCComboDataAsset::MakeDefaultCombo();
+
 	FZCComboRuntime Runtime;
-	Runtime.Start(UZCComboDataAsset::MakeDefaultCombo(), EZCComboChainMode::QueueAtEnd);
+	Runtime.Start(Segments, EZCComboChainMode::QueueAtEnd);
 
-	const float RawDuration = Runtime.GetRawCurrentSegmentDuration();
-	TestTrue(TEXT("原始段时长为正"), RawDuration > 0.0f);
-	TestEqual(TEXT("默认不缩放"), Runtime.GetCurrentSegmentTimeScale(), 1.0f);
+	// 未设定时用兜底时长
+	TestEqual(TEXT("默认使用兜底时长"), Runtime.GetCurrentSegmentDuration(), Segments[0].FallbackDuration);
+	TestFalse(TEXT("未使用外部时长"), Runtime.HasExternalDuration());
 
-	// 模拟"这一段动画长度是数据时长的两倍"
-	Runtime.SetCurrentSegmentTimeScale(2.0f);
-	TestTrue(TEXT("段时长按缩放放大"),
-		FMath::IsNearlyEqual(Runtime.GetCurrentSegmentDuration(), RawDuration * 2.0f));
+	// 模拟"动画 0.70s × 播放比例 0.75 = 0.525s"
+	const float DerivedDuration = 0.70f * Segments[0].PlayRatio;
+	Runtime.SetCurrentSegmentDuration(DerivedDuration);
+	TestTrue(TEXT("段时长跟随外部设定"),
+		FMath::IsNearlyEqual(Runtime.GetCurrentSegmentDuration(), DerivedDuration));
 
-	// 判定时刻应同步后移（0.18 -> 0.36）
-	const FZCComboTickEvents BeforeHit = Runtime.Tick(0.35f);
-	TestFalse(TEXT("缩放后判定尚未生效"), BeforeHit.bHitTriggered);
+	// 命中时刻 = 命中比例 × 新时长
+	const float HitTime = Segments[0].HitRatio * DerivedDuration;
+	Runtime.Tick(FMath::Max(HitTime - 0.02f, 0.0f));
+	TestFalse(TEXT("命中时刻之前不判定"), Runtime.GetPhase() == EZCComboPhase::Recovery);
 
-	const FZCComboTickEvents AfterHit = Runtime.Tick(0.02f);
-	TestTrue(TEXT("越过缩放后的判定时刻"), AfterHit.bHitTriggered);
+	const FZCComboTickEvents HitEvents = Runtime.Tick(0.05f);
+	TestTrue(TEXT("越过命中时刻后判定生效"), HitEvents.bHitTriggered);
 
-	// 非法缩放值应回退为 1，避免时间倒流
-	Runtime.SetCurrentSegmentTimeScale(0.0f);
-	TestEqual(TEXT("非法缩放回退为 1"), Runtime.GetCurrentSegmentTimeScale(), 1.0f);
+	// 非法值应被忽略，不改变已有设定
+	Runtime.SetCurrentSegmentDuration(0.0f);
+	TestTrue(TEXT("非法时长被忽略"),
+		FMath::IsNearlyEqual(Runtime.GetCurrentSegmentDuration(), DerivedDuration));
 
 	return true;
 }

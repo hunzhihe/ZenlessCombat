@@ -4,15 +4,21 @@
 
 namespace
 {
-	/** 组装一段连招配置的小工具：只用于内置默认数据，减少重复字段赋值 */
-	FZCComboSegment MakeSegment(float Windup, float Recovery, float WindowStart, float WindowEnd, float Multiplier)
+	/**
+	 * 组装一段连招配置的小工具：只用于内置默认数据，减少重复字段赋值。
+	 * 参数顺序：播放比例、命中比例、窗口开始比例、窗口结束比例、兜底时长、倍率。
+	 */
+	FZCComboSegment MakeSegment(
+		float InPlayRatio, float InHitRatio, float InWindowStart, float InWindowEnd,
+		float InFallbackDuration, float InMultiplier)
 	{
 		FZCComboSegment Segment;
-		Segment.WindupTime = Windup;
-		Segment.RecoveryTime = Recovery;
-		Segment.ComboWindowStart = WindowStart;
-		Segment.ComboWindowEnd = WindowEnd;
-		Segment.DamageMultiplier = Multiplier;
+		Segment.PlayRatio = InPlayRatio;
+		Segment.HitRatio = InHitRatio;
+		Segment.WindowStartRatio = InWindowStart;
+		Segment.WindowEndRatio = InWindowEnd;
+		Segment.FallbackDuration = InFallbackDuration;
+		Segment.DamageMultiplier = InMultiplier;
 		return Segment;
 	}
 }
@@ -21,15 +27,18 @@ TArray<FZCComboSegment> UZCComboDataAsset::MakeDefaultCombo()
 {
 	TArray<FZCComboSegment> Segments;
 
-	// 第 1 段：最快的起手，倍率 1.0
-	// 窗口刻意放宽到 0.18–0.60（0.42 秒），让"第一下按得不快"的玩家也能连上第二段
-	Segments.Add(MakeSegment(0.18f, 0.28f, 0.18f, 0.60f, 1.0f));
-	// 第 2 段：略快于第 1 段的收招，衔接更顺
-	Segments.Add(MakeSegment(0.16f, 0.26f, 0.11f, 0.42f, 1.1f));
-	// 第 3 段：开始变重，前摇变长
-	Segments.Add(MakeSegment(0.20f, 0.30f, 0.14f, 0.50f, 1.25f));
-	// 第 4 段：收尾，最慢也最重（对应 AMT_NormalAttack 的 Attack4）
-	Segments.Add(MakeSegment(0.30f, 0.42f, 0.22f, 0.72f, 1.6f));
+	// 说明：比例是"占本段时长"，不是秒。
+	// 段时长由动画长度 × 播放比例决定，所以改动画不用重调这张表。
+	// FallbackDuration 只在没有动画时生效（纯逻辑调试 / 自动化测试）。
+
+	// 第 1 段：起手，倍率 1.0；只播动画前 75%（砍掉多余收招）
+	Segments.Add(MakeSegment(0.75f, 0.30f, 0.35f, 0.95f, 0.60f, 1.0f));
+	// 第 2 段：衔接段，倍率 1.1
+	Segments.Add(MakeSegment(0.75f, 0.32f, 0.38f, 0.95f, 0.42f, 1.1f));
+	// 第 3 段：开始变重，倍率 1.25
+	Segments.Add(MakeSegment(0.75f, 0.35f, 0.42f, 0.95f, 0.50f, 1.25f));
+	// 第 4 段：收尾最重，倍率 1.6；允许播到 80%，收招留一点余量
+	Segments.Add(MakeSegment(0.80f, 0.38f, 0.45f, 0.98f, 0.72f, 1.6f));
 
 	return Segments;
 }
