@@ -112,13 +112,23 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
 	TArray<TSoftObjectPtr<UAnimMontage>> SegmentMontages;
 
-	/**
-	 * 是否按段时长缩放播放速率（仅"每段独立蒙太奇"模式生效）。
+	/** 是否按段时长缩放播放速率（仅"每段独立蒙太奇"模式生效）。
 	 * 开启后蒙太奇总长会被拉伸/压缩到与该段总时长一致，动画和判定不会错位；
 	 * 关闭后按原速播放，动画比逻辑短时会出现"摆完姿势还站着"。
+	 * 注意：bDeriveSegmentDurationFromAnimation 开启时本项自动失效（改为按动画定段长）。
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
 	bool bSyncMontageRateToSegment = true;
+
+	/**
+	 * 是否用动画长度反推段时长（默认开启）。
+	 *
+	 * 开启：段时长 = 该段蒙太奇/Section 的实际长度，判定时刻与连招窗口按同一比例缩放，
+	 *       动画以原速播放，不会出现"被拉慢/被加速"。
+	 * 关闭：段时长按数据配置走，动画可变速贴合（见 bSyncMontageRateToSegment）。
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
+	bool bDeriveSegmentDurationFromAnimation = true;
 
 	/** 停蒙太奇时的融合时间（秒） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation", meta = (ClampMin = "0.0"))

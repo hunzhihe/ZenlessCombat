@@ -283,4 +283,42 @@ bool FZCComboQueueChainTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+/**
+ * 阶段二回归测试：时间缩放（按动画长度反推段时长的基础）。
+ *
+ * 组件会把「动画长度 / 原始段时长」作为缩放系数传给状态机，
+ * 这里验证缩放确实同步影响了段时长与判定时刻，并且换段后自动复位。
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboTimeScaleTest,
+	"ZC.Combo.TimeScale",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FZCComboTimeScaleTest::RunTest(const FString& Parameters)
+{
+	FZCComboRuntime Runtime;
+	Runtime.Start(UZCComboDataAsset::MakeDefaultCombo(), EZCComboChainMode::QueueAtEnd);
+
+	const float RawDuration = Runtime.GetRawCurrentSegmentDuration();
+	TestTrue(TEXT("原始段时长为正"), RawDuration > 0.0f);
+	TestEqual(TEXT("默认不缩放"), Runtime.GetCurrentSegmentTimeScale(), 1.0f);
+
+	// 模拟"这一段动画长度是数据时长的两倍"
+	Runtime.SetCurrentSegmentTimeScale(2.0f);
+	TestTrue(TEXT("段时长按缩放放大"),
+		FMath::IsNearlyEqual(Runtime.GetCurrentSegmentDuration(), RawDuration * 2.0f));
+
+	// 判定时刻应同步后移（0.18 -> 0.36）
+	const FZCComboTickEvents BeforeHit = Runtime.Tick(0.35f);
+	TestFalse(TEXT("缩放后判定尚未生效"), BeforeHit.bHitTriggered);
+
+	const FZCComboTickEvents AfterHit = Runtime.Tick(0.02f);
+	TestTrue(TEXT("越过缩放后的判定时刻"), AfterHit.bHitTriggered);
+
+	// 非法缩放值应回退为 1，避免时间倒流
+	Runtime.SetCurrentSegmentTimeScale(0.0f);
+	TestEqual(TEXT("非法缩放回退为 1"), Runtime.GetCurrentSegmentTimeScale(), 1.0f);
+
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

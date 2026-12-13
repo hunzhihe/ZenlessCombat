@@ -79,8 +79,20 @@ public:
 	EZCComboPhase GetPhase() const { return Phase; }
 	EZCComboChainMode GetChainMode() const { return ChainMode; }
 
-	/** 当前段总时长：取"窗口结束"与"前摇+后摇"的较大者 */
+	/** 当前段总时长（已按时间缩放）：取"窗口结束"与"前摇+后摇"的较大者 */
 	float GetCurrentSegmentDuration() const;
+
+	/** 未缩放的段时长（纯数据配置），外部按动画长度算缩放系数时用它做分母 */
+	float GetRawCurrentSegmentDuration() const;
+
+	/**
+	 * 设定当前段的时间缩放：段时长、判定时刻、窗口全部按同一系数缩放。
+	 * 用途：动画长度与数据不一致时，用「动画长度 / 原始段时长」把逻辑对齐到动画。
+	 * 传入 <= 0 视为 1（不缩放）。切换段时由运行时自动重置为 1。
+	 */
+	void SetCurrentSegmentTimeScale(float InScale);
+
+	float GetCurrentSegmentTimeScale() const { return CurrentTimeScale; }
 
 	/** 当前段的配置；未激活时返回 nullptr */
 	const FZCComboSegment* GetCurrentSegment() const;
@@ -103,6 +115,9 @@ private:
 
 	/** 衔接方式，Start 时确定，整段连招保持不变 */
 	EZCComboChainMode ChainMode = EZCComboChainMode::CancelWindow;
+
+	/** 当前段的时间缩放系数（1 表示按数据原样走） */
+	float CurrentTimeScale = 1.0f;
 
 	/** 是否处于连招中 */
 	bool bActive = false;

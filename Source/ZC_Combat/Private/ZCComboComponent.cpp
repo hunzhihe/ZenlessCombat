@@ -301,21 +301,32 @@ void UZCComboComponent::PlaySegmentAnimation(int32 SegmentIndex)
 		AnimInstance->Montage_Stop(0.08f, PlayingMontage);
 	}
 
-	// 仅"每段独立蒙太奇"模式做时长对齐：单蒙太奇模式下整段长度不代表该段长度
-	const bool bUsingSegmentMontage =
-		SegmentMontages.IsValidIndex(SegmentIndex) && !SegmentMontages[SegmentIndex].IsNull();
+	// 蒙太奇长度：有 Section 就用该 Section 的长度，没有就用整段长度
+	const int32 SectionIndex = (SectionName != NAME_None) ? Montage->GetSectionIndex(SectionName) : INDEX_NONE;
+	const float AnimationLength = (SectionIndex != INDEX_NONE)
+		? Montage->GetSectionLength(SectionIndex)
+		: Montage->GetPlayLength();
 
 	float PlayRate = 1.0f;
-	if (bUsingSegmentMontage && bSyncMontageRateToSegment && Montage->GetPlayLength() > KINDA_SMALL_NUMBER)
+	if (bDeriveSegmentDurationFromAnimation)
 	{
-		const FZCComboSegment* Segment = Runtime.GetCurrentSegment();
-		const float SegmentDuration = Segment
-			? FMath::Max(Segment->GetEffectiveWindowEnd(), Segment->WindupTime + Segment->RecoveryTime)
-			: 0.0f;
-
-		if (SegmentDuration > KINDA_SMALL_NUMBER)
+		// 用动画长度反推段时长：按比例缩放判定时刻与窗口，动画本身保持原速
+		const float RawDuration = Runtime.GetRawCurrentSegmentDuration();
+		if (AnimationLength > KINDA_SMALL_NUMBER && RawDuration > KINDA_SMALL_NUMBER)
 		{
-			// 蒙太奇越长速率越快，保证"动画刚好在该段结束时播完"
+			Runtime.SetCurrentSegmentTimeScale(AnimationLength / RawDuration);
+		}
+	}
+	else
+	{
+		// 反向做法：段时长以数据为准，用变速让动画刚好在该段结束时播完
+		const bool bUsingSegmentMontage =
+			SegmentMontages.IsValidIndex(SegmentIndex) && !SegmentMontages[SegmentIndex].IsNull();
+		const float SegmentDuration = Runtime.GetRawCurrentSegmentDuration();
+
+		if (bUsingSegmentMontage && bSyncMontageRateToSegment
+			&& Montage->GetPlayLength() > KINDA_SMALL_NUMBER && SegmentDuration > KINDA_SMALL_NUMBER)
+		{
 			PlayRate = Montage->GetPlayLength() / SegmentDuration;
 		}
 	}
@@ -342,14 +353,17 @@ void UZCComboComponent::PlaySegmentAnimation(int32 SegmentIndex)
 		: NAME_None;
 
 	UE_LOG(LogZCCombat, Log,
-		TEXT("[连招动画] 第 %d 段：%s  Section=%s  Slot=%s  AnimInstance=%s  实际在播=%s  速率=%.2f"),
+		TEXT("[连招动画] 第 %d 段：%s  Section=%s  Slot=%s  AnimInstance=%s  实际在播=%s  速率=%.2f  动画长度=%.2fs  段时长=%.2fs  时间缩放=%.2f"),
 		SegmentIndex + 1,
 		*Montage->GetName(),
 		SectionName == NAME_None ? TEXT("整段") : *SectionName.ToString(),
 		MontageSlotName == NAME_None ? TEXT("无") : *MontageSlotName.ToString(),
 		*AnimInstance->GetClass()->GetName(),
 		AnimInstance->Montage_IsPlaying(Montage) ? TEXT("是") : TEXT("否"),
-		PlayRate);
+		PlayRate,
+		AnimationLength,
+		Runtime.GetCurrentSegmentDuration(),
+		Runtime.GetCurrentSegmentTimeScale());
 }
 
 void UZCComboComponent::StopComboAnimation()

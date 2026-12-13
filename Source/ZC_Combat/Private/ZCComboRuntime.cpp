@@ -16,6 +16,7 @@ bool FZCComboRuntime::Start(const TArray<FZCComboSegment>& InSegments, EZCComboC
 	ChainMode = InChainMode;
 	CurrentIndex = 0;
 	Elapsed = 0.0f;
+	CurrentTimeScale = 1.0f;
 	Phase = EZCComboPhase::Windup;
 	bActive = true;
 	bWindowOpen = false;
@@ -25,7 +26,7 @@ bool FZCComboRuntime::Start(const TArray<FZCComboSegment>& InSegments, EZCComboC
 	return true;
 }
 
-float FZCComboRuntime::GetCurrentSegmentDuration() const
+float FZCComboRuntime::GetRawCurrentSegmentDuration() const
 {
 	const FZCComboSegment* Segment = GetCurrentSegment();
 	if (!Segment)
@@ -33,9 +34,20 @@ float FZCComboRuntime::GetCurrentSegmentDuration() const
 		return 0.0f;
 	}
 
-	// 段时长取两者较大值：
+	// 原始段时长取两者较大值：
 	// 窗口结束可能早于"前摇+后摇"（动作还没播完就该收招），也可能更晚（留出额外缓冲）
 	return FMath::Max(Segment->GetEffectiveWindowEnd(), Segment->WindupTime + Segment->RecoveryTime);
+}
+
+float FZCComboRuntime::GetCurrentSegmentDuration() const
+{
+	return GetRawCurrentSegmentDuration() * CurrentTimeScale;
+}
+
+void FZCComboRuntime::SetCurrentSegmentTimeScale(float InScale)
+{
+	// 非法值一律当作"不缩放"，避免除零或时间倒流
+	CurrentTimeScale = InScale > KINDA_SMALL_NUMBER ? InScale : 1.0f;
 }
 
 void FZCComboRuntime::Stop()
@@ -43,6 +55,7 @@ void FZCComboRuntime::Stop()
 	Segments.Reset();
 	CurrentIndex = INDEX_NONE;
 	Elapsed = 0.0f;
+	CurrentTimeScale = 1.0f;
 	Phase = EZCComboPhase::Idle;
 	bActive = false;
 	bWindowOpen = false;
@@ -68,8 +81,8 @@ bool FZCComboRuntime::NotifyAttackInput()
 		return false;
 	}
 
-	const float WindowStart = Segment->GetEffectiveWindowStart();
-	const float WindowEnd = Segment->GetEffectiveWindowEnd();
+	const float WindowStart = Segment->GetEffectiveWindowStart() * CurrentTimeScale;
+	const float WindowEnd = Segment->GetEffectiveWindowEnd() * CurrentTimeScale;
 
 	// 排队模式：整段都接受预输入，统一在本段结束时消费
 	// （不需要区分"窗口前/窗口内"，节奏完全由段时长决定）
@@ -120,12 +133,13 @@ FZCComboTickEvents FZCComboRuntime::Tick(float DeltaTime)
 
 	Elapsed += FMath::Max(DeltaTime, 0.0f);
 
-	const float WindowStart = Segment->GetEffectiveWindowStart();
-	const float WindowEnd = Segment->GetEffectiveWindowEnd();
+	const float Windup = Segment->WindupTime * CurrentTimeScale;
+	const float WindowStart = Segment->GetEffectiveWindowStart() * CurrentTimeScale;
+	const float WindowEnd = Segment->GetEffectiveWindowEnd() * CurrentTimeScale;
 
 	// 1) 判定生效：前摇走完，进入后摇，发出一次命中请求
 	//    注意顺序：先判定、再处理衔接输入，保证"先打中，再被下一段取消"
-	if (Phase == EZCComboPhase::Windup && Elapsed >= Segment->WindupTime)
+	if (Phase == EZCComboPhase::Windup && Elapsed >= Windup)
 	{
 		Phase = EZCComboPhase::Recovery;
 		Events.bHitTriggered = true;
@@ -191,6 +205,7 @@ void FZCComboRuntime::AdvanceOrEnd(FZCComboTickEvents& OutEvents)
 	{
 		++CurrentIndex;
 		Elapsed = 0.0f;
+		CurrentTimeScale = 1.0f;
 		Phase = EZCComboPhase::Windup;
 		bWindowOpen = false;
 
