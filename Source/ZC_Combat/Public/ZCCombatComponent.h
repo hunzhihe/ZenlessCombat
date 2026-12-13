@@ -98,12 +98,19 @@ public:
 	float AttackRadius = 80.0f;
 
 	/**
-	 * 武器 Socket / 骨骼名（逐帧判定时用它取采样点）。
-	 * 默认 Anbi 的武器骨骼 Anbi_Weapon_02；找不到时退回"角色位置 + 前方偏移"。
-	 * 换角色时同步改成对应骨骼名即可，判定代码不用动。
+	 * 武器 Socket 名前缀：自动收集骨骼网格上所有以此开头的插槽作为采样点。
+	 * 默认 Anbi 长刀沿刀身排了 6 个插槽（Anbi_Weapon_02插槽 / _0 ~ _4），
+	 * 全部采样才能覆盖整把刀，避免只用一个点导致刀身扫过却没判定。
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack")
-	FName WeaponSocketName = TEXT("Anbi_Weapon_02");
+	FName WeaponSocketPrefix = TEXT("Anbi_Weapon_02");
+
+	/**
+	 * 手动指定采样 Socket 列表（非空时忽略前缀自动收集）。
+	 * 仅在插槽命名不统一、或想只取刀尖/刀身某几段时使用。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack")
+	TArray<FName> WeaponSocketNames;
 
 	/** 是否绘制逐帧扫掠轨迹（仅非 Shipping；用来确认刀真的在走轨迹） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack")
@@ -117,22 +124,25 @@ protected:
 	/** 对本帧收集到的目标批量结算，返回成功数 */
 	int32 ApplyDamageToTargets(const TArray<AActor*>& Targets, float DamageMultiplier);
 
-	/** 计算当前武器采样点（Socket 优先，退化到前方偏移点） */
-	FVector ComputeTracePoint() const;
+	/** 解析本次使用的采样 Socket 名（手动列表优先，否则按前缀自动收集并按名字排序） */
+	void ResolveWeaponSocketNames(TArray<FName>& OutNames) const;
 
-	/** 骨骼网格上是否存在配置的武器 Socket（决定用增量扫掠还是全长度扫掠） */
-	bool HasUsableWeaponSocket() const;
+	/** 解析采样点世界坐标；一个 Socket 都没有时退化为"身前偏移点"单点 */
+	void ResolveWeaponPoints(TArray<FVector>& OutPoints) const;
+
+	/** 是否找到了可用的武器 Socket（决定用增量轨迹还是全长度扫掠） */
+	bool HasUsableWeaponSockets() const;
+
+	/** 兜底采样点：角色身前偏移点（无 Socket 时使用） */
+	FVector ComputeFallbackTracePoint() const;
 
 #if !UE_BUILD_SHIPPING
-	/** 临时诊断：打印候选骨骼的世界坐标 */
-	void LogTraceBonePositions(const TCHAR* Stage) const;
+	/** 诊断：打印本帧所有采样点坐标 */
+	void LogWeaponPoints(const TCHAR* Stage) const;
 #endif
 
 	/** 持续判定是否激活 */
 	bool bMeleeTraceActive = false;
-
-	/** 上一帧的采样点 */
-	FVector LastTracePoint = FVector::ZeroVector;
 
 	/** 本次持续判定的伤害倍率 */
 	float CurrentTraceMultiplier = 1.0f;
@@ -140,8 +150,11 @@ protected:
 	/** 本次判定窗口内的采样帧数（用于日志核对轨迹是否真的在动） */
 	int32 TraceSampleCount = 0;
 
-	/** 判定窗口第一帧的采样点，用于计算本次挥刀走了多远 */
-	FVector TraceFirstPoint = FVector::ZeroVector;
+	/** 判定窗口第一帧的各 Socket 采样点，用于计算本次挥刀走了多远 */
+	TArray<FVector> FirstWeaponPoints;
+
+	/** 上一帧的各 Socket 采样点，用于做"上一帧 → 当前帧"的连续扫掠 */
+	TArray<FVector> LastWeaponPoints;
 
 	/** 是否已就"找不到武器骨骼"告警过（避免每帧刷屏） */
 	bool bWarnedMissingWeaponSocket = false;
