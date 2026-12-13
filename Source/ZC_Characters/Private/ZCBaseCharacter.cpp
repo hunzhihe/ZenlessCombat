@@ -4,7 +4,9 @@
 
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Components/CapsuleComponent.h"
+#include "TimerManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UObject/ConstructorHelpers.h"
@@ -163,4 +165,94 @@ bool AZCBaseCharacter::IsDead() const
 {
 	return AbilitySystemComponent
 		&& AbilitySystemComponent->HasMatchingGameplayTag(ZCGameplayTags::State_Dead);
+}
+
+// ---------------------------------------------------------------------------
+// 受击反馈
+//
+// 设计取舍：数值与状态走 GAS（GE 扣 HP、标签表示硬直），但"播什么动作、
+// 退多远"属于表现，放在角色自己身上，避免战斗模块反向依赖角色模块
+// （战斗组件只通过 IZCHitReactionInterface 通知，不认识具体角色类）。
+// ---------------------------------------------------------------------------
+
+void AZCBaseCharacter::HandleHitReceived(const FZCDamageInfo& DamageInfo, const FVector& HitDirection)
+{
+	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
+
+	// 已死亡：不再做受击反馈，避免"尸体抖动"
+	if (ASC && ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead))
+	{
+		return;
+	}
+
+	const AActor* SourceActor = DamageInfo.SourceActor.Get();
+
+	UE_LOG(LogZCCharacter, Log, TEXT("[受击] %s 受到 %.1f 点伤害（来源 %s），硬直 %.2fs"),
+		*GetName(),
+		DamageInfo.Damage,
+		SourceActor ? *SourceActor->GetName() : TEXT("未知"),
+		HitStunDuration);
+
+	// 打上硬直标签：后续 AI / 技能互斥可以直接用它判断"正在受击"
+	if (ASC && HitStunDuration > 0.0f)
+	{
+		ASC->AddLooseGameplayTag(ZCGameplayTags::State_Hit);
+		GetWorldTimerManager().SetTimer(
+			HitStunTimerHandle,
+			this,
+			&AZCBaseCharacter::ClearHitStun,
+			FMath::Max(HitStunDuration, 0.01f),
+			false);
+	}
+
+	PlayHitReactionAnimation();
+	ApplyHitKnockback(HitDirection);
+}
+
+void AZCBaseCharacter::ClearHitStun()
+{
+	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
+	{
+		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_Hit);
+	}
+}
+
+void AZCBaseCharacter::PlayHitReactionAnimation()
+{
+	// 没有配置受击蒙太奇时只保留硬直与击退，不报错（美术资产可以后补）
+	if (HitReactMontage.IsNull())
+	{
+		return;
+	}
+
+	UAnimMontage* Montage = HitReactMontage.LoadSynchronous();
+	if (!Montage)
+	{
+		return;
+	}
+
+	USkeletalMeshComponent* MeshComponent = GetMesh();
+	UAnimInstance* AnimInstance = MeshComponent ? MeshComponent->GetAnimInstance() : nullptr;
+	if (AnimInstance)
+	{
+		AnimInstance->Montage_Play(Montage);
+	}
+}
+
+void AZCBaseCharacter::ApplyHitKnockback(const FVector& HitDirection)
+{
+	if (KnockbackStrength <= 0.0f)
+	{
+		return;
+	}
+
+	// 受击方向为水平向量；方向缺失时退化为"向后退"
+	FVector Direction = HitDirection.GetSafeNormal2D();
+	if (Direction.IsNearlyZero())
+	{
+		Direction = -GetActorForwardVector();
+	}
+
+	// 带一点向上分量，落地更有"被打飞"的感觉；XY/Z 都覆盖，避免与移动输入打架
+	LaunchCharacter(Direction * KnockbackStrength + FVector(0.0f, 0.0f, 120.0f), true, true);
 }

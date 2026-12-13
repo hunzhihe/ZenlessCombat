@@ -335,4 +335,38 @@ bool FZCComboDurationOverrideTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+/**
+ * 阶段二回归测试：判定窗口（逐帧武器轨迹的时间范围）。
+ *
+ * 判定从 HitRatio 开始、到 TraceEndRatio 结束；这段区间内组件每帧扫掠，
+ * 窗口外不应再产生命中。兜底段时长 0.60s 时：0.18s 开窗、0.27s 关窗。
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCComboTraceWindowTest,
+	"ZC.Combo.TraceWindow",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FZCComboTraceWindowTest::RunTest(const FString& Parameters)
+{
+	const TArray<FZCComboSegment> Segments = UZCComboDataAsset::MakeDefaultCombo();
+
+	FZCComboRuntime Runtime;
+	Runtime.Start(Segments, EZCComboChainMode::QueueAtEnd);
+
+	TestFalse(TEXT("起手阶段没有判定窗口"), Runtime.IsTraceWindowOpen());
+
+	// 0.10s：仍在命中时刻之前
+	Runtime.Tick(0.10f);
+	TestFalse(TEXT("命中之前不判定"), Runtime.IsTraceWindowOpen());
+
+	// 0.25s：已越过命中时刻（0.18s），窗口应打开
+	Runtime.Tick(0.15f);
+	TestTrue(TEXT("命中后判定窗口打开"), Runtime.IsTraceWindowOpen());
+
+	// 0.35s：已超过窗口结束（0.27s），窗口应关闭
+	Runtime.Tick(0.10f);
+	TestFalse(TEXT("窗口结束后不再判定"), Runtime.IsTraceWindowOpen());
+
+	return true;
+}
+
 #endif // WITH_DEV_AUTOMATION_TESTS

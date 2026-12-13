@@ -20,6 +20,7 @@ bool FZCComboRuntime::Start(const TArray<FZCComboSegment>& InSegments, EZCComboC
 	Phase = EZCComboPhase::Windup;
 	bActive = true;
 	bWindowOpen = false;
+	bTraceWindowOpen = false;
 	bBufferedInput = false;
 	bWindowInputRequested = false;
 
@@ -35,6 +36,7 @@ void FZCComboRuntime::Stop()
 	Phase = EZCComboPhase::Idle;
 	bActive = false;
 	bWindowOpen = false;
+	bTraceWindowOpen = false;
 	bBufferedInput = false;
 	bWindowInputRequested = false;
 }
@@ -136,6 +138,7 @@ FZCComboTickEvents FZCComboRuntime::Tick(float DeltaTime)
 	const float HitTime = Segment->HitRatio * Duration;
 	const float WindowStart = Segment->GetEffectiveWindowStartRatio() * Duration;
 	const float WindowEnd = Segment->GetEffectiveWindowEndRatio() * Duration;
+	const float TraceEnd = Segment->GetEffectiveTraceEndRatio() * Duration;
 
 	// 1) 判定生效：起手走到 HitRatio 位置，进入后摇，发出一次命中请求
 	//    注意顺序：先判定、再处理衔接输入，保证"先打中，再被下一段取消"
@@ -146,6 +149,9 @@ FZCComboTickEvents FZCComboRuntime::Tick(float DeltaTime)
 		Events.HitSegmentIndex = CurrentIndex;
 		Events.HitDamageMultiplier = Segment->DamageMultiplier;
 	}
+
+	// 刷新判定窗口：从命中时刻起持续到 TraceEnd，期间由调用方逐帧扫掠
+	bTraceWindowOpen = (Elapsed >= HitTime) && (Elapsed <= TraceEnd);
 
 	// 2) 刷新"是否还能接输入"的状态
 	if (ChainMode == EZCComboChainMode::CancelWindow)
@@ -209,6 +215,7 @@ void FZCComboRuntime::AdvanceOrEnd(FZCComboTickEvents& OutEvents)
 		CurrentDurationOverride = 0.0f;
 		Phase = EZCComboPhase::Windup;
 		bWindowOpen = false;
+		bTraceWindowOpen = false;
 
 		OutEvents.bSegmentStarted = true;
 		OutEvents.StartedSegmentIndex = CurrentIndex;

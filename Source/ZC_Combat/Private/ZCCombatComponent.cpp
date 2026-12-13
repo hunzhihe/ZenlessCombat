@@ -18,11 +18,14 @@
 #include "AbilitySystemInterface.h"
 #include "Engine/Engine.h"
 #include "GameplayEffect.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/Character.h"
 #include "ZCAttributeSet.h"
 #include "ZCAbilitySystemComponent.h"
 #include "ZCCombatTypes.h"
 #include "ZCDamageGameplayEffect.h"
 #include "ZCGameplayTags.h"
+#include "ZCHitReactionInterface.h"
 #include "ZCLogChannels.h"
 #include "ZCMeleeTraceComponent.h"
 
@@ -107,7 +110,119 @@ int32 UZCCombatComponent::PerformMeleeAttack(float DamageMultiplier)
 	const FVector End = Start + Forward * FMath::Max(AttackRange, 1.0f);
 
 	const TArray<AActor*> Targets = MeleeTrace->SweepOnce(Start, End, AttackRadius, Owner);
+	const int32 HitCount = ApplyDamageToTargets(Targets, DamageMultiplier);
 
+	UE_LOG(LogZCCombat, Log, TEXT("[Attack] %s 执行单次近战判定（范围 %.0f），命中 %d 个目标"),
+		*Owner->GetName(), AttackRange, HitCount);
+
+	return HitCount;
+}
+
+void UZCCombatComponent::BeginMeleeTrace(float DamageMultiplier)
+{
+	if (!MeleeTrace)
+	{
+		return;
+	}
+
+	// 新一轮判定：清空"已命中"缓存，允许重复命中上一次打过的目标
+	MeleeTrace->ResetHitCache();
+	CurrentTraceMultiplier = FMath::Max(DamageMultiplier, 0.0f);
+	LastTracePoint = ComputeTracePoint();
+	bMeleeTraceActive = true;
+}
+
+int32 UZCCombatComponent::TickMeleeTrace(float DeltaTime)
+{
+	if (!bMeleeTraceActive || !MeleeTrace)
+	{
+		return 0;
+	}
+
+	// 有武器 Socket 时：用"上一帧采样点 → 当前帧采样点"做扫掠，
+	// 相当于把刀的运动轨迹连成一条带体积的管道，快速挥刀也不会从目标身上"跳过"。
+	// 没有 Socket 时：采样点固定在身前，逐帧扫掠会退化成原地小球（攻击距离骤减），
+	// 因此改为每帧做一次全长度扫掠，靠命中缓存避免重复伤害。
+	const FVector CurrentPoint = ComputeTracePoint();
+
+	FVector SweepStart = LastTracePoint;
+	FVector SweepEnd = CurrentPoint;
+	if (!HasUsableWeaponSocket())
+	{
+		const AActor* Owner = GetOwner();
+		const FVector Forward = Owner ? Owner->GetActorForwardVector() : FVector::ForwardVector;
+		SweepStart = ComputeTracePoint();
+		SweepEnd = SweepStart + Forward * FMath::Max(AttackRange, 1.0f);
+	}
+
+	const TArray<AActor*> Targets = MeleeTrace->SweepOnce(SweepStart, SweepEnd, AttackRadius, GetOwner());
+	LastTracePoint = CurrentPoint;
+
+	if (Targets.Num() == 0)
+	{
+		return 0;
+	}
+
+	const int32 HitCount = ApplyDamageToTargets(Targets, CurrentTraceMultiplier);
+	if (HitCount > 0)
+	{
+		UE_LOG(LogZCCombat, Verbose, TEXT("[Trace] 本帧新增命中 %d 个目标"), HitCount);
+	}
+	return HitCount;
+}
+
+void UZCCombatComponent::EndMeleeTrace()
+{
+	bMeleeTraceActive = false;
+	LastTracePoint = FVector::ZeroVector;
+}
+
+bool UZCCombatComponent::HasUsableWeaponSocket() const
+{
+	if (WeaponSocketName == NAME_None)
+	{
+		return false;
+	}
+
+	const ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner());
+	if (!OwnerCharacter)
+	{
+		return false;
+	}
+
+	const USkeletalMeshComponent* Mesh = OwnerCharacter->GetMesh();
+	return Mesh && Mesh->DoesSocketExist(WeaponSocketName);
+}
+
+FVector UZCCombatComponent::ComputeTracePoint() const
+{
+	const AActor* Owner = GetOwner();
+	if (!Owner)
+	{
+		return FVector::ZeroVector;
+	}
+
+	// 优先用武器 Socket：挥刀时采样点跟着刀走，轨迹才是真实的
+	if (WeaponSocketName != NAME_None)
+	{
+		if (const ACharacter* OwnerCharacter = Cast<ACharacter>(Owner))
+		{
+			if (const USkeletalMeshComponent* Mesh = OwnerCharacter->GetMesh())
+			{
+				if (Mesh->DoesSocketExist(WeaponSocketName))
+				{
+					return Mesh->GetSocketLocation(WeaponSocketName);
+				}
+			}
+		}
+	}
+
+	// 没有武器 Socket（或没配）：退回角色前方偏移点，与单次扫掠的起点一致
+	return Owner->GetActorLocation() + Owner->GetActorForwardVector() * ForwardOffset;
+}
+
+int32 UZCCombatComponent::ApplyDamageToTargets(const TArray<AActor*>& Targets, float DamageMultiplier)
+{
 	// 攻方攻击力
 	const float AttackValue = GetOwnerAttributeSet() ? GetOwnerAttributeSet()->GetAttack() : 0.0f;
 	const float SafeMultiplier = FMath::Max(DamageMultiplier, 0.0f);
@@ -137,7 +252,7 @@ int32 UZCCombatComponent::PerformMeleeAttack(float DamageMultiplier)
 		FZCDamageInfo DamageInfo;
 		DamageInfo.Damage = ComputeDamage(AttackValue, DefenseValue) * SafeMultiplier;
 		DamageInfo.DamageType = EZCDamageType::Melee;
-		DamageInfo.SourceActor = Owner;
+		DamageInfo.SourceActor = GetOwner();
 		DamageInfo.bCritical = false;
 
 		if (ApplyDamageToActor(Target, DamageInfo))
@@ -145,9 +260,6 @@ int32 UZCCombatComponent::PerformMeleeAttack(float DamageMultiplier)
 			++HitCount;
 		}
 	}
-
-	UE_LOG(LogZCCombat, Log, TEXT("[Attack] %s 执行近战判定（攻击力 %.1f，范围 %.0f），命中 %d 个目标"),
-		*Owner->GetName(), AttackValue, AttackRange, HitCount);
 
 	return HitCount;
 }
@@ -197,6 +309,18 @@ bool UZCCombatComponent::ApplyDamageToActor(AActor* TargetActor, const FZCDamage
 	SpecHandle.Data->SetSetByCallerMagnitude(ZCGameplayTags::Data_Damage, -FMath::Abs(DamageInfo.Damage));
 
 	SourceASC->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetASC);
+
+	// 伤害已入账：通知受击方做反馈（受击动画 / 硬直 / 打断技能）
+	// 走接口而不是 Cast 到具体角色类，避免 ZC_Combat 反向依赖 ZC_Characters
+	if (IZCHitReactionInterface* Reactor = Cast<IZCHitReactionInterface>(TargetActor))
+	{
+		const AActor* SourceActor = GetOwner();
+		const FVector HitDirection = SourceActor
+			? (TargetActor->GetActorLocation() - SourceActor->GetActorLocation()).GetSafeNormal2D()
+			: FVector::ZeroVector;
+
+		Reactor->HandleHitReceived(DamageInfo, HitDirection);
+	}
 
 	UE_LOG(LogZCCombat, Verbose, TEXT("[Damage] %s → %s：%.1f 点 %s伤害"),
 		*GetOwner()->GetName(), *TargetActor->GetName(), DamageInfo.Damage,

@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "InputActionValue.h"
 #include "ZCBaseCharacter.h"
+#include "ZCCombatTypes.h"
 #include "ZCPlayerCharacter.generated.h"
 
 class UCameraComponent;
@@ -37,6 +38,13 @@ public:
 	virtual void BeginPlay() override;
 	virtual void PawnClientRestart() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+	// ---------------- 受击 ----------------
+	/**
+	 * 玩家被打断：先取消所有带 State.Attacking 的技能（连招技能结束时会自动停连招），
+	 * 再走基类的硬直 / 击退 / 受击动画。
+	 */
+	virtual void HandleHitReceived(const FZCDamageInfo& DamageInfo, const FVector& HitDirection) override;
 
 	// 调试命令：正式包中函数体为空（见 .cpp 里的 UE_BUILD_SHIPPING 守卫）
 	/**

@@ -29,6 +29,7 @@
 #include "ZCComboAttackAbility.h"
 #include "ZCComboComponent.h"
 #include "ZCCombatComponent.h"
+#include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 
 AZCPlayerCharacter::AZCPlayerCharacter()
@@ -240,6 +241,22 @@ void AZCPlayerCharacter::Input_JumpStarted(const FInputActionValue& Value)
 void AZCPlayerCharacter::Input_JumpCompleted(const FInputActionValue& Value)
 {
 	StopJumping();
+}
+
+void AZCPlayerCharacter::HandleHitReceived(const FZCDamageInfo& DamageInfo, const FVector& HitDirection)
+{
+	// 受击打断：所有"攻击中"的技能立刻结束，
+	// 连招技能在 EndAbility 里会调用 CancelCombo，连招时间轴与蒙太奇一并收掉
+	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
+	{
+		FGameplayTagContainer AttackingTags;
+		AttackingTags.AddTag(ZCGameplayTags::State_Attacking);
+		ASC->CancelAbilities(&AttackingTags);
+
+		UE_LOG(LogZCCharacter, Log, TEXT("[受击] %s 的连招被打断"), *GetName());
+	}
+
+	Super::HandleHitReceived(DamageInfo, HitDirection);
 }
 
 void AZCPlayerCharacter::ZCTestCombo()

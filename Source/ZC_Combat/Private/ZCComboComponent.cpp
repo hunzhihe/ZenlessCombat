@@ -127,7 +127,11 @@ void UZCComboComponent::CancelCombo()
 
 void UZCComboComponent::FinishCombo(bool bBroadcast)
 {
-	// 先停动画：避免收招后蒙太奇继续播，留下"空挥"动作
+	// 先停战斗判定与动画，避免收招后还在判定或继续播蒙太奇
+	if (UZCCombatComponent* CombatComponent = GetCombatComponent())
+	{
+		CombatComponent->EndMeleeTrace();
+	}
 	StopComboAnimation();
 
 	Runtime.Stop();
@@ -154,25 +158,64 @@ void UZCComboComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	const int32 SegmentCount = Runtime.GetSegmentCount();
 	const FZCComboTickEvents Events = Runtime.Tick(DeltaTime);
 
-	// 1) 判定生效：交给战斗组件做扫描与伤害结算
+	UZCCombatComponent* CombatComponent = GetCombatComponent();
+
+	// 1) 判定窗口打开：开启逐帧扫掠（真正的伤害在随后每一帧的 TickMeleeTrace 里结算）
 	if (Events.bHitTriggered)
 	{
 		const int32 SegmentIndex = Events.HitSegmentIndex;
 		OnSegmentHit.Broadcast(SegmentIndex, Events.HitDamageMultiplier);
 
-		if (UZCCombatComponent* CombatComponent = GetCombatComponent())
+		if (CombatComponent)
 		{
-			const int32 HitCount = CombatComponent->PerformMeleeAttack(Events.HitDamageMultiplier);
-
-			if (bLogComboState)
+			if (Runtime.IsTraceWindowOpen())
 			{
-				UE_LOG(LogZCCombat, Log, TEXT("[连招] 第 %d 段判定生效（倍率 %.2f），命中 %d 个目标"),
-					SegmentIndex + 1, Events.HitDamageMultiplier, HitCount);
+				CombatComponent->BeginMeleeTrace(Events.HitDamageMultiplier);
+
+				if (bLogComboState)
+				{
+					UE_LOG(LogZCCombat, Log, TEXT("[连招] 第 %d 段判定窗口打开（倍率 %.2f），开始逐帧扫掠"),
+						SegmentIndex + 1, Events.HitDamageMultiplier);
+				}
+			}
+			else
+			{
+				// 帧卡顿把整个判定窗口跳过（例如加载抖动一帧 60ms+）：
+				// 退化成单次扫掠，宁可判定粗一点，也不能整段丢失伤害
+				const int32 FallbackHits = CombatComponent->PerformMeleeAttack(Events.HitDamageMultiplier);
+
+				UE_LOG(LogZCCombat, Warning,
+					TEXT("[连招] 第 %d 段判定窗口被跳帧跳过（本帧 %.1f ms），退化为单次扫掠，命中 %d 个目标"),
+					SegmentIndex + 1, DeltaTime * 1000.0f, FallbackHits);
 			}
 		}
 		else
 		{
 			UE_LOG(LogZCCombat, Warning, TEXT("[连招] 角色上没有 CombatComponent，第 %d 段判定被跳过"), SegmentIndex + 1);
+		}
+	}
+
+	// 2) 判定窗口内：每帧推进武器轨迹，命中的目标即时结算
+	if (CombatComponent)
+	{
+		if (Runtime.IsTraceWindowOpen())
+		{
+			// 窗口在但尚未开启记录（例如上一帧刚好换段）：补一次开启
+			if (!CombatComponent->IsMeleeTraceActive())
+			{
+				CombatComponent->BeginMeleeTrace(GetCurrentDamageMultiplier());
+			}
+
+			const int32 HitCount = CombatComponent->TickMeleeTrace(DeltaTime);
+			if (HitCount > 0 && bLogComboState)
+			{
+				UE_LOG(LogZCCombat, Log, TEXT("[连招] 第 %d 段本帧命中 %d 个目标"),
+					Runtime.GetCurrentSegmentIndex() + 1, HitCount);
+			}
+		}
+		else if (CombatComponent->IsMeleeTraceActive())
+		{
+			CombatComponent->EndMeleeTrace();
 		}
 	}
 

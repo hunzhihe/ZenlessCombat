@@ -76,6 +76,9 @@ public:
 	// ---------------- 查询 ----------------
 	bool IsActive() const { return bActive; }
 	bool IsWindowOpen() const { return bWindowOpen; }
+
+	/** 判定窗口是否打开（打开期间调用方应逐帧推进武器轨迹） */
+	bool IsTraceWindowOpen() const { return bTraceWindowOpen; }
 	bool HasBufferedInput() const { return bBufferedInput; }
 	int32 GetCurrentSegmentIndex() const { return CurrentIndex; }
 	int32 GetSegmentCount() const { return Segments.Num(); }
@@ -128,6 +131,9 @@ private:
 
 	/** 窗口是否处于打开状态（每帧刷新） */
 	bool bWindowOpen = false;
+
+	/** 判定窗口是否打开（每帧刷新） */
+	bool bTraceWindowOpen = false;
 
 	/** 窗口打开前的输入缓存 */
 	bool bBufferedInput = false;

@@ -49,6 +49,14 @@ struct ZC_COMBAT_API FZCComboSegment
 	float WindowEndRatio = 0.95f;
 
 	/**
+	 * 判定窗口结束占比：判定从 HitRatio 开始，持续到这里。
+	 * 期间逐帧扫掠武器轨迹，因此快速挥刀也不会漏判；
+	 * 填成与 HitRatio 相同则退化为单帧判定。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float TraceEndRatio = 0.45f;
+
+	/**
 	 * 兜底段时长（秒）：没有可用动画时使用（纯逻辑调试、资产缺失、自动化测试）。
 	 * 有动画时这个值被忽略，段时长由「动画长度 × PlayRatio」决定。
 	 */
@@ -73,6 +81,12 @@ struct ZC_COMBAT_API FZCComboSegment
 	float GetEffectiveWindowEndRatio() const
 	{
 		return FMath::Max(WindowEndRatio, GetEffectiveWindowStartRatio());
+	}
+
+	/** 判定窗口结束占比的安全取值：不早于判定开始占比 */
+	float GetEffectiveTraceEndRatio() const
+	{
+		return FMath::Max(TraceEndRatio, HitRatio);
 	}
 };
 

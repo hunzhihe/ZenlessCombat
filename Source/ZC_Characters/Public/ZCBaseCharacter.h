@@ -5,11 +5,13 @@
 #include "CoreMinimal.h"
 #include "AbilitySystemInterface.h"
 #include "GameFramework/Character.h"
+#include "ZCHitReactionInterface.h"
 #include "ZCBaseCharacter.generated.h"
 
 class UZCAbilitySystemComponent;
 class UZCAttributeSet;
 class UGameplayAbility;
+class UAnimMontage;
 
 /**
  * 所有可战斗角色（玩家角色、敌人、Boss）的共同基类。
@@ -21,7 +23,7 @@ class UGameplayAbility;
  * 单机场景下 OwnerActor 与 AvatarActor 都是角色自身，不需要等 PlayerState。
  */
 UCLASS()
-class ZC_CHARACTERS_API AZCBaseCharacter : public ACharacter, public IAbilitySystemInterface
+class ZC_CHARACTERS_API AZCBaseCharacter : public ACharacter, public IAbilitySystemInterface, public IZCHitReactionInterface
 {
 	GENERATED_BODY()
 
@@ -30,6 +32,13 @@ public:
 
 	// ---------------- IAbilitySystemInterface ----------------
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
+
+	// ---------------- IZCHitReactionInterface ----------------
+	/**
+	 * 受到伤害后的反馈：打上受击硬直标签、播受击动画、施加击退。
+	 * 子类（玩家）可重写以额外打断正在进行的技能。
+	 */
+	virtual void HandleHitReceived(const FZCDamageInfo& DamageInfo, const FVector& HitDirection) override;
 
 	// ---------------- 生命周期 ----------------
 	virtual void PostInitializeComponents() override;
@@ -65,6 +74,31 @@ public:
 	/** 是否已死亡 */
 	UFUNCTION(BlueprintPure, Category = "ZC|Combat")
 	bool IsDead() const;
+
+	// ---------------- 受击反馈参数 ----------------
+	/** 受击蒙太奇（可留空：留空时只有硬直与击退，不播动作） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|HitReaction")
+	TSoftObjectPtr<UAnimMontage> HitReactMontage;
+
+	/** 受击硬直时长（秒），期间打上 State.Hit 标签 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|HitReaction", meta = (ClampMin = "0.0"))
+	float HitStunDuration = 0.25f;
+
+	/** 击退强度（厘米/秒），0 表示不击退 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|HitReaction", meta = (ClampMin = "0.0"))
+	float KnockbackStrength = 260.0f;
+
+	/** 硬直结束：清掉 State.Hit 标签 */
+	void ClearHitStun();
+
+	/** 播放受击蒙太奇（没有配置则跳过） */
+	void PlayHitReactionAnimation();
+
+	/** 施加击退（基于受击方向，带一点向上的分量） */
+	void ApplyHitKnockback(const FVector& HitDirection);
+
+	/** 硬直计时器 */
+	FTimerHandle HitStunTimerHandle;
 
 protected:
 	/** 初始化 ASC 的 ActorInfo 并授予默认技能（幂等） */

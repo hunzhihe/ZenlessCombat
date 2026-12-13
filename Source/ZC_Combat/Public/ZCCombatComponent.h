@@ -44,6 +44,31 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
 	bool ApplyDamageToActor(AActor* TargetActor, const FZCDamageInfo& DamageInfo);
 
+	// ---------------- 持续判定（逐帧武器轨迹） ----------------
+
+	/**
+	 * 开启一次持续判定窗口：清空命中缓存，并把"上一采样点"设为当前武器位置。
+	 * 之后每帧调用 TickMeleeTrace，即可得到连续的扫掠轨迹，
+	 * 避免"一次扫掠"在快速挥刀时漏掉细长/高速目标。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
+	void BeginMeleeTrace(float DamageMultiplier = 1.0f);
+
+	/**
+	 * 逐帧推进判定：从上一采样点扫到当前武器位置，对新命中的目标结算伤害。
+	 * @return 本次新命中并完成结算的目标数（同一窗口内同一目标只算一次）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
+	int32 TickMeleeTrace(float DeltaTime);
+
+	/** 结束判定窗口（收招 / 连招中断时调用） */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
+	void EndMeleeTrace();
+
+	/** 判定窗口是否处于激活状态 */
+	UFUNCTION(BlueprintPure, Category = "ZC|Combat")
+	bool IsMeleeTraceActive() const { return bMeleeTraceActive; }
+
 	/** 取自身 ASC（缓存，避免每帧 Cast） */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
 	UZCAbilitySystemComponent* GetOwnerASC();
@@ -72,10 +97,35 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack", meta = (ClampMin = "1.0"))
 	float AttackRadius = 80.0f;
 
+	/**
+	 * 武器 Socket 名（逐帧判定时用它取采样点）。
+	 * 留空或骨骼网格上找不到该 Socket 时，退回"角色位置 + 前方偏移"。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack")
+	FName WeaponSocketName = NAME_None;
+
 protected:
 	/** 命中判定组件（独立出来便于阶段二替换为武器轨迹） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Combat")
 	TObjectPtr<UZCMeleeTraceComponent> MeleeTrace;
+
+	/** 对本帧收集到的目标批量结算，返回成功数 */
+	int32 ApplyDamageToTargets(const TArray<AActor*>& Targets, float DamageMultiplier);
+
+	/** 计算当前武器采样点（Socket 优先，退化到前方偏移点） */
+	FVector ComputeTracePoint() const;
+
+	/** 骨骼网格上是否存在配置的武器 Socket（决定用增量扫掠还是全长度扫掠） */
+	bool HasUsableWeaponSocket() const;
+
+	/** 持续判定是否激活 */
+	bool bMeleeTraceActive = false;
+
+	/** 上一帧的采样点 */
+	FVector LastTracePoint = FVector::ZeroVector;
+
+	/** 本次持续判定的伤害倍率 */
+	float CurrentTraceMultiplier = 1.0f;
 
 	/** 自身 ASC 缓存 */
 	UPROPERTY(Transient)
