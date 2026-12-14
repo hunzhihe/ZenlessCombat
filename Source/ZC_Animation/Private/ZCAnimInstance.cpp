@@ -48,6 +48,26 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	{
 		Direction = 0.0f;
 	}
+
+	// 走 → 跑的节奏控制：
+	//   一直按住移动键后，速度在"走路"档保持 WalkToRunDelay 秒，然后才进入奔跑。
+	//   松开（速度低于阈值）立刻回到走路档，重新计时。
+	// 这里只维护状态，AnimBP 用 bShouldRun 做 Walk → Run 的过渡条件即可。
+	if (bIsMoving)
+	{
+		MoveHoldTime += DeltaSeconds;
+
+		if (!bShouldRun && MoveHoldTime >= WalkToRunDelay)
+		{
+			bShouldRun = true;
+			UE_LOG(LogTemp, Verbose, TEXT("[Locomotion] 持续移动 %.2fs，切换为奔跑"), MoveHoldTime);
+		}
+	}
+	else
+	{
+		MoveHoldTime = 0.0f;
+		bShouldRun = false;
+	}
 }
 
 UZCComboComponent* UZCAnimInstance::GetComboComponent() const

@@ -76,6 +76,22 @@ public:
 	UPROPERTY(BlueprintReadOnly, Transient, Category = "ZC|Animation|Locomotion")
 	float Direction = 0.0f;
 
+	/**
+	 * 是否应当进入奔跑状态。
+	 * 规则：连续移动超过 WalkToRunDelay 秒后置 true；一旦停下立即清零。
+	 * 用途：AnimBP 的 Walk → Run 过渡条件用它，实现"先走 2 秒再提速跑"。
+	 */
+	UPROPERTY(BlueprintReadOnly, Transient, Category = "ZC|Animation|Locomotion")
+	bool bShouldRun = false;
+
+	/** 已连续移动的时长（秒），停下即归零 */
+	UPROPERTY(BlueprintReadOnly, Transient, Category = "ZC|Animation|Locomotion")
+	float MoveHoldTime = 0.0f;
+
+	/** 从走路提升为奔跑所需的连续移动时长（默认 2 秒） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
+	float WalkToRunDelay = 2.0f;
+
 	// ---------------- 阈值（动画蓝图类默认值里可改） ----------------
 	/** 低于该速度视为静止 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
