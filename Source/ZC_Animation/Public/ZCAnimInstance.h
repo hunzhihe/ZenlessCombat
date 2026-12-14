@@ -152,6 +152,6 @@ protected:
 	/** 上一帧的移动方向（世界空间水平单位向量），用于检测反向 */
 	FVector LastMoveDirection = FVector::ZeroVector;
 
-	/** 是否曾经进入奔跑（用于"停下时补一个刹车段"） */
-	bool bWasRunning = false;
+	/** 上一帧是否在移动（用于"停下时补一个 Run_End 过渡段"，走停/跑停都适用） */
+	bool bWasMoving = false;
 };

@@ -37,6 +37,9 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	bIsMoving = Speed > IdleSpeedThreshold;
 	bIsRunning = Speed > RunSpeedThreshold;
 
+	// 记录本帧之前的档位：下面停下时会先清 bShouldRun，日志/区分要用旧值
+	const bool bHadRunSpeed = bShouldRun;
+
 	// 速度方向相对角色朝向的夹角：0 = 正前，±180 = 正后。
 	// 之后要做侧移/反向奔跑的混合，直接拿这个值当 BlendSpace 轴。
 	if (bIsMoving)
@@ -91,10 +94,10 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		}
 	}
 
-	// 记住"已经跑到过奔跑档"：只有跑过才需要补刹车段
-	if (bShouldRun && bIsMoving)
+	// 记录"上一帧在移动"：走停 / 跑停都要补一个 Run_End 过渡段
+	if (bIsMoving)
 	{
-		bWasRunning = true;
+		bWasMoving = true;
 	}
 
 	if (bIsMoving)
@@ -124,17 +127,18 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		LastMoveDirection = FVector::ZeroVector;
 	}
 
-	// 从奔跑状态停下：补一段刹车动作，播完再回待机
-	if (!bIsMoving && bWasRunning)
+	// 从移动状态停下（走停或跑停）：都补一段 Run_End 收招，播完再回待机
+	if (!bIsMoving && bWasMoving)
 	{
-		bWasRunning = false;
+		bWasMoving = false;
 
 		if (RunEndDuration > 0.0f)
 		{
 			bPlayRunEnd = true;
 			RunEndTimer = RunEndDuration;
 
-			UE_LOG(LogTemp, Verbose, TEXT("[Locomotion] 奔跑结束，播放 Run_End（%.2fs）"), RunEndDuration);
+			UE_LOG(LogTemp, Verbose, TEXT("[Locomotion] 移动结束（停下前档位：%s），播放 Run_End（%.2fs）"),
+				bHadRunSpeed ? TEXT("奔跑") : TEXT("走路"), RunEndDuration);
 		}
 	}
 }
