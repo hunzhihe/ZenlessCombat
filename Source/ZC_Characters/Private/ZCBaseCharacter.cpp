@@ -40,6 +40,10 @@ AZCBaseCharacter::AZCBaseCharacter()
 	// 提到 4500 后 0 → 731 约 0.16s，起步更利落
 	Movement->MaxAcceleration = 4500.0f;
 
+	// 刹车减速度：默认 2048 时 883 -> 0 只要 0.43s，比 Run_End 动画（0.6s 内停住）先停，
+	// 刹车末段脚会往前滑；设 1500 后 883 -> 0 约 0.59s，与动画对齐（走路档 731 -> 0 约 0.49s）
+	Movement->BrakingDecelerationWalking = 1500.0f;
+
 	// GAS：ASC 与属性集作为子对象创建，保证每个角色各持一份
 	AbilitySystemComponent = CreateDefaultSubobject<UZCAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 	AttributeSet = CreateDefaultSubobject<UZCAttributeSet>(TEXT("AttributeSet"));
