@@ -66,7 +66,7 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		if (!bShouldRun && MoveHoldTime >= WalkToRunDelay)
 		{
 			bShouldRun = true;
-			UE_LOG(LogTemp, Verbose, TEXT("[Locomotion] 持续移动 %.2fs，切换为奔跑"), MoveHoldTime);
+			UE_LOG(LogTemp, Log, TEXT("[Locomotion] 持续移动 %.2fs，切换为奔跑"), MoveHoldTime);
 		}
 	}
 	else
@@ -117,7 +117,7 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 				TurnBackTimer = TurnBackDuration;
 				TurnBackCooldownTimer = TurnBackCooldown;
 
-				UE_LOG(LogTemp, Verbose, TEXT("[Locomotion] 移动意图反转 %.0f 度，播放 TurnBack"), AngleDegrees);
+				UE_LOG(LogTemp, Log, TEXT("[Locomotion] 移动意图反转 %.0f 度，播放 TurnBack"), AngleDegrees);
 			}
 		}
 
@@ -137,7 +137,7 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 			bPlayWalkStart = true;
 			WalkStartTimer = WalkStartDuration;
 
-			UE_LOG(LogTemp, Verbose, TEXT("[Locomotion] 起步，播放 Walk_Start（%.2fs）"), WalkStartDuration);
+			UE_LOG(LogTemp, Log, TEXT("[Locomotion] 起步，播放 Walk_Start（%.2fs）"), WalkStartDuration);
 		}
 	}
 
@@ -167,13 +167,13 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 			bPlayRunEnd = true;
 			RunEndTimer = RunEndDuration;
 
-			UE_LOG(LogTemp, Verbose, TEXT("[Locomotion] 移动结束（停下前档位：%s，移动 %.2fs），播放 Run_End（%.2fs）"),
+			UE_LOG(LogTemp, Log, TEXT("[Locomotion] 移动结束（停下前档位：%s，移动 %.2fs），播放 Run_End（%.2fs）"),
 				bHadRunSpeed ? TEXT("奔跑") : TEXT("走路"), MoveTimeThisRound, RunEndDuration);
 		}
 	}
 	else if (!bIsMoving && bWasMovingLastFrame)
 	{
-		UE_LOG(LogTemp, Verbose,
+		UE_LOG(LogTemp, Log,
 			TEXT("[Locomotion] 移动仅 %.2fs（低于 %.2fs），跳过 Run_End 直接回 Idle"),
 			MoveTimeThisRound, RunEndMinMoveTime);
 	}
@@ -224,7 +224,7 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		if (bIsMoving)
 		{
 			const UCharacterMovementComponent* MoveCompDbg = CachedCharacter.IsValid() ? CachedCharacter->GetCharacterMovement() : nullptr;
-			UE_LOG(LogTemp, Verbose,
+			UE_LOG(LogTemp, Log,
 				TEXT("[Locomotion] Speed=%.0f MaxWalkSpeed=%.0f 起步=%d 奔跑=%d 空中=%d 移动意图=%.2f 冷却=%.2f"),
 				Speed,
 				MoveCompDbg ? MoveCompDbg->MaxWalkSpeed : 0.0f,
