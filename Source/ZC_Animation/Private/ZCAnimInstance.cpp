@@ -40,6 +40,9 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	// 记录本帧之前的档位：下面停下时会先清 bShouldRun，日志/区分要用旧值
 	const bool bHadRunSpeed = bShouldRun;
 
+	// 停下时 MoveHoldTime 会被清零，这里先留住"这一轮移动了多久"
+	const float MoveTimeThisRound = MoveHoldTime;
+
 	// 速度方向相对角色朝向的夹角：0 = 正前，±180 = 正后。
 	// 之后要做侧移/反向奔跑的混合，直接拿这个值当 BlendSpace 轴。
 	if (bIsMoving)
@@ -94,20 +97,18 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		}
 	}
 
-	// 记录"上一帧在移动"：走停 / 跑停都要补一个 Run_End 过渡段
-	if (bIsMoving)
-	{
-		bWasMoving = true;
-	}
 
-	if (bIsMoving)
-	{
-		const FVector CurrentDirection = Velocity.GetSafeNormal2D();
+	// 折返检测用"移动意图方向"（输入加速度方向），不用速度方向：
+	//   速度会被根运动、转身朝向、碰撞推挤拉扯，起手或转弯的头几帧方向剧烈变化，
+	//   按速度判断会在"刚按 D 起步"时误触发 TurnBack。
+	//   输入意图在按下期间稳定，只有玩家真的改按相反方向才会出现大角度。
+	const FVector InputDirection = Character->GetLastMovementInputVector().GetSafeNormal2D();
 
-		// 反向检测：与上一帧移动方向夹角超过阈值 → 急转身
-		if (!LastMoveDirection.IsNearlyZero() && TurnBackCooldownTimer <= 0.0f)
+	if (bIsMoving && !InputDirection.IsNearlyZero())
+	{
+		if (!LastInputDirection.IsNearlyZero() && TurnBackCooldownTimer <= 0.0f)
 		{
-			const float Dot = FVector::DotProduct(LastMoveDirection, CurrentDirection);
+			const float Dot = FVector::DotProduct(LastInputDirection, InputDirection);
 			const float AngleDegrees = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Dot, -1.0f, 1.0f)));
 
 			if (AngleDegrees >= TurnBackAngle)
@@ -116,31 +117,69 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 				TurnBackTimer = TurnBackDuration;
 				TurnBackCooldownTimer = TurnBackCooldown;
 
-				UE_LOG(LogTemp, Verbose, TEXT("[Locomotion] 移动方向反转 %.0f 度，播放 TurnBack"), AngleDegrees);
+				UE_LOG(LogTemp, Verbose, TEXT("[Locomotion] 移动意图反转 %.0f 度，播放 TurnBack"), AngleDegrees);
 			}
 		}
 
-		LastMoveDirection = CurrentDirection;
+		LastInputDirection = InputDirection;
 	}
-	else
+	else if (!bIsMoving)
 	{
-		LastMoveDirection = FVector::ZeroVector;
+		// 停下即清空：下一次起步不会被当成折返
+		LastInputDirection = FVector::ZeroVector;
 	}
 
-	// 从移动状态停下（走停或跑停）：都补一段 Run_End 收招，播完再回待机
-	if (!bIsMoving && bWasMoving)
+	// 起步段：从静止进入移动的那一帧开始播 Walk_Start
+	if (bIsMoving && !bWasMovingLastFrame)
 	{
-		bWasMoving = false;
+		if (WalkStartDuration > 0.0f)
+		{
+			bPlayWalkStart = true;
+			WalkStartTimer = WalkStartDuration;
 
+			UE_LOG(LogTemp, Verbose, TEXT("[Locomotion] 起步，播放 Walk_Start（%.2fs）"), WalkStartDuration);
+		}
+	}
+
+	if (WalkStartTimer > 0.0f)
+	{
+		WalkStartTimer -= DeltaSeconds;
+		if (WalkStartTimer <= 0.0f)
+		{
+			bPlayWalkStart = false;
+		}
+	}
+
+	// 中途停下：起步段立刻作废，否则会出现"原地播完起步再回待机"
+	if (!bIsMoving && bPlayWalkStart)
+	{
+		bPlayWalkStart = false;
+		WalkStartTimer = 0.0f;
+	}
+
+	// 从移动状态停下（走停或跑停）：都补一段 Run_End 收招，播完再回待机。
+	// 但"轻点一下就松手"这种移动不足 RunEndMinMoveTime 的情况直接回 Idle，
+	// 否则会播完整 1.67 秒刹车，观感夸张。
+	if (!bIsMoving && bWasMovingLastFrame && MoveTimeThisRound >= RunEndMinMoveTime)
+	{
 		if (RunEndDuration > 0.0f)
 		{
 			bPlayRunEnd = true;
 			RunEndTimer = RunEndDuration;
 
-			UE_LOG(LogTemp, Verbose, TEXT("[Locomotion] 移动结束（停下前档位：%s），播放 Run_End（%.2fs）"),
-				bHadRunSpeed ? TEXT("奔跑") : TEXT("走路"), RunEndDuration);
+			UE_LOG(LogTemp, Verbose, TEXT("[Locomotion] 移动结束（停下前档位：%s，移动 %.2fs），播放 Run_End（%.2fs）"),
+				bHadRunSpeed ? TEXT("奔跑") : TEXT("走路"), MoveTimeThisRound, RunEndDuration);
 		}
 	}
+	else if (!bIsMoving && bWasMovingLastFrame)
+	{
+		UE_LOG(LogTemp, Verbose,
+			TEXT("[Locomotion] 移动仅 %.2fs（低于 %.2fs），跳过 Run_End 直接回 Idle"),
+			MoveTimeThisRound, RunEndMinMoveTime);
+	}
+
+	// 供下一帧判断"起步上升沿 / 停下下降沿"
+	bWasMovingLastFrame = bIsMoving;
 }
 
 UZCComboComponent* UZCAnimInstance::GetComboComponent() const

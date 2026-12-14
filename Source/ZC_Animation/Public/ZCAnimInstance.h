@@ -110,9 +110,30 @@ public:
 	UPROPERTY(BlueprintReadOnly, Transient, Category = "ZC|Animation|Locomotion")
 	bool bPlayTurnBack = false;
 
+	/**
+	 * 是否应播放 Walk_Start（起步段）。
+	 * 触发：从静止开始移动的那一帧（Idle → 移动的上升沿），持续 WalkStartDuration 秒。
+	 * 在这段时间内 AnimBP 应当停在 WalkStart 状态，播完再切 Walk 循环；
+	 * 中途停下会立即取消，避免"没走起来就播完起步"。
+	 */
+	UPROPERTY(BlueprintReadOnly, Transient, Category = "ZC|Animation|Locomotion")
+	bool bPlayWalkStart = false;
+
+	/** 起步段持续时间（秒）；与 SK_Anbi02_Anbi_Walk_Start 长度对齐（约 1.17） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
+	float WalkStartDuration = 1.17f;
+
 	/** 刹车段持续时间（秒）；与 SK_Anbi02_Anbi_Run_End 长度对齐（约 1.67） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
 	float RunEndDuration = 1.67f;
+
+	/**
+	 * 触发刹车段所需的最短移动时长（秒）。
+	 * 低于这个时长就停下（例如轻点一下方向键）直接回 Idle，
+	 * 否则会播完整 1.67 秒刹车，观感夸张。
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
+	float RunEndMinMoveTime = 0.3f;
 
 	/** 转身段持续时间（秒）；与 SK_Anbi02_Anbi_TurnBack 长度对齐（约 1.17） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
@@ -143,15 +164,18 @@ protected:
 	/** 刹车段剩余时间 */
 	float RunEndTimer = 0.0f;
 
+	/** 起步段剩余时间 */
+	float WalkStartTimer = 0.0f;
+
+	/** 上一帧是否在移动（用于检测"起步"上升沿） */
+	bool bWasMovingLastFrame = false;
+
 	/** 转身段剩余时间 */
 	float TurnBackTimer = 0.0f;
 
 	/** 转身冷却剩余时间 */
 	float TurnBackCooldownTimer = 0.0f;
 
-	/** 上一帧的移动方向（世界空间水平单位向量），用于检测反向 */
-	FVector LastMoveDirection = FVector::ZeroVector;
-
-	/** 上一帧是否在移动（用于"停下时补一个 Run_End 过渡段"，走停/跑停都适用） */
-	bool bWasMoving = false;
+	/** 上一帧的移动意图方向（输入加速度方向，世界空间水平单位向量），用于检测折返 */
+	FVector LastInputDirection = FVector::ZeroVector;
 };
