@@ -56,6 +56,21 @@ bool FZCLocomotionSpeedReportTest::RunTest(const FString& Parameters)
 		const FVector Delta = RootMotion.GetTranslation();
 		const double Speed = Delta.Size2D() / Length;
 
+		// 分段速度曲线：每 1/8 时长里根运动的水平速度，判断是否匀速
+		{
+			const int32 Pieces = 8;
+			FString Profile;
+			for (int32 Piece = 0; Piece < Pieces; ++Piece)
+			{
+				const double T0 = Length * Piece / Pieces;
+				const double T1 = Length * (Piece + 1) / Pieces;
+				FAnimExtractContext PieceContext;
+				const FVector PieceDelta = Sequence->ExtractRootMotionFromRange(T0, T1, PieceContext).GetTranslation();
+				Profile += FString::Printf(TEXT("%.0f "), PieceDelta.Size2D() / (T1 - T0));
+			}
+			UE_LOG(LogTemp, Display, TEXT("[Locomotion] %-10s 分段速度(cm/s)：%s"), Entry.Name, *Profile);
+		}
+
 		UE_LOG(LogTemp, Display,
 			TEXT("[Locomotion] %-10s 长度=%.2fs 根位移=(X=%.1f Y=%.1f Z=%.1f) 水平距离=%.1fcm 平均速度=%.0f cm/s 根运动=%s"),
 			Entry.Name, Length, Delta.X, Delta.Y, Delta.Z, Delta.Size2D(), Speed,

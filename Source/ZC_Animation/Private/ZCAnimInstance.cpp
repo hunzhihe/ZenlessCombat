@@ -75,23 +75,6 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		bShouldRun = false;
 	}
 
-	// 按移动档位驱动 MaxWalkSpeed：走路档 = 动画走速，奔跑档 = 动画跑速，
-	// 这样身体位移与脚步频率一致；否则 MaxWalkSpeed 固定 900 时走路段会快 23%
-	// （脚滑、腿看起来原地倒腾），而跑步段 883 vs 900 只差 2% 所以"看着正常"。
-	if (bApplyLocomotionSpeed)
-	{
-		// 变量名避开前面判 bIsInAir 用的 Movement，否则 C4456 遮蔽告警会被 UE 当错误
-		UCharacterMovementComponent* MoveComp = CachedCharacter.IsValid() ? CachedCharacter->GetCharacterMovement() : nullptr;
-		if (MoveComp)
-		{
-			const float TargetMaxSpeed = bShouldRun ? RunSpeed : WalkSpeed;
-			if (!FMath::IsNearlyEqual(MoveComp->MaxWalkSpeed, TargetMaxSpeed, 0.5f))
-			{
-				MoveComp->MaxWalkSpeed = TargetMaxSpeed;
-			}
-		}
-	}
-
 	// ---------------- 过渡段：Run_End（刹车）/ TurnBack（转身） ----------------
 
 	TurnBackCooldownTimer = FMath::Max(TurnBackCooldownTimer - DeltaSeconds, 0.0f);
@@ -193,6 +176,43 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		UE_LOG(LogTemp, Verbose,
 			TEXT("[Locomotion] 移动仅 %.2fs（低于 %.2fs），跳过 Run_End 直接回 Idle"),
 			MoveTimeThisRound, RunEndMinMoveTime);
+	}
+
+	// ---------------- 按档位驱动 MaxWalkSpeed ----------------
+	// 只在"CMC 驱动位移"时改写：
+	//   起步档 bPlayWalkStart -> WalkStartSpeed(639)
+	//   走路档                -> WalkSpeed(731)
+	//   奔跑档 bShouldRun     -> RunSpeed(883)
+	// 三个值分别对齐 Walk_Start / Walk / Run 的根运动速度，身体位移才会与脚步一致。
+	//
+	// 若 Root Motion Mode = Root Motion from Everything，位移直接来自动画，
+	// 这里不再改写（改小反而钳制动画峰值速度导致滑步）。
+	if (bApplyLocomotionSpeed && RootMotionMode != ERootMotionMode::RootMotionFromEverything)
+	{
+		UCharacterMovementComponent* MoveComp = CachedCharacter.IsValid() ? CachedCharacter->GetCharacterMovement() : nullptr;
+		if (MoveComp)
+		{
+			float TargetMaxSpeed = WalkSpeed;
+			if (bPlayWalkStart)
+			{
+				// 起步段是加速曲线：按已过时间从初速 354 线性爬到 WalkSpeed 731，
+				// 爬到后保持 731，和后面的 Walk 循环无缝衔接（动画自己末尾就是 731）
+				const float Elapsed = FMath::Max(WalkStartDuration - WalkStartTimer, 0.0f);
+				const float Alpha = WalkStartRampTime > KINDA_SMALL_NUMBER
+					? FMath::Clamp(Elapsed / WalkStartRampTime, 0.0f, 1.0f)
+					: 1.0f;
+				TargetMaxSpeed = FMath::Lerp(WalkStartInitialSpeed, WalkSpeed, Alpha);
+			}
+			else if (bShouldRun)
+			{
+				TargetMaxSpeed = RunSpeed;
+			}
+
+			if (!FMath::IsNearlyEqual(MoveComp->MaxWalkSpeed, TargetMaxSpeed, 0.5f))
+			{
+				MoveComp->MaxWalkSpeed = TargetMaxSpeed;
+			}
+		}
 	}
 
 	// 供下一帧判断"起步上升沿 / 停下下降沿"

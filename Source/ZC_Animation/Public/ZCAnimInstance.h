@@ -108,6 +108,19 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
 	float RunSpeed = 883.0f;
 
+	/**
+	 * 起步初速（cm/s）。
+	 * SK_Anbi02_Anbi_Walk_Start 实测是加速曲线：354 -> 501 -> 588 -> 733 -> 731...，
+	 * 前 0.58 秒从 354 爬到 731 后稳定。所以起步段不能用一个常量，
+	 * 而是从 WalkStartInitialSpeed 线性爬到 WalkSpeed（见 WalkStartRampTime）。
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
+	float WalkStartInitialSpeed = 354.0f;
+
+	/** 起步段从初速爬到 WalkSpeed 所需时间（秒）；实测 0.58s 后已等于 Walk 速度 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
+	float WalkStartRampTime = 0.58f;
+
 	// ---------------- 过渡段（Run_End 刹车 / TurnBack 转身） ----------------
 
 	/**
