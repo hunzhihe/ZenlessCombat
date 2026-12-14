@@ -75,6 +75,23 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		bShouldRun = false;
 	}
 
+	// 按移动档位驱动 MaxWalkSpeed：走路档 = 动画走速，奔跑档 = 动画跑速，
+	// 这样身体位移与脚步频率一致；否则 MaxWalkSpeed 固定 900 时走路段会快 23%
+	// （脚滑、腿看起来原地倒腾），而跑步段 883 vs 900 只差 2% 所以"看着正常"。
+	if (bApplyLocomotionSpeed)
+	{
+		// 变量名避开前面判 bIsInAir 用的 Movement，否则 C4456 遮蔽告警会被 UE 当错误
+		UCharacterMovementComponent* MoveComp = CachedCharacter.IsValid() ? CachedCharacter->GetCharacterMovement() : nullptr;
+		if (MoveComp)
+		{
+			const float TargetMaxSpeed = bShouldRun ? RunSpeed : WalkSpeed;
+			if (!FMath::IsNearlyEqual(MoveComp->MaxWalkSpeed, TargetMaxSpeed, 0.5f))
+			{
+				MoveComp->MaxWalkSpeed = TargetMaxSpeed;
+			}
+		}
+	}
+
 	// ---------------- 过渡段：Run_End（刹车）/ TurnBack（转身） ----------------
 
 	TurnBackCooldownTimer = FMath::Max(TurnBackCooldownTimer - DeltaSeconds, 0.0f);

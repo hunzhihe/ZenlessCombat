@@ -92,6 +92,22 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
 	float WalkToRunDelay = 2.0f;
 
+	/**
+	 * 是否由本实例按移动档位自动设置角色 MaxWalkSpeed（默认开）。
+	 * 走路档 = WalkSpeed，奔跑档 = RunSpeed，与动画根运动速度对齐，避免脚滑。
+	 * 关闭后 MaxWalkSpeed 由角色/蓝图自己管理。
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion")
+	bool bApplyLocomotionSpeed = true;
+
+	/** 走路档的 MaxWalkSpeed（cm/s）；默认与 SK_Anbi02_Anbi_Walk 的根运动速度对齐（实测 731） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
+	float WalkSpeed = 731.0f;
+
+	/** 奔跑档的 MaxWalkSpeed（cm/s）；默认与 SK_Anbi02_Anbi_Run 的根运动速度对齐（实测 883） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
+	float RunSpeed = 883.0f;
+
 	// ---------------- 过渡段（Run_End 刹车 / TurnBack 转身） ----------------
 
 	/**

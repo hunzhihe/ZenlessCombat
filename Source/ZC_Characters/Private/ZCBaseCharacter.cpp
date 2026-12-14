@@ -32,9 +32,13 @@ AZCBaseCharacter::AZCBaseCharacter()
 	Movement->RotationRate = FRotator(0.0f, 540.0f, 0.0f);
 	Movement->JumpZVelocity = 500.0f;
 	Movement->AirControl = 0.35f;
-	// 跟运动开着时实际速度由动画决定（实测 Walk 731 / Run 883 cm/s），
-	// MaxWalkSpeed 只是上限；设到 900 避免跑步动画被钳制导致滑步
+	// 移动速度会由动画实例按档位改写（Walk 731 / Run 883，匹配根运动速度）；
+	// 这里的 900 只是初始值，兼作"未启用自动调速时的上限"
 	Movement->MaxWalkSpeed = 900.0f;
+
+	// 起步加速：默认 2048 需要 0.44s 才到 900，期间身体跟不上脚步显得"原地倒腿"；
+	// 提到 4500 后 0 → 731 约 0.16s，起步更利落
+	Movement->MaxAcceleration = 4500.0f;
 
 	// GAS：ASC 与属性集作为子对象创建，保证每个角色各持一份
 	AbilitySystemComponent = CreateDefaultSubobject<UZCAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
