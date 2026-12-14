@@ -68,6 +68,75 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		MoveHoldTime = 0.0f;
 		bShouldRun = false;
 	}
+
+	// ---------------- 过渡段：Run_End（刹车）/ TurnBack（转身） ----------------
+
+	TurnBackCooldownTimer = FMath::Max(TurnBackCooldownTimer - DeltaSeconds, 0.0f);
+
+	if (RunEndTimer > 0.0f)
+	{
+		RunEndTimer -= DeltaSeconds;
+		if (RunEndTimer <= 0.0f)
+		{
+			bPlayRunEnd = false;
+		}
+	}
+
+	if (TurnBackTimer > 0.0f)
+	{
+		TurnBackTimer -= DeltaSeconds;
+		if (TurnBackTimer <= 0.0f)
+		{
+			bPlayTurnBack = false;
+		}
+	}
+
+	// 记住"已经跑到过奔跑档"：只有跑过才需要补刹车段
+	if (bShouldRun && bIsMoving)
+	{
+		bWasRunning = true;
+	}
+
+	if (bIsMoving)
+	{
+		const FVector CurrentDirection = Velocity.GetSafeNormal2D();
+
+		// 反向检测：与上一帧移动方向夹角超过阈值 → 急转身
+		if (!LastMoveDirection.IsNearlyZero() && TurnBackCooldownTimer <= 0.0f)
+		{
+			const float Dot = FVector::DotProduct(LastMoveDirection, CurrentDirection);
+			const float AngleDegrees = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Dot, -1.0f, 1.0f)));
+
+			if (AngleDegrees >= TurnBackAngle)
+			{
+				bPlayTurnBack = true;
+				TurnBackTimer = TurnBackDuration;
+				TurnBackCooldownTimer = TurnBackCooldown;
+
+				UE_LOG(LogTemp, Verbose, TEXT("[Locomotion] 移动方向反转 %.0f 度，播放 TurnBack"), AngleDegrees);
+			}
+		}
+
+		LastMoveDirection = CurrentDirection;
+	}
+	else
+	{
+		LastMoveDirection = FVector::ZeroVector;
+	}
+
+	// 从奔跑状态停下：补一段刹车动作，播完再回待机
+	if (!bIsMoving && bWasRunning)
+	{
+		bWasRunning = false;
+
+		if (RunEndDuration > 0.0f)
+		{
+			bPlayRunEnd = true;
+			RunEndTimer = RunEndDuration;
+
+			UE_LOG(LogTemp, Verbose, TEXT("[Locomotion] 奔跑结束，播放 Run_End（%.2fs）"), RunEndDuration);
+		}
+	}
 }
 
 UZCComboComponent* UZCAnimInstance::GetComboComponent() const

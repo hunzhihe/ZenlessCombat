@@ -92,6 +92,40 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
 	float WalkToRunDelay = 2.0f;
 
+	// ---------------- 过渡段（Run_End 刹车 / TurnBack 转身） ----------------
+
+	/**
+	 * 是否应播放 Run_End（刹车）。
+	 * 触发：从"奔跑中"变为停止；持续 RunEndDuration 秒后自动落下，
+	 * AnimBP 用 Run → RunEnd（条件 bPlayRunEnd）与 RunEnd → Idle（条件 !bPlayRunEnd）即可。
+	 */
+	UPROPERTY(BlueprintReadOnly, Transient, Category = "ZC|Animation|Locomotion")
+	bool bPlayRunEnd = false;
+
+	/**
+	 * 是否应播放 TurnBack（急转身）。
+	 * 触发：移动中速度方向突然反向（夹角超过 TurnBackAngle 度）；
+	 * 持续 TurnBackDuration 秒，并有 TurnBackCooldown 秒冷却避免连播。
+	 */
+	UPROPERTY(BlueprintReadOnly, Transient, Category = "ZC|Animation|Locomotion")
+	bool bPlayTurnBack = false;
+
+	/** 刹车段持续时间（秒）；与 SK_Anbi02_Anbi_Run_End 长度对齐（约 1.67） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
+	float RunEndDuration = 1.67f;
+
+	/** 转身段持续时间（秒）；与 SK_Anbi02_Anbi_TurnBack 长度对齐（约 1.17） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
+	float TurnBackDuration = 1.17f;
+
+	/** 判定为"反向"的夹角阈值（度）：默认 150，接近正后方才触发转身 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0", ClampMax = "180.0"))
+	float TurnBackAngle = 150.0f;
+
+	/** 转身冷却（秒），避免抖动时反复播 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
+	float TurnBackCooldown = 2.0f;
+
 	// ---------------- 阈值（动画蓝图类默认值里可改） ----------------
 	/** 低于该速度视为静止 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
@@ -105,4 +139,19 @@ protected:
 	/** 缓存的角色指针（避免每帧 Cast） */
 	UPROPERTY(Transient)
 	TWeakObjectPtr<ACharacter> CachedCharacter;
+
+	/** 刹车段剩余时间 */
+	float RunEndTimer = 0.0f;
+
+	/** 转身段剩余时间 */
+	float TurnBackTimer = 0.0f;
+
+	/** 转身冷却剩余时间 */
+	float TurnBackCooldownTimer = 0.0f;
+
+	/** 上一帧的移动方向（世界空间水平单位向量），用于检测反向 */
+	FVector LastMoveDirection = FVector::ZeroVector;
+
+	/** 是否曾经进入奔跑（用于"停下时补一个刹车段"） */
+	bool bWasRunning = false;
 };
