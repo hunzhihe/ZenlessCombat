@@ -199,6 +199,9 @@ protected:
 	/** 上一帧是否在移动（用于检测"起步"上升沿） */
 	bool bWasMovingLastFrame = false;
 
+	/** 调试日志节流计时（每 0.5 秒打一次移动状态） */
+	float SpeedLogTimer = 0.0f;
+
 	/** 转身段剩余时间 */
 	float TurnBackTimer = 0.0f;
 

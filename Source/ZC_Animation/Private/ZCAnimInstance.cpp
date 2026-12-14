@@ -215,6 +215,27 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		}
 	}
 
+	// 调试用：每 0.5 秒打一行移动状态，核对"实际速度 vs MaxWalkSpeed vs 档位"，
+	// 用 -LogCmds="LogTemp Verbose" 打开；正常游玩无开销影响
+	SpeedLogTimer += DeltaSeconds;
+	if (SpeedLogTimer >= 0.5f)
+	{
+		SpeedLogTimer = 0.0f;
+		if (bIsMoving)
+		{
+			const UCharacterMovementComponent* MoveCompDbg = CachedCharacter.IsValid() ? CachedCharacter->GetCharacterMovement() : nullptr;
+			UE_LOG(LogTemp, Verbose,
+				TEXT("[Locomotion] Speed=%.0f MaxWalkSpeed=%.0f 起步=%d 奔跑=%d 空中=%d 移动意图=%.2f 冷却=%.2f"),
+				Speed,
+				MoveCompDbg ? MoveCompDbg->MaxWalkSpeed : 0.0f,
+				bPlayWalkStart ? 1 : 0,
+				bShouldRun ? 1 : 0,
+				bIsInAir ? 1 : 0,
+				InputDirection.Size(),
+				TurnBackCooldownTimer);
+		}
+	}
+
 	// 供下一帧判断"起步上升沿 / 停下下降沿"
 	bWasMovingLastFrame = bIsMoving;
 }
