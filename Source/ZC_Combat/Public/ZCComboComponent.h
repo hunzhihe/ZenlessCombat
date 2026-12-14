@@ -91,9 +91,13 @@ public:
 	FZCComboEndedSignature OnComboEnded;
 
 	// ---------------- 配置 ----------------
-	/** 连招配置；为空时回退到内置四段默认配置 */
+	/**
+	 * 连招配置资产（推荐在角色蓝图里指定）。
+	 * 默认指向 /Game/zzz/Data/DA_Combo_Anbi；资产不存在或没配段时回退到内置四段。
+	 * 用软引用是为了资产还没做出来时不拖累启动加载。
+	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo")
-	TObjectPtr<UZCComboDataAsset> ComboData;
+	TSoftObjectPtr<UZCComboDataAsset> ComboData;
 
 	// ---------------- 动画衔接（可选） ----------------
 	// 两种用法二选一，都留空则纯逻辑运行（不播动画）：

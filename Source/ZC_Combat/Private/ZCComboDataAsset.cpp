@@ -42,3 +42,8 @@ TArray<FZCComboSegment> UZCComboDataAsset::MakeDefaultCombo()
 
 	return Segments;
 }
+
+void UZCComboDataAsset::ResetToDefaultCombo()
+{
+	Segments = MakeDefaultCombo();
+}

@@ -23,6 +23,10 @@ UZCComboComponent::UZCComboComponent()
 	// 或者把这里改成你们的正式路径。
 	ComboMontage = TSoftObjectPtr<UAnimMontage>(
 		FSoftObjectPath(TEXT("/Game/zzz/Character/Anbi/Animations/AMT_NormalAttack.AMT_NormalAttack")));
+
+	// 连招数据资产默认路径：资产存在就用资产（编辑器里改数值生效），不存在则回退内置四段
+	ComboData = TSoftObjectPtr<UZCComboDataAsset>(
+		FSoftObjectPath(TEXT("/Game/zzz/Data/DA_Combo_Anbi.DA_Combo_Anbi")));
 }
 
 void UZCComboComponent::BeginPlay()
@@ -42,10 +46,23 @@ void UZCComboComponent::BeginPlay()
 
 TArray<FZCComboSegment> UZCComboComponent::ResolveSegments() const
 {
-	// 有资产用资产，没有资产用内置四段：保证没有美术/策划资产时逻辑也能跑
-	if (ComboData && ComboData->Segments.Num() > 0)
+	// 优先用数据资产（编辑器里可改），没有资产再用内置四段，保证逻辑随时能跑
+	if (UZCComboDataAsset* Asset = ComboData.LoadSynchronous())
 	{
-		return ComboData->Segments;
+		if (Asset->Segments.Num() > 0)
+		{
+			UE_LOG(LogZCCombat, Verbose, TEXT("[连招] 段配置来自数据资产 %s（%d 段）"),
+				*Asset->GetName(), Asset->Segments.Num());
+			return Asset->Segments;
+		}
+
+		// 资产存在但段没配：不静默变成"打不出招"，告警一次
+		UE_LOG(LogZCCombat, Warning,
+			TEXT("[连招] 数据资产 %s 的 Segments 为空，已回退到内置四段"), *Asset->GetName());
+	}
+	else
+	{
+		UE_LOG(LogZCCombat, Verbose, TEXT("[连招] 未找到数据资产 %s，使用内置四段"), *ComboData.ToString());
 	}
 
 	return UZCComboDataAsset::MakeDefaultCombo();

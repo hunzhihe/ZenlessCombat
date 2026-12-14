@@ -22,9 +22,16 @@ class ZC_COMBAT_API UZCComboDataAsset : public UPrimaryDataAsset
 	GENERATED_BODY()
 
 public:
-	/** 连招段序列，按数组顺序依次衔接 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo")
+	/** 连招段序列，按数组顺序依次衔接（可直接在资产细节面板里增删、调数值） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Combo")
 	TArray<FZCComboSegment> Segments;
+
+	/**
+	 * 一键填充内置四段默认值。
+	 * 只用于新建资产时快速起一个可用配置，之后再手改比例即可。
+	 */
+	UFUNCTION(CallInEditor, Category = "ZC|Combo")
+	void ResetToDefaultCombo();
 
 	/**
 	 * 内置默认四段连招（无资产时使用），与 AMT_NormalAttack 的 Attack1~Attack4 对齐。
