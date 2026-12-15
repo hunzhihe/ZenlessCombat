@@ -22,7 +22,7 @@ class UZCAttributeSet;
  * 阶段一：提供一次球形扫描的近战攻击；后续替换为按 Socket 的连续轨迹检测，
  * 但 ApplyDamageToActor 这一层的接口保持不变。
  */
-UCLASS(ClassGroup = (ZC), meta = (BlueprintSpawnableComponent))
+UCLASS(BlueprintType, ClassGroup = (ZC), meta = (BlueprintSpawnableComponent))
 class ZC_COMBAT_API UZCCombatComponent : public UActorComponent
 {
 	GENERATED_BODY()
@@ -86,11 +86,11 @@ public:
 
 	// ---------- 可调参数 ----------
 	/** 攻击判定向前偏移，避免从角色胶囊体中心起算导致贴身目标漏判 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack", meta = (ClampMin = "0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Attack", meta = (ClampMin = "0.0"))
 	float ForwardOffset = 40.0f;
 
 	/** 攻击距离（球形扫描的长度） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack", meta = (ClampMin = "0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Attack", meta = (ClampMin = "0.0"))
 	float AttackRange = 200.0f;
 
 	/**
@@ -98,7 +98,7 @@ public:
 	 * 刀身已经有 6 个插槽采样点覆盖，半径只需覆盖刀刃厚度与容差（20~30 足够）；
 	 * 数值过大会让判定虚胖：明明没碰到却掉血。
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack", meta = (ClampMin = "1.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Attack", meta = (ClampMin = "1.0"))
 	float AttackRadius = 25.0f;
 
 	/**
@@ -106,18 +106,18 @@ public:
 	 * 默认 Anbi 长刀沿刀身排了 6 个插槽（Anbi_Weapon_02插槽 / _0 ~ _4），
 	 * 全部采样才能覆盖整把刀，避免只用一个点导致刀身扫过却没判定。
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Attack")
 	FName WeaponSocketPrefix = TEXT("Anbi_Weapon_02");
 
 	/**
 	 * 手动指定采样 Socket 列表（非空时忽略前缀自动收集）。
 	 * 仅在插槽命名不统一、或想只取刀尖/刀身某几段时使用。
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Attack")
 	TArray<FName> WeaponSocketNames;
 
 	/** 是否绘制逐帧扫掠轨迹（仅非 Shipping；用来确认刀真的在走轨迹） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|Attack")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Attack")
 	bool bDrawWeaponTrail = true;
 
 protected:

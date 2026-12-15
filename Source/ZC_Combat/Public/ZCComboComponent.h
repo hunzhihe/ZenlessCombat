@@ -34,7 +34,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FZCComboEndedSignature);
  *   - 不处理输入采集（由角色把输入转发进来）
  *   - 不判断能不能攻击（技能与状态 Tag 负责）
  */
-UCLASS(ClassGroup = (ZC), meta = (BlueprintSpawnableComponent))
+UCLASS(BlueprintType, ClassGroup = (ZC), meta = (BlueprintSpawnableComponent))
 class ZC_COMBAT_API UZCComboComponent : public UActorComponent
 {
 	GENERATED_BODY()
@@ -101,7 +101,7 @@ public:
 	 * 默认指向 /Game/zzz/Data/DA_Combo_Anbi；资产不存在或没配段时回退到内置四段。
 	 * 用软引用是为了资产还没做出来时不拖累启动加载。
 	 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo")
 	TSoftObjectPtr<UZCComboDataAsset> ComboData;
 
 	// ---------------- 动画衔接（可选） ----------------
@@ -110,15 +110,15 @@ public:
 	//   B. 每段独立蒙太奇：直接按顺序填 SegmentMontages（第 1 段放下标 0）
 
 	/** 单蒙太奇：整段连招共用同一个蒙太奇，靠 Section 切换段 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo|Animation")
 	TSoftObjectPtr<UAnimMontage> ComboMontage;
 
 	/** 与连招段一一对应的 Section 名（单蒙太奇模式下使用；留空则整段播放） */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo|Animation")
 	TArray<FName> SegmentSectionNames;
 
 	/** 每段独立蒙太奇（优先于 ComboMontage；某一段留空则回退到单蒙太奇） */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo|Animation")
 	TArray<TSoftObjectPtr<UAnimMontage>> SegmentMontages;
 
 	/** 是否按段时长缩放播放速率（仅"每段独立蒙太奇"模式生效）。
@@ -126,7 +126,7 @@ public:
 	 * 关闭后按原速播放，动画比逻辑短时会出现"摆完姿势还站着"。
 	 * 注意：bDeriveSegmentDurationFromAnimation 开启时本项自动失效（改为按动画定段长）。
 	 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo|Animation")
 	bool bSyncMontageRateToSegment = true;
 
 	/**
@@ -136,11 +136,11 @@ public:
 	 *       动画以原速播放，不会出现"被拉慢/被加速"。
 	 * 关闭：段时长按数据配置走，动画可变速贴合（见 bSyncMontageRateToSegment）。
 	 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo|Animation")
 	bool bDeriveSegmentDurationFromAnimation = true;
 
 	/** 停蒙太奇时的融合时间（秒） */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation", meta = (ClampMin = "0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo|Animation", meta = (ClampMin = "0.0"))
 	float MontageBlendOutTime = 0.15f;
 
 	// ---------------- 收招动画 ----------------
@@ -149,26 +149,32 @@ public:
 	// 与段一一对应（下标 0 = 第 1 段）；某段留空则不做收招，保持原行为直接回 Idle。
 
 	/** 每段的收招动画序列；默认指向 SK_Anbi03_Anbi_Attack_Normal_01_End ~ 04_End */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo|Animation")
 	TArray<TSoftObjectPtr<UAnimSequenceBase>> RecoveryAnimations;
 
-	/** 收招动画混入时间（秒） */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation", meta = (ClampMin = "0.0"))
-	float RecoveryBlendInTime = 0.08f;
+	/**
+	 * 收招动画混入时间（秒）。
+	 * 攻击段按 PlayRatio 提前截断后，截断帧姿态与收招第一帧有差距，
+	 * 用较长的混合时间做"惯性化"过渡（默认 0.18s，缓动曲线由混合选项控制）；
+	 * 跳变明显可加到 0.22~0.25，想更干脆再调小到 0.12。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo|Animation", meta = (ClampMin = "0.0"))
+	float RecoveryBlendInTime = 0.18f;
 
 	/** 收招动画混出时间（秒） */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation", meta = (ClampMin = "0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo|Animation", meta = (ClampMin = "0.0"))
 	float RecoveryBlendOutTime = 0.2f;
 
 	/**
 	 * 有收招动画的段，攻击动画按整段播完（忽略 PlayRatio 截断）再接收招。
-	 * 否则 PlayRatio(0.65) 会在攻击动画中段就切到收招第一帧，出现明显跳变。
+	 * 默认 false：保留 PlayRatio 压缩时长（连招衔接更快），截断与收招之间的姿态差
+	 * 交给 RecoveryBlendInTime 惯性化混合；只有跳变实在无法接受时才开此项。
 	 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
-	bool bPlayFullAttackBeforeRecovery = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo|Animation")
+	bool bPlayFullAttackBeforeRecovery = false;
 
 	/** 是否打印连招推进日志（调试用） */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo")
 	bool bLogComboState = false;
 
 	/**
@@ -176,7 +182,7 @@ public:
 	 * 默认"排队衔接"：按下的输入先缓存，本段完整播完才自动接下一段，
 	 * 动作不会被中途切断。想做成高速取消后摇的手感，切到 CancelWindow。
 	 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo")
 	EZCComboChainMode ChainMode = EZCComboChainMode::QueueAtEnd;
 
 	/** 当前衔接方式（只读查询） */
