@@ -32,17 +32,8 @@ AZCBaseCharacter::AZCBaseCharacter()
 	Movement->RotationRate = FRotator(0.0f, 540.0f, 0.0f);
 	Movement->JumpZVelocity = 500.0f;
 	Movement->AirControl = 0.35f;
-	// 移动速度会由动画实例按档位改写（Walk 731 / Run 883，匹配根运动速度）；
-	// 这里的 900 只是初始值，兼作"未启用自动调速时的上限"
-	Movement->MaxWalkSpeed = 900.0f;
-
-	// 起步加速：默认 2048 需要 0.44s 才到 900，期间身体跟不上脚步显得"原地倒腿"；
-	// 提到 4500 后 0 → 731 约 0.16s，起步更利落
-	Movement->MaxAcceleration = 4500.0f;
-
-	// 刹车减速度：默认 2048 时 883 -> 0 只要 0.43s，比 Run_End 动画（0.6s 内停住）先停，
-	// 刹车末段脚会往前滑；设 1500 后 883 -> 0 约 0.59s，与动画对齐（走路档 731 -> 0 约 0.49s）
-	Movement->BrakingDecelerationWalking = 1500.0f;
+	// 注：移动已由动画根运动（RootMotionFromEverything）驱动，MaxWalkSpeed / MaxAcceleration /
+	// BrakingDecelerationWalking 不再影响移动表现，保持引擎默认值即可
 
 	// GAS：ASC 与属性集作为子对象创建，保证每个角色各持一份
 	AbilitySystemComponent = CreateDefaultSubobject<UZCAbilitySystemComponent>(TEXT("AbilitySystemComponent"));

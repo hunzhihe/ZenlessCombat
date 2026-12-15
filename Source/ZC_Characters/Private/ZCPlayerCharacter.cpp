@@ -55,11 +55,6 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	// 默认授予连招技能；阶段一的测试技能保留在工程里，但不再授予
 	DefaultAbilities.Add(UZCComboAttackAbility::StaticClass());
 
-	// 移动速度上限：与跑步动画的根运动速度（883 cm/s）对齐，留一点余量避免滑步
-	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
-	{
-		Movement->MaxWalkSpeed = 900.0f;
-	}
 }
 
 void AZCPlayerCharacter::PostInitializeComponents()
