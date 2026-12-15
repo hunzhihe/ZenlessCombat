@@ -10,6 +10,7 @@
 
 class UZCCombatComponent;
 class UZCComboDataAsset;
+class UAnimSequenceBase;
 
 /** 进入某一段时广播（参数：段索引，从 0 开始） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCComboSegmentStartedSignature, int32, SegmentIndex);
@@ -80,6 +81,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ZC|Combo")
 	float GetCurrentDamageMultiplier() const;
 
+	/** 是否正在播放收招动画（连招自然结束后的一小段收尾动作） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Combo")
+	bool IsPlayingRecovery() const { return bInRecovery; }
+
 	// ---------------- 事件 ----------------
 	UPROPERTY(BlueprintAssignable, Category = "ZC|Combo")
 	FZCComboSegmentStartedSignature OnSegmentStarted;
@@ -138,6 +143,30 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation", meta = (ClampMin = "0.0"))
 	float MontageBlendOutTime = 0.15f;
 
+	// ---------------- 收招动画 ----------------
+	// 每段普攻自然结束（没有按下一段攻击键衔接）时，播一次该段对应的收招动画，
+	// 播完回 Idle；期间有移动输入立刻取消，按攻击键直接起手新一轮连招。
+	// 与段一一对应（下标 0 = 第 1 段）；某段留空则不做收招，保持原行为直接回 Idle。
+
+	/** 每段的收招动画序列；默认指向 SK_Anbi03_Anbi_Attack_Normal_01_End ~ 04_End */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
+	TArray<TSoftObjectPtr<UAnimSequenceBase>> RecoveryAnimations;
+
+	/** 收招动画混入时间（秒） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation", meta = (ClampMin = "0.0"))
+	float RecoveryBlendInTime = 0.08f;
+
+	/** 收招动画混出时间（秒） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation", meta = (ClampMin = "0.0"))
+	float RecoveryBlendOutTime = 0.2f;
+
+	/**
+	 * 有收招动画的段，攻击动画按整段播完（忽略 PlayRatio 截断）再接收招。
+	 * 否则 PlayRatio(0.65) 会在攻击动画中段就切到收招第一帧，出现明显跳变。
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo|Animation")
+	bool bPlayFullAttackBeforeRecovery = true;
+
 	/** 是否打印连招推进日志（调试用） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Combo")
 	bool bLogComboState = false;
@@ -171,6 +200,16 @@ protected:
 	/** 停掉连招动画（收招 / 被打断时调用） */
 	void StopComboAnimation();
 
+	// ---------------- 收招 ----------------
+	/** 连招自然结束时开始收招：播该段收招序列（Slot 动态蒙太奇），没配则什么都不做 */
+	void PlayRecoveryAnimation(int32 SegmentIndex);
+
+	/** 收招期间每帧推进：有移动输入或计时结束就停止收招 */
+	void TickRecovery(float DeltaSeconds);
+
+	/** 结束收招（bStopAnimation=true 时同时停掉 Slot 上的收招动画） */
+	void StopRecovery(bool bStopAnimation);
+
 	/** 取角色网格上的 AnimInstance（没有网格或没有动画实例时返回 nullptr） */
 	class UAnimInstance* GetOwnerAnimInstance() const;
 
@@ -180,6 +219,22 @@ protected:
 	/** 当前正在播放的蒙太奇，用于停止时精确指定 */
 	UPROPERTY(Transient)
 	TObjectPtr<class UAnimMontage> PlayingMontage;
+
+	/** 是否正在收招 */
+	bool bInRecovery = false;
+
+	/** 收招剩余时间（秒） */
+	float RecoveryTimer = 0.0f;
+
+	/** 本轮收招总时长（秒），仅日志用 */
+	float RecoveryDuration = 0.0f;
+
+	/** 本轮收招对应的段索引（日志用） */
+	int32 RecoverySegmentIndex = INDEX_NONE;
+
+	/** 收招用的动态蒙太奇（PlaySlotAnimationAsDynamicMontage 返回值），用于中途停止 */
+	UPROPERTY(Transient)
+	TObjectPtr<class UAnimMontage> RecoveryMontage;
 
 	/** 纯逻辑状态机 */
 	FZCComboRuntime Runtime;

@@ -4,6 +4,7 @@
 
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimSequenceBase.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
 #include "GameFramework/Character.h"
@@ -27,6 +28,14 @@ UZCComboComponent::UZCComboComponent()
 	// 连招数据资产默认路径：资产存在就用资产（编辑器里改数值生效），不存在则回退内置四段
 	ComboData = TSoftObjectPtr<UZCComboDataAsset>(
 		FSoftObjectPath(TEXT("/Game/zzz/Data/DA_Combo_Anbi.DA_Combo_Anbi")));
+
+	// 每段普攻的收招动画（默认与内置四段一一对应）
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		const FString AssetName = FString::Printf(TEXT("SK_Anbi03_Anbi_Attack_Normal_0%d_End"), Index + 1);
+		RecoveryAnimations.Add(TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
+			FString::Printf(TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/%s.%s"), *AssetName, *AssetName))));
+	}
 }
 
 void UZCComboComponent::BeginPlay()
@@ -79,6 +88,12 @@ UZCCombatComponent* UZCComboComponent::GetCombatComponent()
 
 bool UZCComboComponent::StartCombo()
 {
+	// 收招期间重新起手：先停掉收招动画（同一 Slot，避免两层叠加）
+	if (bInRecovery)
+	{
+		StopRecovery(true);
+	}
+
 	if (Runtime.IsActive())
 	{
 		// 已在连招中：起手请求应当走 RequestNextAttack，这里直接拒绝，避免重置进度
@@ -133,6 +148,12 @@ bool UZCComboComponent::RequestNextAttack()
 
 void UZCComboComponent::CancelCombo()
 {
+	// 收招期间被打断（受击/闪避/切人）：收招也一并停掉
+	if (bInRecovery)
+	{
+		StopRecovery(true);
+	}
+
 	if (!Runtime.IsActive())
 	{
 		return;
@@ -167,9 +188,19 @@ void UZCComboComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 
 	if (!Runtime.IsActive())
 	{
-		SetComponentTickEnabled(false);
+		if (bInRecovery)
+		{
+			TickRecovery(DeltaTime);
+		}
+		else
+		{
+			SetComponentTickEnabled(false);
+		}
 		return;
 	}
+
+	// 段索引在 Tick 前记下：连招自然结束那一帧 Runtime.Tick 会 Stop() 并清空 CurrentIndex
+	const int32 SegmentBeforeTick = Runtime.GetCurrentSegmentIndex();
 
 	// 段总数先存下来：连招结束后 Runtime 会被清空，日志里仍要用到
 	const int32 SegmentCount = Runtime.GetSegmentCount();
@@ -258,6 +289,9 @@ void UZCComboComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 		{
 			UE_LOG(LogZCCombat, Log, TEXT("[连招] 结束"));
 		}
+
+		// 连招自然结束（无后续输入）：进入该段收招动画；有移动输入或新攻击会立刻打断
+		PlayRecoveryAnimation(SegmentBeforeTick);
 	}
 }
 
@@ -368,7 +402,15 @@ void UZCComboComponent::PlaySegmentAnimation(int32 SegmentIndex)
 		: Montage->GetPlayLength();
 
 	const FZCComboSegment* CurrentSegment = Runtime.GetCurrentSegment();
-	const float PlayRatio = CurrentSegment ? FMath::Clamp(CurrentSegment->PlayRatio, 0.1f, 1.0f) : 1.0f;
+	float PlayRatio = CurrentSegment ? FMath::Clamp(CurrentSegment->PlayRatio, 0.1f, 1.0f) : 1.0f;
+
+	// 该段有收招动画时：攻击动画播完整段（忽略 PlayRatio 截断），收招由 _End 动画接上，
+	// 否则在 0.65 处切到收招第一帧会有明显姿态跳变
+	const bool bHasRecovery = RecoveryAnimations.IsValidIndex(SegmentIndex) && !RecoveryAnimations[SegmentIndex].IsNull();
+	if (bHasRecovery && bPlayFullAttackBeforeRecovery)
+	{
+		PlayRatio = 1.0f;
+	}
 
 	float PlayRate = 1.0f;
 	if (bDeriveSegmentDurationFromAnimation && AnimationLength > KINDA_SMALL_NUMBER)
@@ -443,4 +485,100 @@ void UZCComboComponent::StopComboAnimation()
 	}
 
 	PlayingMontage = nullptr;
+}
+
+// ---------------------------------------------------------------------------
+// 收招动画
+// ---------------------------------------------------------------------------
+
+void UZCComboComponent::PlayRecoveryAnimation(int32 SegmentIndex)
+{
+	if (!RecoveryAnimations.IsValidIndex(SegmentIndex) || RecoveryAnimations[SegmentIndex].IsNull())
+	{
+		// 该段没配收招：保持原行为，直接回 Idle
+		return;
+	}
+
+	UAnimSequenceBase* Sequence = RecoveryAnimations[SegmentIndex].LoadSynchronous();
+	if (!Sequence)
+	{
+		UE_LOG(LogZCCombat, Warning, TEXT("[连招] 第 %d 段收招动画加载失败：%s"),
+			SegmentIndex + 1, *RecoveryAnimations[SegmentIndex].ToString());
+		return;
+	}
+
+	UAnimInstance* AnimInstance = GetOwnerAnimInstance();
+	if (!AnimInstance)
+	{
+		return;
+	}
+
+	const float Length = Sequence->GetPlayLength();
+	if (Length <= KINDA_SMALL_NUMBER)
+	{
+		return;
+	}
+
+	// Slot 动态蒙太奇：播一次收招序列，播完自动混出，回到状态机的 Idle
+	RecoveryMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
+		Sequence, TEXT("DefaultSlot"), RecoveryBlendInTime, RecoveryBlendOutTime, 1.0f, 1);
+
+	bInRecovery = true;
+	RecoveryTimer = Length;
+	RecoveryDuration = Length;
+	RecoverySegmentIndex = SegmentIndex;
+	SetComponentTickEnabled(true);
+
+	UE_LOG(LogZCCombat, Log, TEXT("[连招] 收招：第 %d 段 -> %s (%.2fs)"),
+		SegmentIndex + 1, *Sequence->GetName(), Length);
+}
+
+void UZCComboComponent::TickRecovery(float DeltaSeconds)
+{
+	// 中途出现移动输入：立刻取消收招，身体交还给移动（WalkStart 等由动画实例驱动）
+	if (const ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner()))
+	{
+		if (!OwnerCharacter->GetLastMovementInputVector().IsNearlyZero(0.01f))
+		{
+			UE_LOG(LogZCCombat, Log, TEXT("[连招] 收招被移动输入取消（第 %d 段）"), RecoverySegmentIndex + 1);
+			StopRecovery(true);
+			return;
+		}
+	}
+
+	RecoveryTimer -= DeltaSeconds;
+	if (RecoveryTimer <= 0.0f)
+	{
+		UE_LOG(LogZCCombat, Log, TEXT("[连招] 收招结束（第 %d 段，%.2fs）"), RecoverySegmentIndex + 1, RecoveryDuration);
+		StopRecovery(true);
+	}
+}
+
+void UZCComboComponent::StopRecovery(bool bStopAnimation)
+{
+	if (!bInRecovery)
+	{
+		return;
+	}
+
+	bInRecovery = false;
+	RecoveryTimer = 0.0f;
+
+	if (bStopAnimation)
+	{
+		if (UAnimInstance* AnimInstance = GetOwnerAnimInstance())
+		{
+			if (UAnimMontage* Montage = RecoveryMontage)
+			{
+				if (AnimInstance->Montage_IsPlaying(Montage))
+				{
+					AnimInstance->Montage_Stop(RecoveryBlendOutTime, Montage);
+				}
+			}
+		}
+	}
+
+	RecoveryMontage = nullptr;
+	RecoverySegmentIndex = INDEX_NONE;
+	RecoveryDuration = 0.0f;
 }
