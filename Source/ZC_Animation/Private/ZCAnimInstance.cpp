@@ -2,6 +2,7 @@
 
 #include "ZCAnimInstance.h"
 
+#include "Animation/AnimMontage.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
@@ -12,6 +13,13 @@ void UZCAnimInstance::NativeInitializeAnimation()
 	Super::NativeInitializeAnimation();
 
 	CachedCharacter = Cast<ACharacter>(TryGetPawnOwner());
+
+	// 默认刹车蒙太奇；没有资产时保持为空，退化为状态机里的 RunEnd 状态
+	if (RunEndMontage.IsNull())
+	{
+		RunEndMontage = TSoftObjectPtr<UAnimMontage>(
+			FSoftObjectPath(TEXT("/Game/zzz/Character/Anbi/Animations/AMT_RunEnd.AMT_RunEnd")));
+	}
 }
 
 void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
@@ -167,8 +175,16 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 			bPlayRunEnd = true;
 			RunEndTimer = RunEndDuration;
 
-			UE_LOG(LogTemp, Log, TEXT("[Locomotion] 移动结束（停下前档位：%s，移动 %.2fs），播放 Run_End（%.2fs）"),
-				bHadRunSpeed ? TEXT("奔跑") : TEXT("走路"), MoveTimeThisRound, RunEndDuration);
+			// 路径 B：用蒙太奇播刹车，根运动由蒙太奇通道提取到胶囊（+43.5cm）
+			if (UAnimMontage* Montage = RunEndMontage.LoadSynchronous())
+			{
+				Montage_Play(Montage, 1.0f);
+				bRunEndMontageActive = true;
+			}
+
+			UE_LOG(LogTemp, Log, TEXT("[Locomotion] 移动结束（停下前档位：%s，移动 %.2fs），播放 Run_End（%.2fs，蒙太奇=%s）"),
+				bHadRunSpeed ? TEXT("奔跑") : TEXT("走路"), MoveTimeThisRound, RunEndDuration,
+				bRunEndMontageActive ? TEXT("是") : TEXT("否"));
 		}
 	}
 	else if (!bIsMoving && bWasMovingLastFrame)
@@ -234,6 +250,17 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 				InputDirection.Size(),
 				TurnBackCooldownTimer);
 		}
+	}
+
+	// 刹车蒙太奇收尾：中途重新开始移动、或刹车段计时结束，都要主动停掉，
+	// 否则蒙太奇会继续盖着移动动画直到播完
+	if (bRunEndMontageActive && (bIsMoving || !bPlayRunEnd))
+	{
+		if (UAnimMontage* Montage = RunEndMontage.Get())
+		{
+			Montage_Stop(0.1f, Montage);
+		}
+		bRunEndMontageActive = false;
 	}
 
 	// 供下一帧判断"起步上升沿 / 停下下降沿"

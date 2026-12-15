@@ -152,6 +152,18 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
 	float WalkStartDuration = 1.17f;
 
+	/**
+	 * 刹车蒙太奇（路径 B）：停下时由 C++ 直接 Montage_Play，不依赖状态机的 RunEnd 状态。
+	 * 原因：状态机里播 Sequence 时蒙太奇通道之外的位移不会提取，Run_End 的根位移会留在
+	 * 骨骼姿态里（网格前滑 43.5cm，切 Idle 时弹回）；而蒙太奇的根运动会被
+	 * Root Motion Mode（默认 Root Motion from Montages Only）提取到胶囊上，
+	 * 胶囊跟着走 43.5cm，Idle 从新位置开始，无回撤、不滑步，也不用勾 Force Root Lock。
+	 *
+	 * 蒙太奇长度 ~1.667s，与 RunEndDuration 对齐。
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion")
+	TSoftObjectPtr<UAnimMontage> RunEndMontage;
+
 	/** 刹车段持续时间（秒）；与 SK_Anbi02_Anbi_Run_End 长度对齐（约 1.67） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
 	float RunEndDuration = 1.67f;
@@ -198,6 +210,9 @@ protected:
 
 	/** 上一帧是否在移动（用于检测"起步"上升沿） */
 	bool bWasMovingLastFrame = false;
+
+	/** 刹车蒙太奇是否正在播放（用于中途起步时停掉它） */
+	bool bRunEndMontageActive = false;
 
 	/** 调试日志节流计时（每 0.5 秒打一次移动状态） */
 	float SpeedLogTimer = 0.0f;
