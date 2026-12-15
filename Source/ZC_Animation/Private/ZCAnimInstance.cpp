@@ -2,7 +2,6 @@
 
 #include "ZCAnimInstance.h"
 
-#include "Animation/AnimMontage.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
@@ -13,13 +12,6 @@ void UZCAnimInstance::NativeInitializeAnimation()
 	Super::NativeInitializeAnimation();
 
 	CachedCharacter = Cast<ACharacter>(TryGetPawnOwner());
-
-	// 默认刹车蒙太奇；资产不存在时退回状态机里的 RunEnd 表现
-	if (RunEndMontage.IsNull())
-	{
-		RunEndMontage = TSoftObjectPtr<UAnimMontage>(
-			FSoftObjectPath(TEXT("/Game/zzz/Character/Anbi/Animations/AMT_RunEnd.AMT_RunEnd")));
-	}
 }
 
 void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
@@ -46,16 +38,20 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	// RootMotionFromEverything 下 Idle 的根运动（位移 0）也会接管 CMC，输入推不动角色，
 	// 看速度永远起不了步；松手后动画仍会推进，看速度也停不下来。
 	const FVector MoveInput = Character->GetLastMovementInputVector();
-	bIsMoving = !MoveInput.IsNearlyZero(0.01f);
+	const bool bHasInputNow = !MoveInput.IsNearlyZero(0.1f);
 
-	// 朝向跟随输入方向：根运动只沿角色正前方走，不转朝向按哪个方向键都朝原方向跑
-	if (bIsMoving && !bIsInAir)
+	// 换键空档（松开 D 到按下 A 之间可能有一两帧输入为 0，或 D+A 同时按瞬间向量抵消）
+	// 不立刻判停：给 InputReleaseGrace 秒宽限，避免把 MoveHoldTime/bShouldRun/
+	// LastInputDirection 清空，导致反方向按不出 TurnBack
+	if (bHasInputNow)
 	{
-		const FRotator CurrentRotation = Character->GetActorRotation();
-		const FRotator TargetRotation(0.0f, MoveInput.Rotation().Yaw, 0.0f);
-		const FRotator NewRotation = FMath::RInterpTo(CurrentRotation, TargetRotation, DeltaSeconds, FacingInterpSpeed);
-		Character->SetActorRotation(NewRotation);
+		InputReleaseTimer = 0.0f;
 	}
+	else
+	{
+		InputReleaseTimer += DeltaSeconds;
+	}
+	bIsMoving = InputReleaseTimer < InputReleaseGrace;
 
 	// 记下本轮移动了多久：下面停下时 MoveHoldTime 会被清零
 	const float MoveTimeThisRound = MoveHoldTime;
@@ -112,7 +108,7 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		WalkStartTimer = 0.0f;
 	}
 
-	// 刹车计时（状态机侧的表现窗口）
+	// 刹车计时（状态机 RunEnd 状态由 bPlayRunEnd 驱动）
 	if (RunEndTimer > 0.0f)
 	{
 		RunEndTimer -= DeltaSeconds;
@@ -130,15 +126,9 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 			bPlayRunEnd = true;
 			RunEndTimer = RunEndDuration;
 
-			// 刹车用蒙太奇：根运动由蒙太奇通道提取到胶囊（+43.5cm），到 Idle 不回撤
-			if (UAnimMontage* Montage = RunEndMontage.LoadSynchronous())
-			{
-				Montage_Play(Montage, 1.0f);
-				bRunEndMontageActive = true;
-			}
-
-			UE_LOG(LogTemp, Log, TEXT("[Locomotion] 移动结束（移动 %.2fs），播放 Run_End（%.2fs，蒙太奇=%s）"),
-				MoveTimeThisRound, RunEndDuration, bRunEndMontageActive ? TEXT("是") : TEXT("否"));
+			// RootMotionFromEverything：状态机播 Run_End 序列，根运动（+43.5cm 减速）由引擎提取到胶囊
+			UE_LOG(LogTemp, Log, TEXT("[Locomotion] 移动结束（移动 %.2fs），播放 Run_End（%.2fs）"),
+				MoveTimeThisRound, RunEndDuration);
 		}
 		else
 		{
@@ -147,14 +137,86 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		}
 	}
 
-	// 刹车蒙太奇收尾：中途重新起步或刹车计时结束都要停掉
-	if (bRunEndMontageActive && (bIsMoving || !bPlayRunEnd))
+	// ---------------- 折返（TurnBack） ----------------
+	// 只有"奔跑中 + 输入方向反转 >= TurnBackAngle"才触发 TurnBack；
+	// 走路/起步阶段反向不触发，交给上面的朝向平滑插值走出小弧线。
+	TurnBackCooldownTimer = FMath::Max(TurnBackCooldownTimer - DeltaSeconds, 0.0f);
+
+	if (TurnBackTimer > 0.0f)
 	{
-		if (UAnimMontage* Montage = RunEndMontage.Get())
+		TurnBackTimer -= DeltaSeconds;
+		if (TurnBackTimer <= 0.0f)
 		{
-			Montage_Stop(0.1f, Montage);
+			bPlayTurnBack = false;
 		}
-		bRunEndMontageActive = false;
+	}
+
+	if (bIsMoving)
+	{
+		// 只有拿到有效输入才更新"上一帧方向"；宽限期内的零输入帧保持旧方向不变
+		if (bHasInputNow)
+		{
+			const FVector InputDirection = MoveInput.GetSafeNormal2D();
+
+			if (!LastInputDirection.IsNearlyZero())
+			{
+				const float Dot = FVector::DotProduct(LastInputDirection, InputDirection);
+				const float AngleDegrees = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Dot, -1.0f, 1.0f)));
+
+				if (AngleDegrees >= TurnBackAngle)
+				{
+					if (bPlayTurnBack)
+					{
+						// 正在播 TurnBack，忽略本次反向
+					}
+					else if (TurnBackCooldownTimer > 0.0f)
+					{
+						UE_LOG(LogTemp, Log, TEXT("[Locomotion] 反向 %.0f 度但冷却中（剩余 %.2fs），不触发"),
+							AngleDegrees, TurnBackCooldownTimer);
+					}
+					else if (!bShouldRun)
+					{
+						UE_LOG(LogTemp, Log, TEXT("[Locomotion] 反向 %.0f 度但尚未进入奔跑档（已移动 %.2fs / 需 %.2fs），只走小弧线"),
+							AngleDegrees, MoveHoldTime, WalkToRunDelay);
+					}
+					else
+					{
+						bPlayTurnBack = true;
+						TurnBackTimer = TurnBackDuration;
+						TurnBackCooldownTimer = TurnBackCooldown;
+
+						UE_LOG(LogTemp, Log, TEXT("[Locomotion] 奔跑中反向 %.0f 度，播放 TurnBack（%.2fs）"),
+							AngleDegrees, TurnBackDuration);
+					}
+				}
+			}
+
+			LastInputDirection = InputDirection;
+		}
+	}
+	else
+	{
+		// 停下即清空方向与未播完的转身
+		LastInputDirection = FVector::ZeroVector;
+		if (bPlayTurnBack)
+		{
+			bPlayTurnBack = false;
+			TurnBackTimer = 0.0f;
+		}
+	}
+
+	// 朝向跟随输入方向：根运动只沿角色正前方走，不转朝向按哪个方向键都朝原方向跑；
+	// 走路/起步阶段反向不播 TurnBack，正是靠这里的平滑插值走出"小弧线"。
+	//
+	// TurnBack 播放期间必须停用：SK_Anbi02_Anbi_TurnBack 自带 180° 根旋转
+	//（前 0.4s 从 0° 转到 180°）和整条掉头弧线位移（+149cm 前冲 -> -340cm 反向跑出），
+	// 若同时再手动转向输入方向会双重旋转，导致动画朝向错乱。
+	if (bHasInputNow && !bIsInAir && !bPlayTurnBack)
+	{
+		const FRotator CurrentRotation = Character->GetActorRotation();
+		const FRotator TargetRotation(0.0f, MoveInput.Rotation().Yaw, 0.0f);
+		const FRotator NewRotation = FMath::RInterpTo(CurrentRotation, TargetRotation, DeltaSeconds, FacingInterpSpeed);
+		Character->SetActorRotation(NewRotation);
 	}
 
 	// 调试日志：每 0.5 秒一行，核对移动状态
@@ -164,8 +226,8 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		SpeedLogTimer = 0.0f;
 		if (bIsMoving)
 		{
-			UE_LOG(LogTemp, Log, TEXT("[Locomotion] Speed=%.0f 起步=%d 奔跑=%d 输入=%.2f"),
-				Speed, bPlayWalkStart ? 1 : 0, bShouldRun ? 1 : 0, MoveInput.Size());
+			UE_LOG(LogTemp, Log, TEXT("[Locomotion] Speed=%.0f 起步=%d 奔跑=%d 反向=%d 输入=%.2f 空档=%.2fs"),
+				Speed, bPlayWalkStart ? 1 : 0, bShouldRun ? 1 : 0, bPlayTurnBack ? 1 : 0, MoveInput.Size(), InputReleaseTimer);
 		}
 	}
 
