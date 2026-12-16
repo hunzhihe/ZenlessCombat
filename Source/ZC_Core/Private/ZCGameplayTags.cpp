@@ -20,6 +20,10 @@ namespace ZCGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Attacking, "State.Attacking", "攻击中，用于技能互斥");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Hit, "State.Hit", "受击硬直");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Dead, "State.Dead", "已死亡");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Dodging, "State.Dodging", "闪避中");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Invincible, "State.Invincible", "无敌：伤害结算层丢弃本次伤害");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Parrying, "State.Parrying", "弹刀判定窗口中");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_EnemyWindup, "State.EnemyWindup", "敌人攻击前摇（预警）");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage, "Data.Damage", "SetByCaller：本次伤害数值");
 

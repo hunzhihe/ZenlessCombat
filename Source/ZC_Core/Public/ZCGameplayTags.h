@@ -34,6 +34,14 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Hit);
 	/** 已死亡 */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dead);
+	/** 闪避中（阶段三：闪避技能激活期间持有） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dodging);
+	/** 无敌：伤害结算层看到此标签直接丢弃本次伤害（闪避无敌帧 / 弹刀成功等） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Invincible);
+	/** 弹刀判定窗口中 */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Parrying);
+	/** 敌人攻击前摇（预警） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_EnemyWindup);
 
 	// ---------- SetByCaller 数据通道 ----------
 	/** 伤害数值通道，GameplayEffect 通过它读取本次伤害 */

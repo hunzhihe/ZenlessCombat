@@ -32,4 +32,17 @@ public:
 
 	/** 按技能类激活，返回是否成功激活（阶段一无输入资产时由代码直接调用） */
 	bool TryActivateAbilityByClassSafe(TSubclassOf<UGameplayAbility> AbilityClass);
+
+	/**
+	 * 取消所有拥有指定标签的技能。
+	 * 取消会走各技能的 EndAbility（例如连招技能的 EndAbility 会 CancelCombo 并停蒙太奇/收招）。
+	 */
+	void CancelAbilitiesByTag(const FGameplayTag& Tag);
+
+	/**
+	 * 取消当前所有"攻击中"的技能（State.Attacking）。
+	 * 受击打断、闪避取消攻击、弹刀起手等统一走这里，避免各处重复拼 TagContainer。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Ability")
+	void CancelAttackingAbilities();
 };

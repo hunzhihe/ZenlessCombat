@@ -6,17 +6,32 @@
 #include "ZCBaseCharacter.h"
 #include "ZCBaseEnemy.generated.h"
 
+class UZCCombatComponent;
+
+/** 敌人攻击状态机（T5 最简版：无失衡值、无多招式） */
+UENUM(BlueprintType)
+enum class EZCEnemyAttackState : uint8
+{
+	Idle		UMETA(DisplayName = "待机/接近"),
+	Windup		UMETA(DisplayName = "前摇预警"),
+	Recover		UMETA(DisplayName = "收招")
+};
+
 /**
- * 敌人基类（阶段一版）。
+ * 敌人基类（阶段三 T5：最简攻击模式）。
  *
- * 目前只承担"可被攻击的目标"职责：独立的 ASC/属性集已经由基类提供，
- * 这里主要做两件事：
- *   1. 覆写初始属性（血量更高、带一点防御，便于观察伤害数值变化）
- *   2. 关掉"朝移动方向旋转"，为阶段六的 AI 转向预留控制权
+ * 职责：
+ *   1. 独立 ASC/属性（血量更高、带防御）
+ *   2. 拥有自己的 CombatComponent：出手用 PerformMeleeAttack 走统一伤害管线
+ *      （玩家被打会走正常受击：扣血、硬直、击退）
+ *   3. 最简攻击状态机：
+ *        Idle --距离<=AttackTriggerRange--> Windup(挂 State.EnemyWindup，X 秒预警)
+ *          --> 出手判定（PerformMeleeAttack）--> Recover(X 秒) --> Idle
+ *      前摇可被受击硬直（State.Hit）打断；死亡后不再攻击。
  *
- * 阶段六会在此基础上加入：意志/失衡值、霸体、AI 控制器、攻击模式数据。
+ * 后续阶段：失衡值/霸体、多招式数据驱动、预警 UI。
  */
-UCLASS()
+UCLASS(BlueprintType)
 class ZC_AI_API AZCBaseEnemy : public AZCBaseCharacter
 {
 	GENERATED_BODY()
@@ -25,17 +40,74 @@ public:
 	AZCBaseEnemy();
 
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 
 	/** 当前血量的百分比，UI 与调试用 */
 	UFUNCTION(BlueprintPure, Category = "ZC|Enemy")
 	float GetHealthPercent() const;
 
+	/** 当前攻击状态（供测试/调试查询） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Enemy")
+	EZCEnemyAttackState GetAttackState() const { return AttackState; }
+
+	/** 是否处于前摇预警（Stage3 完美闪避/弹刀测试用） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Enemy")
+	bool IsWindingUp() const { return AttackState == EZCEnemyAttackState::Windup; }
+
+	/** 敌人近战组件（与玩家共用 UZCCombatComponent 的判定/伤害管线） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Enemy")
+	TObjectPtr<UZCCombatComponent> CombatComponent;
+
 protected:
+	/** 每帧推进攻击状态机 */
+	void TickAttackStateMachine(float DeltaSeconds);
+
+	/** 找玩家 Pawn（单机：第一个本地玩家） */
+	AActor* FindPlayerPawn() const;
+
+	void EnterWindup(float DistanceToPlayer);
+	void ExecuteAttack();
+	void CancelWindup(const TCHAR* Reason);
+	void EnterRecover();
+
+	// ---------------- 属性 ----------------
 	/** 初始生命上限 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy", meta = (ClampMin = "1.0"))
 	float EnemyMaxHealth = 200.0f;
 
-	/** 初始防御力：受击时按"攻击 - 防御"结算，防御越高单次伤害越小 */
+	/** 初始防御力：受击时按"攻击 - 防御"结算 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy", meta = (ClampMin = "0.0"))
 	float EnemyDefense = 4.0f;
+
+	/** 初始攻击力（写入攻击属性，出手伤害 = max(1, 攻击 - 目标防御)） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy", meta = (ClampMin = "0.0"))
+	float EnemyAttack = 12.0f;
+
+	// ---------------- 攻击模式 ----------------
+	/** 看到玩家并开始接近的最大距离（cm）；超出则原地待机 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy|Attack", meta = (ClampMin = "0.0"))
+	float ChaseRange = 1500.0f;
+
+	/** 进入前摇的距离（cm），应 ≤ 攻击判定范围 + 余量 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy|Attack", meta = (ClampMin = "0.0"))
+	float AttackTriggerRange = 190.0f;
+
+	/** 前摇时长（秒）：预警窗口，玩家应能据此闪避/弹刀 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy|Attack", meta = (ClampMin = "0.05"))
+	float WindupTime = 0.7f;
+
+	/** 收招时长（秒）：出手后的硬直窗口，玩家可惩罚 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy|Attack", meta = (ClampMin = "0.0"))
+	float RecoverTime = 1.2f;
+
+	/** 转向玩家的插值速度（前摇/接近时持续面向玩家） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy|Attack", meta = (ClampMin = "0.0"))
+	float TurnInterpSpeed = 12.0f;
+
+	/** 当前攻击状态 */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "ZC|Enemy|Attack")
+	EZCEnemyAttackState AttackState = EZCEnemyAttackState::Idle;
+
+	/** 当前状态剩余时间 */
+	float StateTimer = 0.0f;
 };

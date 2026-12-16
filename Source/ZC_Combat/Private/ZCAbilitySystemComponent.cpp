@@ -4,6 +4,8 @@
 
 #include "AbilitySystemGlobals.h"
 #include "GameplayAbilitySpec.h"
+#include "GameplayTagContainer.h"
+#include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 
 UZCAbilitySystemComponent::UZCAbilitySystemComponent()
@@ -50,4 +52,16 @@ bool UZCAbilitySystemComponent::TryActivateAbilityByClassSafe(TSubclassOf<UGamep
 	UE_LOG(LogZCCombat, Verbose, TEXT("[ASC] 尝试激活 %s：%s"),
 		*AbilityClass->GetName(), bActivated ? TEXT("成功") : TEXT("失败（可能未授予或被 Tag 阻塞）"));
 	return bActivated;
+}
+
+void UZCAbilitySystemComponent::CancelAbilitiesByTag(const FGameplayTag& Tag)
+{
+	FGameplayTagContainer Tags;
+	Tags.AddTag(Tag);
+	CancelAbilities(&Tags);
+}
+
+void UZCAbilitySystemComponent::CancelAttackingAbilities()
+{
+	CancelAbilitiesByTag(ZCGameplayTags::State_Attacking);
 }

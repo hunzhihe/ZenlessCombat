@@ -244,9 +244,8 @@ void AZCPlayerCharacter::HandleHitReceived(const FZCDamageInfo& DamageInfo, cons
 	// 连招技能在 EndAbility 里会调用 CancelCombo，连招时间轴与蒙太奇一并收掉
 	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
 	{
-		FGameplayTagContainer AttackingTags;
-		AttackingTags.AddTag(ZCGameplayTags::State_Attacking);
-		ASC->CancelAbilities(&AttackingTags);
+		// 统一走 ASC 的取消链（闪避/弹刀后续也复用同一入口）
+		ASC->CancelAttackingAbilities();
 
 		UE_LOG(LogZCCharacter, Log, TEXT("[受击] %s 的连招被打断"), *GetName());
 	}

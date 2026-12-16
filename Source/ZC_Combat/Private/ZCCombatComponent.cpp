@@ -508,6 +508,15 @@ bool UZCCombatComponent::ApplyDamageToActor(AActor* TargetActor, const FZCDamage
 		return false;
 	}
 
+	// 无敌帧：伤害结算层直接丢弃本次伤害，不改 HP、不触发受击表现、不进入硬直。
+	// 阶段三闪避无敌帧与弹刀窗口都通过给受击方挂 State.Invincible 生效。
+	if (TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Invincible))
+	{
+		UE_LOG(LogZCCombat, Log, TEXT("[Damage] 目标 %s 处于无敌状态（State.Invincible），本次伤害被丢弃"),
+			*TargetActor->GetName());
+		return false;
+	}
+
 	// 构造 GE 上下文：记录伤害来源，供后续表现层与仇恨/助攻使用
 	FGameplayEffectContextHandle EffectContext = SourceASC->MakeEffectContext();
 	EffectContext.AddSourceObject(this);
