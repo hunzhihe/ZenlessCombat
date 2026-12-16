@@ -26,7 +26,7 @@ class UAnimMontage;
  *
  * 授予期间自带 State.Dodging（ActivationOwnedTags），动画实例据此暂停朝向跟随与 TurnBack 判定。
  */
-UCLASS()
+UCLASS(BlueprintType, Blueprintable)
 class ZC_COMBAT_API UZCDodgeAbility : public UZCGameplayAbility
 {
 	GENERATED_BODY()

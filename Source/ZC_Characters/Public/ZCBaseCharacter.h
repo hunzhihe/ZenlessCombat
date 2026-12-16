@@ -112,8 +112,12 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Ability")
 	TObjectPtr<UZCAttributeSet> AttributeSet;
 
-	/** 角色出生时授予的技能列表 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Ability")
+	/**
+	 * 角色出生时授予的技能列表。
+	 * 可在蓝图类默认值里把原生技能类替换成其蓝图子类（例如把 ZCDodgeAbility
+	 * 换成 BP_DodgeAbility，再到技能子类的类默认值里调数值）。
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Ability")
 	TArray<TSubclassOf<UGameplayAbility>> DefaultAbilities;
 
 	/** 是否已完成 GAS 初始化，避免重复 InitAbilityActorInfo / 重复授予技能 */
