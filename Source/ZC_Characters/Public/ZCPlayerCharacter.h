@@ -12,6 +12,8 @@ class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 class USpringArmComponent;
+class UZCCombatComponent;
+class UZCComboComponent;
 
 /**
  * 玩家角色。
@@ -91,6 +93,18 @@ protected:
 	/** 跟随相机 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Camera")
 	TObjectPtr<UCameraComponent> FollowCamera;
+
+	/**
+	 * 战斗组件：攻击判定与伤害结算。
+	 * 必须用 UPROPERTY 成员持住（之前 CreateDefaultSubobject 的返回值没保存）：
+	 * 没有成员引用时蓝图编辑器不会把它当成组件模板，选中后细节面板是空白的。
+	 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Combat")
+	TObjectPtr<UZCCombatComponent> CombatComponent;
+
+	/** 连招组件：驱动四段普攻的时间轴、输入缓存与收招。同样必须由 UPROPERTY 持有 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Combo")
+	TObjectPtr<UZCComboComponent> ComboComponent;
 
 	// ---------------- 运行时输入资产 ----------------
 	UPROPERTY(Transient)

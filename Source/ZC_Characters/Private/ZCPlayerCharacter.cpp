@@ -46,11 +46,11 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
 
-	// 战斗组件：攻击判定与伤害结算
-	CreateDefaultSubobject<UZCCombatComponent>(TEXT("CombatComponent"));
+	// 战斗组件：攻击判定与伤害结算（保存到 UPROPERTY 成员，蓝图细节面板才认它是组件）
+	CombatComponent = CreateDefaultSubobject<UZCCombatComponent>(TEXT("CombatComponent"));
 
 	// 连招组件：驱动四段普攻的时间轴（前摇 / 判定 / 连招窗口 / 输入缓存）
-	CreateDefaultSubobject<UZCComboComponent>(TEXT("ComboComponent"));
+	ComboComponent = CreateDefaultSubobject<UZCComboComponent>(TEXT("ComboComponent"));
 
 	// 默认授予连招技能；阶段一的测试技能保留在工程里，但不再授予
 	DefaultAbilities.Add(UZCComboAttackAbility::StaticClass());
@@ -311,7 +311,6 @@ void AZCPlayerCharacter::ZCToggleTrail()
 #if UE_BUILD_SHIPPING
 	return;
 #else
-	UZCCombatComponent* CombatComponent = FindComponentByClass<UZCCombatComponent>();
 	if (!CombatComponent)
 	{
 		return;
@@ -326,7 +325,6 @@ void AZCPlayerCharacter::ZCToggleTrail()
 void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 {
 	// 连招中：这次按键交给连招组件（窗口内立即衔接，窗口前缓存）
-	UZCComboComponent* ComboComponent = FindComponentByClass<UZCComboComponent>();
 	if (ComboComponent && ComboComponent->RequestNextAttack())
 	{
 		return;
