@@ -16,6 +16,7 @@ namespace ZCGameplayTags
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Test_MeleeAttack, "Ability.Test.MeleeAttack", "阶段一测试用近战攻击技能");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Combo_Attack, "Ability.Combo.Attack", "四段普攻连招技能");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Dodge, "Ability.Dodge", "闪避技能");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Attacking, "State.Attacking", "攻击中，用于技能互斥");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Hit, "State.Hit", "受击硬直");

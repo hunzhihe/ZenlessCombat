@@ -78,6 +78,10 @@ protected:
 	void Input_JumpStarted(const FInputActionValue& Value);
 	void Input_JumpCompleted(const FInputActionValue& Value);
 	void Input_AttackStarted(const FInputActionValue& Value);
+	/** 闪避（左 Shift）：激活闪避技能 */
+	void Input_DodgeStarted(const FInputActionValue& Value);
+	/** 弹刀/格挡（Q 或 E）：T4 接入弹刀技能，当前仅记录 */
+	void Input_ParryStarted(const FInputActionValue& Value);
 
 	/** 运行时构造输入资产（阶段一临时方案，见类注释） */
 	void CreateRuntimeInputAssets();
@@ -118,6 +122,14 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> AttackAction;
+
+	/** 闪避输入（左 Shift） */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> DodgeAction;
+
+	/** 弹刀/格挡输入（Q、E 都映射到同一动作） */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ParryAction;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> DefaultMappingContext;

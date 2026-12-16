@@ -27,6 +27,7 @@
 #include "ZCAttributeSet.h"
 #include "ZCAbilitySystemComponent.h"
 #include "ZCComboAttackAbility.h"
+#include "ZCDodgeAbility.h"
 #include "ZCComboComponent.h"
 #include "ZCCombatComponent.h"
 #include "ZCGameplayTags.h"
@@ -52,8 +53,9 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	// 连招组件：驱动四段普攻的时间轴（前摇 / 判定 / 连招窗口 / 输入缓存）
 	ComboComponent = CreateDefaultSubobject<UZCComboComponent>(TEXT("ComboComponent"));
 
-	// 默认授予连招技能；阶段一的测试技能保留在工程里，但不再授予
+	// 默认授予连招与闪避技能；阶段一的测试技能保留在工程里，但不再授予
 	DefaultAbilities.Add(UZCComboAttackAbility::StaticClass());
+	DefaultAbilities.Add(UZCDodgeAbility::StaticClass());
 
 }
 
@@ -83,7 +85,7 @@ void AZCPlayerCharacter::PawnClientRestart()
 
 void AZCPlayerCharacter::CreateRuntimeInputAssets()
 {
-	if (MoveAction || LookAction || JumpAction || AttackAction)
+	if (MoveAction || LookAction || JumpAction || AttackAction || DodgeAction || ParryAction)
 	{
 		return;
 	}
@@ -99,6 +101,12 @@ void AZCPlayerCharacter::CreateRuntimeInputAssets()
 
 	AttackAction = NewObject<UInputAction>(this, TEXT("IA_Attack"));
 	AttackAction->ValueType = EInputActionValueType::Boolean;
+
+	DodgeAction = NewObject<UInputAction>(this, TEXT("IA_Dodge"));
+	DodgeAction->ValueType = EInputActionValueType::Boolean;
+
+	ParryAction = NewObject<UInputAction>(this, TEXT("IA_Parry"));
+	ParryAction->ValueType = EInputActionValueType::Boolean;
 
 	DefaultMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Default"));
 
@@ -136,8 +144,11 @@ void AZCPlayerCharacter::CreateRuntimeInputAssets()
 	// —— 跳跃 / 攻击 ——
 	DefaultMappingContext->MapKey(JumpAction, EKeys::SpaceBar);
 	DefaultMappingContext->MapKey(AttackAction, EKeys::LeftMouseButton);
+	DefaultMappingContext->MapKey(DodgeAction, EKeys::LeftShift);
+	DefaultMappingContext->MapKey(ParryAction, EKeys::Q);
+	DefaultMappingContext->MapKey(ParryAction, EKeys::E);
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已生成运行时输入资产（WASD / 鼠标 / 空格 / 左键）"));
+	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已生成运行时输入资产（WASD / 鼠标 / 空格 / 左键 / 左Shift / Q,E）"));
 }
 
 void AZCPlayerCharacter::AddDefaultMappingContext()
@@ -199,6 +210,14 @@ void AZCPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	if (AttackAction)
 	{
 		EnhancedInput->BindAction(AttackAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_AttackStarted);
+	}
+	if (DodgeAction)
+	{
+		EnhancedInput->BindAction(DodgeAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_DodgeStarted);
+	}
+	if (ParryAction)
+	{
+		EnhancedInput->BindAction(ParryAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_ParryStarted);
 	}
 }
 
@@ -337,4 +356,22 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 	}
 
 	ASC->TryActivateAbilityByClassSafe(UZCComboAttackAbility::StaticClass());
+}
+
+void AZCPlayerCharacter::Input_DodgeStarted(const FInputActionValue& Value)
+{
+	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
+	if (!ASC)
+	{
+		return;
+	}
+
+	// 闪避走 GAS 技能激活（受 State.Dead / State.Hit 阻挡）
+	ASC->TryActivateAbilityByClassSafe(UZCDodgeAbility::StaticClass());
+}
+
+void AZCPlayerCharacter::Input_ParryStarted(const FInputActionValue& Value)
+{
+	// 键位 Q / E 已映射；弹刀技能在 T4 接入
+	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 弹刀键按下（Q/E），弹刀技能待接入（T4）"));
 }

@@ -2,10 +2,13 @@
 
 #include "ZCAnimInstance.h"
 
+#include "AbilitySystemComponent.h"
+#include "AbilitySystemInterface.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
 #include "ZCComboComponent.h"
+#include "ZCGameplayTags.h"
 
 void UZCAnimInstance::NativeInitializeAnimation()
 {
@@ -33,6 +36,17 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 
 	const UCharacterMovementComponent* MoveComp = Character->GetCharacterMovement();
 	bIsInAir = MoveComp ? MoveComp->IsFalling() : false;
+
+	// 闪避中（State.Dodging 由闪避技能 ActivationOwnedTags 持有）：
+	// 位移/朝向交给闪避动画的根运动，这里不再跟随输入转朝向，也不触发 TurnBack
+	bool bIsDodging = false;
+	if (const IAbilitySystemInterface* ASI = Cast<IAbilitySystemInterface>(Character))
+	{
+		if (const UAbilitySystemComponent* ASC = ASI->GetAbilitySystemComponent())
+		{
+			bIsDodging = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dodging);
+		}
+	}
 
 	// 移动判定 = 移动意图（输入方向）。
 	// RootMotionFromEverything 下 Idle 的根运动（位移 0）也会接管 CMC，输入推不动角色，
@@ -165,7 +179,11 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 
 				if (AngleDegrees >= TurnBackAngle)
 				{
-					if (bPlayTurnBack)
+					if (bIsDodging)
+					{
+						// 闪避中不触发 TurnBack
+					}
+					else if (bPlayTurnBack)
 					{
 						// 正在播 TurnBack，忽略本次反向
 					}
@@ -211,7 +229,7 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	// TurnBack 播放期间必须停用：SK_Anbi02_Anbi_TurnBack 自带 180° 根旋转
 	//（前 0.4s 从 0° 转到 180°）和整条掉头弧线位移（+149cm 前冲 -> -340cm 反向跑出），
 	// 若同时再手动转向输入方向会双重旋转，导致动画朝向错乱。
-	if (bHasInputNow && !bIsInAir && !bPlayTurnBack)
+	if (bHasInputNow && !bIsInAir && !bPlayTurnBack && !bIsDodging)
 	{
 		const FRotator CurrentRotation = Character->GetActorRotation();
 		const FRotator TargetRotation(0.0f, MoveInput.Rotation().Yaw, 0.0f);

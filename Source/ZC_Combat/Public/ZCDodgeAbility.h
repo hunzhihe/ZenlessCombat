@@ -1,0 +1,99 @@
+// Copyright (c) ZenlessCombat. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "ZCGameplayAbility.h"
+#include "ZCDodgeAbility.generated.h"
+
+class UAnimSequenceBase;
+class UAnimMontage;
+
+/**
+ * 闪避技能（阶段三 T2）。
+ *
+ * 流程：
+ *   1. CommitAbility（受 State.Dead / State.Hit 阻挡）
+ *   2. 取消当前攻击技能（ASC->CancelAttackingAbilities，连招蒙太奇/收招一并收掉）
+ *   3. 选动画：
+ *        - 有移动输入 → Evade_Front：角色先转向输入方向，根运动前冲（+594cm）
+ *        - 无移动输入 → Evade_Back：保持朝向，根运动后撤（-378cm）
+ *      通过 Slot 动态蒙太奇播在 DefaultSlot；RootMotionFromEverything 把根运动提取到胶囊
+ *   4. 无敌帧：起手立刻挂 State.Invincible（伤害结算层直接丢弃伤害），IFrameDuration 后移除；
+ *      技能结束/被取消时兜底清理，保证不会残留无敌
+ *   5. 有效位移段结束后（FrontDodgeDuration / BackDodgeDuration）主动停蒙太奇并 EndAbility，
+ *      动画后面的长收招尾不占用操作
+ *
+ * 授予期间自带 State.Dodging（ActivationOwnedTags），动画实例据此暂停朝向跟随与 TurnBack 判定。
+ */
+UCLASS()
+class ZC_COMBAT_API UZCDodgeAbility : public UZCGameplayAbility
+{
+	GENERATED_BODY()
+
+public:
+	UZCDodgeAbility();
+
+protected:
+	virtual void ActivateAbility(
+		const FGameplayAbilitySpecHandle Handle,
+		const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo,
+		const FGameplayEventData* TriggerEventData) override;
+
+	virtual void EndAbility(
+		const FGameplayAbilitySpecHandle Handle,
+		const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo,
+		bool bReplicateEndAbility,
+		bool bWasCancelled) override;
+
+	/** 闪避时长到点：结束技能（停蒙太奇 + 清理标签） */
+	void FinishDodge();
+
+	/** 移除无敌标签（幂等） */
+	void ClearInvincible();
+
+	// ---------------- 配置 ----------------
+	/** 无移动输入时播放的后闪动画（默认 SK_Anbi05_Anbi_Evade_Back） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge")
+	TSoftObjectPtr<UAnimSequenceBase> BackEvadeAnimation;
+
+	/** 有移动输入时播放的前冲闪避动画（默认 SK_Anbi05_Anbi_Evade_Front） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge")
+	TSoftObjectPtr<UAnimSequenceBase> FrontEvadeAnimation;
+
+	/** 前闪持续时长（秒）：位移集中在前 0.9s，之后是长收招尾 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.05"))
+	float FrontDodgeDuration = 0.8f;
+
+	/** 后闪持续时长（秒）：位移集中在 0.6s 内 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.05"))
+	float BackDodgeDuration = 0.55f;
+
+	/** 无敌帧时长（秒）：起手开始计时，覆盖位移前半段 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.0"))
+	float IFrameDuration = 0.35f;
+
+	/** 闪避动画混入时间（秒） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.0"))
+	float BlendInTime = 0.05f;
+
+	/** 闪避动画混出时间（秒） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.0"))
+	float BlendOutTime = 0.18f;
+
+private:
+	/** 技能结束/取消时把闪避蒙太奇停掉 */
+	void StopDodgeMontage();
+
+	/** 当前正在播的闪避动态蒙太奇（结束时要精确停它） */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> ActiveDodgeMontage;
+
+	FTimerHandle DodgeEndTimerHandle;
+	FTimerHandle InvincibleTimerHandle;
+
+	/** 是否已挂上无敌标签（避免重复加/重复删） */
+	bool bInvincibleApplied = false;
+};

@@ -20,6 +20,8 @@ public class ZC_Animation : ModuleRules
 			"Core",
 			"CoreUObject",
 			"Engine",
+			"GameplayAbilities",
+			"GameplayAbilities",
 			"GameplayTags",
 			"ZC_Core",
 			// 动画实例需要读取连招状态（段索引、窗口是否打开）
