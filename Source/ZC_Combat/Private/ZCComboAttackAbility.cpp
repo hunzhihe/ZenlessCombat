@@ -8,9 +8,14 @@
 
 UZCComboAttackAbility::UZCComboAttackAbility()
 {
-	// 技能标签：便于按标签查询，也方便后续做"技能—输入"绑定表
+	// 技能标签：便于按标签查询，也方便后续做"技能—输入"绑定表。
+	// 注意：ASC::CancelAbilities 只匹配 AssetTags（AbilityTags），不匹配 ActivationOwnedTags。
+	// 所以 State.Attacking 除了在激活期由 ActivationOwnedTags 挂到 ASC 上之外，
+	// 还必须写进 AssetTags，CancelAttackingAbilities()（受击打断 / 闪避取消攻击）才真正能取消它；
+	// 否则闪避只是蒙太奇叠在上面，结束后被打断的连招会继续续播。
 	FGameplayTagContainer AssetTags;
 	AssetTags.AddTag(ZCGameplayTags::Ability_Combo_Attack);
+	AssetTags.AddTag(ZCGameplayTags::State_Attacking);
 	SetAssetTags(AssetTags);
 
 	// 死亡状态下不可起手

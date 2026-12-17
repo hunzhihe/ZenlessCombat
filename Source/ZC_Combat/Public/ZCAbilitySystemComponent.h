@@ -40,8 +40,10 @@ public:
 	void CancelAbilitiesByTag(const FGameplayTag& Tag);
 
 	/**
-	 * 取消当前所有"攻击中"的技能（State.Attacking）。
+	 * 取消当前所有"攻击中"的技能（匹配 AssetTags 里的 State.Attacking）。
 	 * 受击打断、闪避取消攻击、弹刀起手等统一走这里，避免各处重复拼 TagContainer。
+	 * 注意：GAS 的 CancelAbilities 只认 AssetTags，技能若想被这里取消，
+	 * 必须把 State.Attacking 也加入自己的 AssetTags（不能只挂 ActivationOwnedTags）。
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Ability")
 	void CancelAttackingAbilities();
