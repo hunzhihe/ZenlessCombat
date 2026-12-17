@@ -1318,12 +1318,21 @@ https://dev.epicgames.com/documentation/en-us/unreal-engine/automation-test-fram
 
 | [ZenlessCombatSystem](https://github.com/Leficious/ZenlessCombatSystem) | Core、Characters、Combat（目标锁定 / 相机 / 输入骨架） | 中 |
 
+| [ZSim](https://github.com/ZSim-Dev/ZSim)（原 ZZZSimulator/ZSim） | Combat（数值规则 / 失衡 / 异常 / 事件驱动模拟） | 研究参考 |
+
 > 备注（2026-12-17 调研，作者 Leficious，MIT）：单模块 C++ 原型（6 次提交、README 为空、
 > 无 Content 动画/资源）。实际实现主要是：第三人称相机与缩放、自动锁定/鼠标甩动切换目标
 > （SphereTrace + 距离/夹角评分 + 冷却）、侧移弧形移动、`ECharacterState` 极简角色状态、
 > Dash 用 `LaunchCharacter`；LMB/RMB/SwitchParry/Special/Ultimate 输入与蒙太奇字段仅为占位，
 > 未实现闪避/弹刀/换人/连击逻辑，也未接 GAS。可借鉴目标锁定与 `SwitchParry` 键位命名，
 > 不能作为战斗系统实现参考。
+
+> 备注（2026-12-17 调研，ZSim-Dev/ZSim，Python，GPL-3.0，约 760 star）：绝区零离线战斗/伤害模拟器
+> （APL 行动优先级列表自动模拟：事件驱动循环 + Buff/装备/队伍配置 + 异常积蓄/失衡值/伤害统计 + 图表/API）。
+> 它是数值与规则模拟，不含实时动作/动画/物理/输入，**没有**弹刀/闪避/换人动作逻辑。
+> GPL-3.0 属强著佐权许可：不得把其代码复制进本项目（会传染 GPL），按文档 4.2 归入 **B 类：只做技术研究参考**
+> （阅读其失衡/异常/增益触发等 ZZZ 机制公式与事件驱动模拟架构，用于阶段四规则设计与 ZC_Tests 离线验证思路，
+> 代码与数据须自行重写）。
 
 
 
@@ -1363,7 +1372,7 @@ https://dev.epicgames.com/documentation/en-us/unreal-engine/automation-test-fram
 
 
 
-例如许可证不明确的项目。
+例如许可证不明确的项目，或强著佐权许可（GPL 系列）项目（如 ZSim，GPL-3.0：只读思路，不复制代码）。
 
 
 
