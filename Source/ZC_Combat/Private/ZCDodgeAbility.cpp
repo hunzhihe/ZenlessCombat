@@ -102,6 +102,19 @@ void UZCDodgeAbility::ActivateAbility(
 			false);
 	}
 
+	// 完美闪避窗口：起手开始计，窗口内被攻击命中判定为完美闪避（见 UZCCombatComponent::NotifyAttackDodgedByIFrame）
+	if (PerfectDodgeWindow > 0.0f)
+	{
+		ASC->AddLooseGameplayTag(ZCGameplayTags::State_PerfectDodgeWindow);
+		bPerfectWindowApplied = true;
+
+		GetWorld()->GetTimerManager().SetTimer(
+			PerfectWindowTimerHandle,
+			FTimerDelegate::CreateUObject(this, &UZCDodgeAbility::ClearPerfectWindow),
+			PerfectDodgeWindow,
+			false);
+	}
+
 	// 有效位移段结束就结束技能（动画后面的长收招尾不占操作）
 	GetWorld()->GetTimerManager().SetTimer(
 		DodgeEndTimerHandle,
@@ -109,11 +122,12 @@ void UZCDodgeAbility::ActivateAbility(
 		FMath::Max(DodgeDuration, 0.05f),
 		false);
 
-	UE_LOG(LogZCCombat, Log, TEXT("[闪避] %s：动画=%s，持续=%.2fs，无敌=%.2fs，取消攻击技能"),
+	UE_LOG(LogZCCombat, Log, TEXT("[闪避] %s：动画=%s，持续=%.2fs，无敌=%.2fs，完美窗口=%.2fs，取消攻击技能"),
 		bHasMoveInput ? TEXT("前闪") : TEXT("后闪"),
 		DodgeAnimation ? *DodgeAnimation->GetName() : TEXT("无"),
 		DodgeDuration,
-		IFrameDuration);
+		IFrameDuration,
+		PerfectDodgeWindow);
 }
 
 void UZCDodgeAbility::FinishDodge()
@@ -136,6 +150,20 @@ void UZCDodgeAbility::ClearInvincible()
 		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_Invincible);
 	}
 	bInvincibleApplied = false;
+}
+
+void UZCDodgeAbility::ClearPerfectWindow()
+{
+	if (!bPerfectWindowApplied)
+	{
+		return;
+	}
+
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+	{
+		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_PerfectDodgeWindow);
+	}
+	bPerfectWindowApplied = false;
 }
 
 void UZCDodgeAbility::StopDodgeMontage()
@@ -173,10 +201,12 @@ void UZCDodgeAbility::EndAbility(
 	{
 		World->GetTimerManager().ClearTimer(DodgeEndTimerHandle);
 		World->GetTimerManager().ClearTimer(InvincibleTimerHandle);
+		World->GetTimerManager().ClearTimer(PerfectWindowTimerHandle);
 	}
 
 	// 无敌状态不残留：无论正常结束还是被取消都要移除
 	ClearInvincible();
+	ClearPerfectWindow();
 
 	// 停掉仍在播的闪避动画（正常结束时它还有长收招尾没播完）
 	StopDodgeMontage();

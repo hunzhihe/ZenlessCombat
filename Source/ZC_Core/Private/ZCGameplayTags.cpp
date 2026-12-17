@@ -24,6 +24,8 @@ namespace ZCGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Dodging, "State.Dodging", "闪避中");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Invincible, "State.Invincible", "无敌：伤害结算层丢弃本次伤害");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Parrying, "State.Parrying", "弹刀判定窗口中");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_PerfectDodgeWindow, "State.PerfectDodgeWindow", "完美闪避窗口（闪避起手前段）");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_DodgeCounterWindow, "State.DodgeCounterWindow", "闪避反击窗口（完美闪避后短暂开启）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_EnemyWindup, "State.EnemyWindup", "敌人攻击前摇（预警）");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage, "Data.Damage", "SetByCaller：本次伤害数值");

@@ -512,7 +512,13 @@ bool UZCCombatComponent::ApplyDamageToActor(AActor* TargetActor, const FZCDamage
 	// 阶段三闪避无敌帧与弹刀窗口都通过给受击方挂 State.Invincible 生效。
 	if (TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Invincible))
 	{
-		UE_LOG(LogZCCombat, Log, TEXT("[Damage] 目标 %s 处于无敌状态（State.Invincible），本次伤害被丢弃"),
+		// 通知受击方：这次攻击被无敌帧挡下；若在完美闪避窗口内会触发 OnPerfectDodge
+		if (UZCCombatComponent* TargetCombat = TargetActor->FindComponentByClass<UZCCombatComponent>())
+		{
+			TargetCombat->NotifyAttackDodgedByIFrame(GetOwner());
+		}
+
+		UE_LOG(LogZCCombat, Verbose, TEXT("[Damage] 目标 %s 处于无敌状态（State.Invincible），本次伤害被丢弃"),
 			*TargetActor->GetName());
 		return false;
 	}
@@ -553,4 +559,63 @@ bool UZCCombatComponent::ApplyDamageToActor(AActor* TargetActor, const FZCDamage
 		DamageInfo.DamageType == EZCDamageType::Melee ? TEXT("近战") : TEXT("其他"));
 
 	return true;
+}
+
+// ---------------------------------------------------------------------------
+// 防御侧：完美闪避
+// ---------------------------------------------------------------------------
+
+void UZCCombatComponent::NotifyAttackDodgedByIFrame(AActor* Attacker)
+{
+	UZCAbilitySystemComponent* ASC = GetOwnerASC();
+	AActor* Owner = GetOwner();
+	if (!ASC || !Owner)
+	{
+		return;
+	}
+
+	if (ASC->HasMatchingGameplayTag(ZCGameplayTags::State_PerfectDodgeWindow))
+	{
+		// 消耗完美窗口：一次闪避只触发一次完美闪避
+		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_PerfectDodgeWindow);
+
+		// 开启闪避反击窗口（留给 Dodge Counter 技能判定）
+		if (DodgeCounterWindowDuration > 0.0f)
+		{
+			ASC->AddLooseGameplayTag(ZCGameplayTags::State_DodgeCounterWindow);
+			GetWorld()->GetTimerManager().SetTimer(
+				DodgeCounterWindowTimerHandle,
+				FTimerDelegate::CreateUObject(this, &UZCCombatComponent::ClearDodgeCounterWindow),
+				DodgeCounterWindowDuration,
+				false);
+		}
+
+		UE_LOG(LogZCCombat, Log, TEXT("[完美闪避] %s 在完美窗口中闪开了 %s 的攻击（反击窗口 %.2fs）"),
+			*Owner->GetName(),
+			Attacker ? *Attacker->GetName() : TEXT("未知"),
+			DodgeCounterWindowDuration);
+
+		OnPerfectDodge.Broadcast(Attacker);
+	}
+	else
+	{
+		UE_LOG(LogZCCombat, Log, TEXT("[闪避] %s 的无敌帧挡下了 %s 的攻击（未在完美窗口内）"),
+			*Owner->GetName(),
+			Attacker ? *Attacker->GetName() : TEXT("未知"));
+	}
+}
+
+void UZCCombatComponent::ClearDodgeCounterWindow()
+{
+	if (UZCAbilitySystemComponent* ASC = GetOwnerASC())
+	{
+		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_DodgeCounterWindow);
+	}
+}
+
+bool UZCCombatComponent::IsDodgeCounterWindowOpen() const
+{
+	UZCCombatComponent* MutableThis = const_cast<UZCCombatComponent*>(this);
+	UZCAbilitySystemComponent* ASC = MutableThis->GetOwnerASC();
+	return ASC && ASC->HasMatchingGameplayTag(ZCGameplayTags::State_DodgeCounterWindow);
 }

@@ -54,6 +54,9 @@ protected:
 	/** 移除无敌标签（幂等） */
 	void ClearInvincible();
 
+	/** 移除完美闪避窗口标签（幂等） */
+	void ClearPerfectWindow();
+
 	// ---------------- 配置 ----------------
 	/** 无移动输入时播放的后闪动画（默认 SK_Anbi05_Anbi_Evade_Back） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge")
@@ -65,7 +68,7 @@ protected:
 
 	/** 前闪持续时长（秒）：位移集中在前 0.9s，之后是长收招尾 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.05"))
-	float FrontDodgeDuration = 0.8f;
+	float FrontDodgeDuration = 0.4f;
 
 	/** 后闪持续时长（秒）：位移集中在 0.6s 内 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.05"))
@@ -74,6 +77,14 @@ protected:
 	/** 无敌帧时长（秒）：起手开始计时，覆盖位移前半段 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.0"))
 	float IFrameDuration = 0.35f;
+
+	/**
+	 * 完美闪避窗口（秒）：从起手开始计。窗口内被敌人攻击命中（伤害被无敌帧挡下）
+	 * 判定为完美闪避：OnPerfectDodge 广播 + 开启闪避反击窗口（State.DodgeCounterWindow）。
+	 * 应 <= IFrameDuration；默认 0.30，比无敌帧略短一点留出误差空间。
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.0"))
+	float PerfectDodgeWindow = 0.30f;
 
 	/** 闪避动画混入时间（秒） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.0"))
@@ -93,7 +104,11 @@ private:
 
 	FTimerHandle DodgeEndTimerHandle;
 	FTimerHandle InvincibleTimerHandle;
+	FTimerHandle PerfectWindowTimerHandle;
 
 	/** 是否已挂上无敌标签（避免重复加/重复删） */
 	bool bInvincibleApplied = false;
+
+	/** 是否已挂上完美闪避窗口标签 */
+	bool bPerfectWindowApplied = false;
 };

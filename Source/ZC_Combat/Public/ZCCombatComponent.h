@@ -4,12 +4,16 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "TimerManager.h"
 #include "ZCCombatTypes.h"
 #include "ZCCombatComponent.generated.h"
 
 class UZCAbilitySystemComponent;
 class UZCMeleeTraceComponent;
 class UZCAttributeSet;
+
+/** 完美闪避成功时广播（参数：发动本次攻击的 Actor） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCPerfectDodgeSignature, AActor*, Attacker);
 
 /**
  * 战斗组件：挂在角色身上，负责"一次攻击从判定到结算"的完整流程。
@@ -43,6 +47,24 @@ public:
 	/** 对单个目标结算一次伤害，返回是否成功（目标没有 ASC 时失败） */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
 	bool ApplyDamageToActor(AActor* TargetActor, const FZCDamageInfo& DamageInfo);
+
+	// ---------------- 防御侧（闪避 / 完美闪避） ----------------
+	/**
+	 * 自己的无敌帧挡下了一次攻击（由攻击方 ApplyDamageToActor 调用）。
+	 * 若自身正处在完美闪避窗口（State.PerfectDodgeWindow）：消耗窗口（一次闪避只触发一次）、
+	 * 开启闪避反击窗口（State.DodgeCounterWindow）并广播 OnPerfectDodge；
+	 * 否则只记为"普通无敌挡下"。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
+	void NotifyAttackDodgedByIFrame(AActor* Attacker);
+
+	/** 当前是否处于闪避反击窗口（完美闪避成功后短暂开启） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Combat")
+	bool IsDodgeCounterWindowOpen() const;
+
+	/** 完美闪避成功（Dodge Counter 技能 / UI / 表现层订阅） */
+	UPROPERTY(BlueprintAssignable, Category = "ZC|Combat")
+	FZCPerfectDodgeSignature OnPerfectDodge;
 
 	// ---------------- 持续判定（逐帧武器轨迹） ----------------
 
@@ -120,6 +142,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Attack")
 	bool bDrawWeaponTrail = true;
 
+	/** 完美闪避成功后"闪避反击"窗口的持续时间（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Defense", meta = (ClampMin = "0.0"))
+	float DodgeCounterWindowDuration = 1.2f;
+
 protected:
 	/** 命中判定组件（独立出来便于阶段二替换为武器轨迹） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Combat")
@@ -162,6 +188,11 @@ protected:
 
 	/** 是否已就"找不到武器骨骼"告警过（避免每帧刷屏） */
 	bool bWarnedMissingWeaponSocket = false;
+
+	/** 清除闪避反击窗口标签（计时到点） */
+	void ClearDodgeCounterWindow();
+
+	FTimerHandle DodgeCounterWindowTimerHandle;
 
 	/** 本次窗口是否已就"刀身不随动画移动→降级全长度扫掠"告警过 */
 	bool bWarnedStaticWeapon = false;

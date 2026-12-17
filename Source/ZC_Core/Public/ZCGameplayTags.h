@@ -42,6 +42,10 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Invincible);
 	/** 弹刀判定窗口中 */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Parrying);
+	/** 完美闪避窗口（闪避起手前段）：窗口内被攻击命中视为完美闪避 */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_PerfectDodgeWindow);
+	/** 闪避反击窗口：完美闪避成功后短暂开启，供 Dodge Counter 技能判定 */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_DodgeCounterWindow);
 	/** 敌人攻击前摇（预警） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_EnemyWindup);
 
