@@ -28,6 +28,8 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Combo_Attack);
 	/** 闪避技能（阶段三 T2） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Dodge);
+	/** 弹刀/招架技能（阶段三 T4-lite） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Parry);
 
 	// ---------- 战斗状态 ----------
 	/** 正在攻击：用于互斥判定，避免一次攻击里重复触发同一招式 */

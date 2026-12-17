@@ -28,6 +28,7 @@
 #include "ZCAbilitySystemComponent.h"
 #include "ZCComboAttackAbility.h"
 #include "ZCDodgeAbility.h"
+#include "ZCParryAbility.h"
 #include "ZCComboComponent.h"
 #include "ZCCombatComponent.h"
 #include "ZCGameplayTags.h"
@@ -56,6 +57,7 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	// 默认授予连招与闪避技能；阶段一的测试技能保留在工程里，但不再授予
 	DefaultAbilities.Add(UZCComboAttackAbility::StaticClass());
 	DefaultAbilities.Add(UZCDodgeAbility::StaticClass());
+	DefaultAbilities.Add(UZCParryAbility::StaticClass());
 
 }
 
@@ -372,6 +374,12 @@ void AZCPlayerCharacter::Input_DodgeStarted(const FInputActionValue& Value)
 
 void AZCPlayerCharacter::Input_ParryStarted(const FInputActionValue& Value)
 {
-	// 键位 Q / E 已映射；弹刀技能在 T4 接入
-	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 弹刀键按下（Q/E），弹刀技能待接入（T4）"));
+	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
+	if (!ASC)
+	{
+		return;
+	}
+
+	// 弹刀/招架：Q、E 都映射到同一动作（T4-lite 单角色原地招架；后续换人弹刀会替换这里）
+	ASC->TryActivateAbilityByClassSafe(UZCParryAbility::StaticClass());
 }

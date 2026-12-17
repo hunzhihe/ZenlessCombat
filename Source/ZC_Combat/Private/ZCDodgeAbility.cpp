@@ -58,6 +58,9 @@ void UZCDodgeAbility::ActivateAbility(
 	// 闪避取消链：先打断当前攻击（连招技能被取消 -> EndAbility -> CancelCombo，蒙太奇与收招一并收掉）
 	ASC->CancelAttackingAbilities();
 
+	// 同时取消可能还开着的招架窗口，避免闪避/招架窗口叠加
+	ASC->CancelAbilitiesByTag(ZCGameplayTags::Ability_Parry);
+
 	// 方向：有移动输入 → 前闪（转向输入方向）；无输入 → 后闪
 	const FVector MoveInput = Avatar->GetLastMovementInputVector();
 	const bool bHasMoveInput = !MoveInput.IsNearlyZero(0.1f);

@@ -15,6 +15,9 @@ class UZCAttributeSet;
 /** 完美闪避成功时广播（参数：发动本次攻击的 Actor） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCPerfectDodgeSignature, AActor*, Attacker);
 
+/** 弹刀成功时广播（参数：被弹开的攻击者 Actor） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCParrySuccessSignature, AActor*, Attacker);
+
 /**
  * 战斗组件：挂在角色身上，负责"一次攻击从判定到结算"的完整流程。
  *
@@ -72,6 +75,24 @@ public:
 	/** 完美闪避成功（Dodge Counter 技能 / UI / 表现层订阅） */
 	UPROPERTY(BlueprintAssignable, Category = "ZC|Combat")
 	FZCPerfectDodgeSignature OnPerfectDodge;
+
+	/**
+	 * 自己的招架窗口（State.Parrying）挡下了一次攻击（由攻击方 ApplyDamageToActor 调用）。
+	 * 弹刀成功：消耗窗口（取消招架技能）、给攻击者施加硬直、广播 OnParrySuccess。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
+	void NotifyAttackParried(AActor* Attacker);
+
+	/**
+	 * 被弹刀：自身被施加硬直（State.Hit，打断攻击前摇/动作）Duration 秒。
+	 * 由弹刀成功方对攻击者调用。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
+	void ApplyParriedStagger(float Duration);
+
+	/** 弹刀成功（表现层/UI 可订阅；后续换人弹刀的支援攻击入口也用它） */
+	UPROPERTY(BlueprintAssignable, Category = "ZC|Combat")
+	FZCParrySuccessSignature OnParrySuccess;
 
 	// ---------------- 持续判定（逐帧武器轨迹） ----------------
 
@@ -153,6 +174,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Defense", meta = (ClampMin = "0.0"))
 	float DodgeCounterWindowDuration = 1.2f;
 
+	/** 弹刀成功时给攻击者施加的硬直时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Defense", meta = (ClampMin = "0.0"))
+	float ParryStaggerDuration = 0.6f;
+
 protected:
 	/** 命中判定组件（独立出来便于阶段二替换为武器轨迹） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Combat")
@@ -200,6 +225,11 @@ protected:
 	void ClearDodgeCounterWindow();
 
 	FTimerHandle DodgeCounterWindowTimerHandle;
+
+	/** 清除被弹刀硬直标签（计时到点） */
+	void ClearParriedStagger();
+
+	FTimerHandle ParryStaggerTimerHandle;
 
 	/** 本次窗口是否已就"刀身不随动画移动→降级全长度扫掠"告警过 */
 	bool bWarnedStaticWeapon = false;

@@ -508,8 +508,18 @@ bool UZCCombatComponent::ApplyDamageToActor(AActor* TargetActor, const FZCDamage
 		return false;
 	}
 
+	// 招架窗口：弹刀判定（优先于无敌帧）。
+	// 命中招架窗口时伤害直接丢弃，由受击方 CombatComponent 处理"弹刀成功"（消耗窗口、硬直攻击者、广播事件）
+	if (TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Parrying))
+	{
+		if (UZCCombatComponent* TargetCombat = TargetActor->FindComponentByClass<UZCCombatComponent>())
+		{
+			TargetCombat->NotifyAttackParried(GetOwner());
+		}
+		return false;
+	}
+
 	// 无敌帧：伤害结算层直接丢弃本次伤害，不改 HP、不触发受击表现、不进入硬直。
-	// 阶段三闪避无敌帧与弹刀窗口都通过给受击方挂 State.Invincible 生效。
 	if (TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Invincible))
 	{
 		// 通知受击方：这次攻击被无敌帧挡下；若在完美闪避窗口内会触发 OnPerfectDodge
@@ -635,4 +645,72 @@ bool UZCCombatComponent::ConsumeDodgeCounterWindow()
 		World->GetTimerManager().ClearTimer(DodgeCounterWindowTimerHandle);
 	}
 	return true;
+}
+
+// ---------------------------------------------------------------------------
+// 防御侧：弹刀
+// ---------------------------------------------------------------------------
+
+void UZCCombatComponent::NotifyAttackParried(AActor* Attacker)
+{
+	UZCAbilitySystemComponent* ASC = GetOwnerASC();
+	AActor* Owner = GetOwner();
+	if (!ASC || !Owner)
+	{
+		return;
+	}
+
+	// 只有处于招架窗口内才算弹刀成功（调用方已按 State.Parrying 进入，这里做防御性检查）
+	if (!ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Parrying))
+	{
+		return;
+	}
+
+	// 消耗窗口：取消招架技能；State.Parrying 来自技能的 ActivationOwnedTags，取消后自动移除
+	ASC->CancelAbilitiesByTag(ZCGameplayTags::Ability_Parry);
+
+	// 弹刀成功：给攻击者施加硬直（打断敌人前摇 / 进入硬直）
+	if (Attacker)
+	{
+		if (UZCCombatComponent* AttackerCombat = Attacker->FindComponentByClass<UZCCombatComponent>())
+		{
+			AttackerCombat->ApplyParriedStagger(ParryStaggerDuration);
+		}
+	}
+
+	UE_LOG(LogZCCombat, Log, TEXT("[弹刀] %s 弹开了 %s 的攻击（攻击者硬直 %.2fs）"),
+		*Owner->GetName(),
+		Attacker ? *Attacker->GetName() : TEXT("未知"),
+		ParryStaggerDuration);
+
+	OnParrySuccess.Broadcast(Attacker);
+}
+
+void UZCCombatComponent::ApplyParriedStagger(float Duration)
+{
+	UZCAbilitySystemComponent* ASC = GetOwnerASC();
+	if (!ASC)
+	{
+		return;
+	}
+
+	ASC->AddLooseGameplayTag(ZCGameplayTags::State_Hit);
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ParryStaggerTimerHandle);
+		World->GetTimerManager().SetTimer(
+			ParryStaggerTimerHandle,
+			FTimerDelegate::CreateUObject(this, &UZCCombatComponent::ClearParriedStagger),
+			FMath::Max(Duration, 0.05f),
+			false);
+	}
+}
+
+void UZCCombatComponent::ClearParriedStagger()
+{
+	if (UZCAbilitySystemComponent* ASC = GetOwnerASC())
+	{
+		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_Hit);
+	}
 }
