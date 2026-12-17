@@ -1316,6 +1316,15 @@ https://dev.epicgames.com/documentation/en-us/unreal-engine/automation-test-fram
 
 | StealthDemo | AI | 中 |
 
+| [ZenlessCombatSystem](https://github.com/Leficious/ZenlessCombatSystem) | Core、Characters、Combat（目标锁定 / 相机 / 输入骨架） | 中 |
+
+> 备注（2026-12-17 调研，作者 Leficious，MIT）：单模块 C++ 原型（6 次提交、README 为空、
+> 无 Content 动画/资源）。实际实现主要是：第三人称相机与缩放、自动锁定/鼠标甩动切换目标
+> （SphereTrace + 距离/夹角评分 + 冷却）、侧移弧形移动、`ECharacterState` 极简角色状态、
+> Dash 用 `LaunchCharacter`；LMB/RMB/SwitchParry/Special/Ultimate 输入与蒙太奇字段仅为占位，
+> 未实现闪避/弹刀/换人/连击逻辑，也未接 GAS。可借鉴目标锁定与 `SwitchParry` 键位命名，
+> 不能作为战斗系统实现参考。
+
 
 
 ## 4.2 复用原则
@@ -1330,7 +1339,7 @@ https://dev.epicgames.com/documentation/en-us/unreal-engine/automation-test-fram
 
 
 
-例如 MIT License 项目。
+例如 MIT License 项目（如 ZenlessCombatSystem）。
 
 
 
