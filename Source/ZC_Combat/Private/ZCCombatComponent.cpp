@@ -619,3 +619,20 @@ bool UZCCombatComponent::IsDodgeCounterWindowOpen() const
 	UZCAbilitySystemComponent* ASC = MutableThis->GetOwnerASC();
 	return ASC && ASC->HasMatchingGameplayTag(ZCGameplayTags::State_DodgeCounterWindow);
 }
+
+bool UZCCombatComponent::ConsumeDodgeCounterWindow()
+{
+	UZCAbilitySystemComponent* ASC = GetOwnerASC();
+	if (!ASC || !ASC->HasMatchingGameplayTag(ZCGameplayTags::State_DodgeCounterWindow))
+	{
+		return false;
+	}
+
+	// 一次完美闪避只能换来一次闪避反击
+	ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_DodgeCounterWindow);
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(DodgeCounterWindowTimerHandle);
+	}
+	return true;
+}

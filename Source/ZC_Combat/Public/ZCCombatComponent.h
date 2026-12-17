@@ -62,6 +62,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ZC|Combat")
 	bool IsDodgeCounterWindowOpen() const;
 
+	/**
+	 * 消耗闪避反击窗口：在窗口内则移除标签、停掉计时并返回 true。
+	 * 由连招技能起手时调用——窗口内按攻击键即视为闪避反击（用普攻第 1 段起手）。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
+	bool ConsumeDodgeCounterWindow();
+
 	/** 完美闪避成功（Dodge Counter 技能 / UI / 表现层订阅） */
 	UPROPERTY(BlueprintAssignable, Category = "ZC|Combat")
 	FZCPerfectDodgeSignature OnPerfectDodge;

@@ -2,7 +2,9 @@
 
 #include "ZCComboAttackAbility.h"
 
+#include "ZCAbilitySystemComponent.h"
 #include "ZCComboComponent.h"
+#include "ZCCombatComponent.h"
 #include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 
@@ -49,6 +51,22 @@ void UZCComboAttackAbility::ActivateAbility(
 	}
 
 	ComboComponent = FoundComponent;
+
+	// 完美闪避后的反击窗口内按攻击键：本次起手按"闪避反击"处理（动作用普攻第 1 段）
+	if (UZCCombatComponent* CombatComponent = AvatarActor->FindComponentByClass<UZCCombatComponent>())
+	{
+		if (CombatComponent->ConsumeDodgeCounterWindow())
+		{
+			// 若闪避还在播：取消闪避技能（其 EndAbility 会清掉无敌/完美窗口并停掉闪避蒙太奇）
+			if (UZCAbilitySystemComponent* ASC = Cast<UZCAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo()))
+			{
+				ASC->CancelAbilitiesByTag(ZCGameplayTags::Ability_Dodge);
+			}
+
+			UE_LOG(LogZCCombat, Log, TEXT("[闪避反击] %s 触发闪避反击（消耗反击窗口），使用普攻第 1 段起手"),
+				*AvatarActor->GetName());
+		}
+	}
 
 	// 先绑事件再起手：起手失败的极端情况下也能通过 EndAbility 统一解绑
 	ComboComponent->OnComboEnded.AddDynamic(this, &UZCComboAttackAbility::HandleComboEnded);
