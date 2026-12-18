@@ -19,6 +19,8 @@ namespace ZCGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Dodge, "Ability.Dodge", "闪避技能");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Parry, "Ability.Parry", "弹刀/招架技能");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_ChainAttack, "Ability.ChainAttack", "连携技（重击失衡敌人后QTE触发）");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_SpecialAttack, "Ability.SpecialAttack", "特殊技/强化特殊技（E键，能量足够自动升级）");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Ultimate, "Ability.Ultimate", "终结技（R键，喧响值满值释放并清空量表）");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_ChainAttack, "Ability.Slot.ChainAttack", "槽位：连携技QTE（最高优先级）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_AssistFollowUp, "Ability.Slot.AssistFollowUp", "槽位：支援追击");
@@ -40,6 +42,8 @@ namespace ZCGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Staggered, "State.Staggered", "失衡（失衡值累积满后进入）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_ChainAttackWindow, "State.ChainAttackWindow", "连携技QTE窗口（重击失衡敌人后开启）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_ChainAttacking, "State.ChainAttacking", "连携技释放中（无敌/不可被闪避弹刀取消）");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_SpecialAttacking, "State.SpecialAttacking", "特殊技释放中（防重入/动作锁）");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Ultimating, "State.Ultimating", "终结技释放中（锁定动作，不可被闪避弹刀连招连携取消）");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage, "Data.Damage", "SetByCaller：本次伤害数值");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Daze, "Data.Daze", "SetByCaller：本次失衡值增量");

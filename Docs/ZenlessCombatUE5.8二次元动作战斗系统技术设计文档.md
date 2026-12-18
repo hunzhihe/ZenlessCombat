@@ -1730,6 +1730,19 @@ ThirdParty/
 
 
 
+**阶段四扩展（特殊技 / 强化特殊技 / 终结技，2026-12-18 已落地）：**
+
+按「大小循环」补齐资源消耗与爆发出口：基础循环 = 普攻积攒能量 → 强化特殊技；核心循环 = 失衡重击 → 连携（+喧响+支援点）→ 喧响满值 → 终结技清空量表。
+
+- 输入重排：Q 弹刀、**E 特殊技**、**R 终结技**（原 Q/E 共用弹刀改为 Q 独占）。
+- `UZCSpecialAttackAbility`（AssetTags 含 State.Attacking，可被闪避/弹刀/受击取消；OwnedTags 含 State.SpecialAttacking 防重入 + 动作锁）：按当前能量自动判定 —— 能量 ≥ `EnhancedEnergyCost(40)` 为强化特殊技（消耗能量、伤害 ×3.0、失衡 ×2.8、重击、0.8s 无敌帧），否则为普通特殊技（伤害 ×1.6、失衡 ×1.8、不耗能、非重击）；起手 `CancelAttackingAbilities(this)` + 取消弹刀 + `ComboComponent->CancelCombo()` 清收招；动画 `Skill_Normal_00_Attack_Branch_04`（1.70s，强化可单独配 `EnhancedSpecialAnimation`，安比默认共用）。
+- `UZCUltimateAbility`（CanActivateAbility 校验 `CombatComponent->IsUltimateReady()`，即喧响值满 3000）：释放即 `ConsumeUltimateCharge()` 清空喧响值；伤害 ×6.0、失衡 ×3.0、重击、整段无敌（State.Invincible 起止成对加删）；动画 `Ultimate_00_SwitchIn_Attack_Ex`（2.90s）；AssetTags 不含 State.Attacking（避免起手取消自己），OwnedTags 含 State.Ultimating，闪避/弹刀/连招/连携/特殊技均被它阻挡，起手主动取消攻击/闪避/招架/连招收招。
+- 互斥矩阵：终结技锁定一切；特殊技可被闪避/弹刀/受击取消、阻挡连招重入；`UZCAnimInstance` 的 `bIsActionLocked` 加入 State.SpecialAttacking / State.Ultimating。
+- 调试：`ZCDebugFillResources` 控制台命令一键拉满能量/喧响值（仅非 Shipping）。
+- 测试：`ZC_Tests/ZCSpecialUltimateAutomationTests.cpp`（ResourceRules / SpecialAttack.Config / Ultimate.Config / TagsAndGrants），全量 38 条通过。
+
+
+
 ## 阶段五：三人小队
 
 

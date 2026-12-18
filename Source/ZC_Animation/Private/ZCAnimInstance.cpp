@@ -37,15 +37,18 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	const UCharacterMovementComponent* MoveComp = Character->GetCharacterMovement();
 	bIsInAir = MoveComp ? MoveComp->IsFalling() : false;
 
-	// 闪避中 / 连携技释放中（State.Dodging / State.ChainAttacking 由对应技能 ActivationOwnedTags 持有）：
-	// 位移/朝向交给动作自身的根运动，这里不再跟随输入转朝向，也不触发 TurnBack
+	// 闪避中 / 连携技 / 特殊技 / 终结技释放中（State.Dodging / ChainAttacking / SpecialAttacking / Ultimating
+	// 由对应技能 ActivationOwnedTags 持有）：位移/朝向交给动作自身的根运动，
+	// 这里不再跟随输入转朝向，也不触发 TurnBack
 	bool bIsActionLocked = false;
 	if (const IAbilitySystemInterface* ASI = Cast<IAbilitySystemInterface>(Character))
 	{
 		if (const UAbilitySystemComponent* ASC = ASI->GetAbilitySystemComponent())
 		{
 			bIsActionLocked = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dodging)
-				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_ChainAttacking);
+				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_ChainAttacking)
+				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_SpecialAttacking)
+				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Ultimating);
 		}
 	}
 

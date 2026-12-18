@@ -1262,3 +1262,33 @@ void UZCCombatComponent::GrantResources(float EnergyDelta, float DecibelDelta, f
 		UE_LOG(LogZCCombat, Log, TEXT("[资源] %s：%s"), *Owner->GetName(), *Parts);
 	}
 }
+
+bool UZCCombatComponent::IsUltimateReady() const
+{
+	UZCCombatComponent* MutableThis = const_cast<UZCCombatComponent*>(this);
+	const UZCAttributeSet* Attributes = MutableThis->GetOwnerAttributeSet();
+	return Attributes && ZCIsUltimateReady(Attributes->GetDecibel(), Attributes->GetMaxDecibel());
+}
+
+bool UZCCombatComponent::ConsumeUltimateCharge()
+{
+	UZCAbilitySystemComponent* ASC = GetOwnerASC();
+	const UZCAttributeSet* Attributes = GetOwnerAttributeSet();
+	AActor* Owner = GetOwner();
+	if (!ASC || !Attributes || !Owner)
+	{
+		return false;
+	}
+
+	// 喧响值未满拒绝消耗（与释放门槛一致）
+	if (!ZCIsUltimateReady(Attributes->GetDecibel(), Attributes->GetMaxDecibel()))
+	{
+		return false;
+	}
+
+	const float DecibelBefore = Attributes->GetDecibel();
+	ASC->SetNumericAttributeBase(UZCAttributeSet::GetDecibelAttribute(), 0.0f);
+
+	UE_LOG(LogZCCombat, Log, TEXT("[终结技] %s 清空喧响值（%.0f → 0）"), *Owner->GetName(), DecibelBefore);
+	return true;
+}

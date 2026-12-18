@@ -282,6 +282,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat|Resources")
 	void GrantResources(float EnergyDelta, float DecibelDelta, float SupportPointDelta);
 
+	/** 喧响值是否已满（满值才可释放终结技；判定见 ZCIsUltimateReady） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Combat|Resources")
+	bool IsUltimateReady() const;
+
+	/**
+	 * 消耗全部喧响值（释放终结技时调用）：未满返回 false，已满则清零并输出日志。
+	 * 释放即清空量表（参考 ZZZ 核心循环）。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat|Resources")
+	bool ConsumeUltimateCharge();
+
 	/**
 	 * 纯逻辑：受击方防御判定归类，优先级 死亡 > 招架窗口 > 无敌帧 > 正常命中。
 	 * ApplyDamageToActor 的唯一分流入口；抽成静态函数便于自动化测试锁住优先级。

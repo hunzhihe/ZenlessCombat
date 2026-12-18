@@ -38,8 +38,8 @@ void AZCGameMode::StartPlay()
 #if !UE_BUILD_SHIPPING
 	if (GEngine)
 	{
-		GEngine->AddOnScreenDebugMessage(-1, 10.0f, FColor::Cyan,
-			TEXT("[ZC 阶段四] WASD 移动 / 左键 连招·连携 / 左Shift 闪避 / Q,E 弹刀 | 普攻打满失衡后重击→按左键 连携技"));
+		GEngine->AddOnScreenDebugMessage(-1, 12.0f, FColor::Cyan,
+			TEXT("[ZC 阶段四] WASD移动 / 左键 连招·连携 / 左Shift 闪避 / Q 弹刀 / E 特殊技(能量≥40→强化) / R 终结技(喧响满) | 控制台 ZCDebugFillResources 拉满资源"));
 	}
 #endif
 }

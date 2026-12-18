@@ -25,10 +25,11 @@ UZCChainAttackAbility::UZCChainAttackAbility()
 	AssetTags.AddTag(ZCGameplayTags::Ability_Slot_ChainAttack);
 	SetAssetTags(AssetTags);
 
-	// 死亡 / 受击硬直 / 连携中不可再次释放
+	// 死亡 / 受击硬直 / 连携中不可再次释放 / 终结技中不可释放
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Dead);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Hit);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_ChainAttacking);
+	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Ultimating);
 
 	// 连携释放中持有：闪避 / 弹刀 / 连招的 ActivationBlockedTags 都包含它
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_ChainAttacking);

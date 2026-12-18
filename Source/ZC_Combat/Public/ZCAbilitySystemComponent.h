@@ -44,7 +44,8 @@ public:
 	 * 受击打断、闪避取消攻击、弹刀起手等统一走这里，避免各处重复拼 TagContainer。
 	 * 注意：GAS 的 CancelAbilities 只认 AssetTags，技能若想被这里取消，
 	 * 必须把 State.Attacking 也加入自己的 AssetTags（不能只挂 ActivationOwnedTags）。
+	 * @param IgnoreAbility 排除某个技能（特殊技自身 AssetTags 也含 State.Attacking，起手取消连招时传自己避免自取消）
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Ability")
-	void CancelAttackingAbilities();
+	void CancelAttackingAbilities(UGameplayAbility* IgnoreAbility = nullptr);
 };

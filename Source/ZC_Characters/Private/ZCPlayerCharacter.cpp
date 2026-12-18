@@ -31,6 +31,8 @@
 #include "ZCComboAttackAbility.h"
 #include "ZCDodgeAbility.h"
 #include "ZCParryAbility.h"
+#include "ZCSpecialAttackAbility.h"
+#include "ZCUltimateAbility.h"
 #include "ZCComboComponent.h"
 #include "ZCCombatComponent.h"
 #include "ZCGameplayTags.h"
@@ -62,11 +64,13 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	// 连招组件：驱动四段普攻的时间轴（前摇 / 判定 / 连招窗口 / 输入缓存）
 	ComboComponent = CreateDefaultSubobject<UZCComboComponent>(TEXT("ComboComponent"));
 
-	// 默认授予连招、闪避、弹刀、连携技；阶段一的测试技能保留在工程里，但不再授予
+	// 默认授予连招、闪避、弹刀、连携技、特殊技（含强化）、终结技；阶段一的测试技能保留在工程里，但不再授予
 	DefaultAbilities.Add(UZCComboAttackAbility::StaticClass());
 	DefaultAbilities.Add(UZCDodgeAbility::StaticClass());
 	DefaultAbilities.Add(UZCParryAbility::StaticClass());
 	DefaultAbilities.Add(UZCChainAttackAbility::StaticClass());
+	DefaultAbilities.Add(UZCSpecialAttackAbility::StaticClass());
+	DefaultAbilities.Add(UZCUltimateAbility::StaticClass());
 
 }
 
@@ -117,7 +121,7 @@ void AZCPlayerCharacter::PawnClientRestart()
 
 void AZCPlayerCharacter::CreateRuntimeInputAssets()
 {
-	if (MoveAction || LookAction || JumpAction || AttackAction || DodgeAction || ParryAction)
+	if (MoveAction || LookAction || JumpAction || AttackAction || DodgeAction || ParryAction || SpecialAction || UltimateAction)
 	{
 		return;
 	}
@@ -139,6 +143,12 @@ void AZCPlayerCharacter::CreateRuntimeInputAssets()
 
 	ParryAction = NewObject<UInputAction>(this, TEXT("IA_Parry"));
 	ParryAction->ValueType = EInputActionValueType::Boolean;
+
+	SpecialAction = NewObject<UInputAction>(this, TEXT("IA_Special"));
+	SpecialAction->ValueType = EInputActionValueType::Boolean;
+
+	UltimateAction = NewObject<UInputAction>(this, TEXT("IA_Ultimate"));
+	UltimateAction->ValueType = EInputActionValueType::Boolean;
 
 	DefaultMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Default"));
 
@@ -177,10 +187,12 @@ void AZCPlayerCharacter::CreateRuntimeInputAssets()
 	DefaultMappingContext->MapKey(JumpAction, EKeys::SpaceBar);
 	DefaultMappingContext->MapKey(AttackAction, EKeys::LeftMouseButton);
 	DefaultMappingContext->MapKey(DodgeAction, EKeys::LeftShift);
+	// 弹刀独立占 Q；E 归特殊技（阶段四扩展，原 E 与 Q 共用弹刀）
 	DefaultMappingContext->MapKey(ParryAction, EKeys::Q);
-	DefaultMappingContext->MapKey(ParryAction, EKeys::E);
+	DefaultMappingContext->MapKey(SpecialAction, EKeys::E);
+	DefaultMappingContext->MapKey(UltimateAction, EKeys::R);
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已生成运行时输入资产（WASD / 鼠标 / 空格 / 左键 / 左Shift / Q,E）"));
+	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已生成运行时输入资产（WASD / 鼠标 / 空格 / 左键 / 左Shift / Q 弹刀 / E 特殊技 / R 终结技）"));
 }
 
 void AZCPlayerCharacter::AddDefaultMappingContext()
@@ -250,6 +262,14 @@ void AZCPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	if (ParryAction)
 	{
 		EnhancedInput->BindAction(ParryAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_ParryStarted);
+	}
+	if (SpecialAction)
+	{
+		EnhancedInput->BindAction(SpecialAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_SpecialStarted);
+	}
+	if (UltimateAction)
+	{
+		EnhancedInput->BindAction(UltimateAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_UltimateStarted);
 	}
 }
 
@@ -447,6 +467,54 @@ void AZCPlayerCharacter::Input_ParryStarted(const FInputActionValue& Value)
 		return;
 	}
 
-	// 弹刀/招架：Q、E 都映射到同一动作（T4-lite 单角色原地招架；后续换人弹刀会替换这里）
+	// 弹刀/招架（Q）：单角色原地招架（后续换人弹刀会替换这里）
 	ASC->TryActivateAbilityByClassSafe(UZCParryAbility::StaticClass());
+}
+
+void AZCPlayerCharacter::Input_SpecialStarted(const FInputActionValue& Value)
+{
+	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
+	if (!ASC)
+	{
+		return;
+	}
+
+	// 特殊技（E）：普通/强化由技能内部按当前能量判定；技能自己取消连招/收招/招架，并排除自身避免自取消
+	ASC->TryActivateAbilityByClassSafe(UZCSpecialAttackAbility::StaticClass());
+}
+
+void AZCPlayerCharacter::Input_UltimateStarted(const FInputActionValue& Value)
+{
+	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
+	if (!ASC)
+	{
+		return;
+	}
+
+	// 终结技（R）：喧响值必须满值；未满给提示（技能内 CanActivateAbility 也会拦截）
+	if (CombatComponent && !CombatComponent->IsUltimateReady())
+	{
+		const UZCAttributeSet* Attributes = CombatComponent->GetOwnerAttributeSet();
+		UE_LOG(LogZCCharacter, Log, TEXT("[终结技] %s 喧响值未满（%.0f / %.0f），无法释放"),
+			*GetName(),
+			Attributes ? Attributes->GetDecibel() : 0.0f,
+			Attributes ? Attributes->GetMaxDecibel() : 0.0f);
+		return;
+	}
+
+	ASC->TryActivateAbilityByClassSafe(UZCUltimateAbility::StaticClass());
+}
+
+void AZCPlayerCharacter::ZCDebugFillResources()
+{
+#if UE_BUILD_SHIPPING
+	return;
+#else
+	if (CombatComponent)
+	{
+		// GrantResources 按属性上限裁剪：一次拉满能量与喧响值
+		CombatComponent->GrantResources(99999.0f, 99999.0f, 0.0f);
+		UE_LOG(LogZCCharacter, Log, TEXT("[调试] ZCDebugFillResources 已把能量/喧响值拉满"));
+	}
+#endif
 }

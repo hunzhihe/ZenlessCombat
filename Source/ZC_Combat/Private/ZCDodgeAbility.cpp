@@ -20,10 +20,12 @@ UZCDodgeAbility::UZCDodgeAbility()
 	AssetTags.AddTag(ZCGameplayTags::Ability_Dodge);
 	SetAssetTags(AssetTags);
 
-	// 死亡 / 受击硬直 / 连携技释放中不能闪避（连携为无敌锁定动作）
+	// 死亡 / 受击硬直 / 连携技 / 终结技释放中不能闪避（连携与终结技为无敌锁定动作）；
+	// 特殊技不阻挡：闪避可取消特殊技（起手 CancelAttackingAbilities 会收掉它）
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Dead);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Hit);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_ChainAttacking);
+	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Ultimating);
 
 	// 闪避期间持有 State.Dodging（动画实例据此暂停朝向跟随 / TurnBack 判定）
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_Dodging);

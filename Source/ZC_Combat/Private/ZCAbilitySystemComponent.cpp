@@ -61,7 +61,9 @@ void UZCAbilitySystemComponent::CancelAbilitiesByTag(const FGameplayTag& Tag)
 	CancelAbilities(&Tags);
 }
 
-void UZCAbilitySystemComponent::CancelAttackingAbilities()
+void UZCAbilitySystemComponent::CancelAttackingAbilities(UGameplayAbility* IgnoreAbility)
 {
-	CancelAbilitiesByTag(ZCGameplayTags::State_Attacking);
+	FGameplayTagContainer Tags;
+	Tags.AddTag(ZCGameplayTags::State_Attacking);
+	CancelAbilities(&Tags, nullptr, IgnoreAbility);
 }

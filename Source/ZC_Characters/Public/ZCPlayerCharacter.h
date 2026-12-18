@@ -70,6 +70,10 @@ public:
 	UFUNCTION(Exec)
 	void ZCToggleTrail();
 
+	/** 调试用：能量与喧响值直接拉满（PIE 验收强化特殊技 E / 终结技 R） */
+	UFUNCTION(Exec)
+	void ZCDebugFillResources();
+
 
 protected:
 	// ---------------- 输入处理 ----------------
@@ -80,8 +84,12 @@ protected:
 	void Input_AttackStarted(const FInputActionValue& Value);
 	/** 闪避（左 Shift）：激活闪避技能 */
 	void Input_DodgeStarted(const FInputActionValue& Value);
-	/** 弹刀/格挡（Q 或 E）：T4 接入弹刀技能，当前仅记录 */
+	/** 弹刀/格挡（Q）：激活弹刀技能 */
 	void Input_ParryStarted(const FInputActionValue& Value);
+	/** 特殊技（E）：能量足够自动升级为强化特殊技 */
+	void Input_SpecialStarted(const FInputActionValue& Value);
+	/** 终结技（R）：喧响值满值时释放 */
+	void Input_UltimateStarted(const FInputActionValue& Value);
 
 	/** 连携 QTE 窗口变化：临时屏幕提示（正式 HUD 接入后由 CommonUI 订阅同一事件） */
 	UFUNCTION()
@@ -131,9 +139,17 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> DodgeAction;
 
-	/** 弹刀/格挡输入（Q、E 都映射到同一动作） */
+	/** 弹刀/格挡输入（Q） */
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ParryAction;
+
+	/** 特殊技输入（E）：普通特殊技 / 强化特殊技（能量足够自动升级） */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> SpecialAction;
+
+	/** 终结技输入（R）：喧响值满值时释放 */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> UltimateAction;
 
 	/** 最近一次左键按下的技能槽位（优先级：支援追击 > 闪避反击 > 角色专属 > 冲刺攻击 > 普通攻击） */
 	UPROPERTY(BlueprintReadOnly, Transient, Category = "ZC|Input")

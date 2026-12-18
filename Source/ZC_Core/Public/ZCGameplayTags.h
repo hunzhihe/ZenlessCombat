@@ -32,6 +32,10 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Parry);
 	/** 连携技（阶段四：重击失衡敌人后 QTE 触发） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_ChainAttack);
+	/** 特殊技 / 强化特殊技（阶段四扩展：E 键，能量足够自动升级） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_SpecialAttack);
+	/** 终结技（阶段四扩展：R 键，喧响值满值释放并清空量表） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Ultimate);
 
 	// ---------- 技能槽位（单键多动作按优先级选槽，参考 CodeZ 结构） ----------
 	/** 槽位：连携技 QTE（优先级最高） */
@@ -68,6 +72,10 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_ChainAttackWindow);
 	/** 连携技释放中（无敌/锁定动作；闪避、弹刀、连招均被阻挡） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_ChainAttacking);
+	/** 特殊技释放中（阶段四扩展）：防重入与动作锁（动画实例据此暂停朝向跟随/TurnBack） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_SpecialAttacking);
+	/** 终结技释放中（阶段四扩展）：锁定动作，闪避/弹刀/连招/连携均被阻挡 */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Ultimating);
 
 	// ---------- SetByCaller 数据通道 ----------
 	/** 伤害数值通道，GameplayEffect 通过它读取本次伤害 */
