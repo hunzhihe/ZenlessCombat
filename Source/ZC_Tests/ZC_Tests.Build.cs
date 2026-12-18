@@ -20,7 +20,9 @@ public class ZC_Tests : ModuleRules
 			"GameplayAbilities",
 			"GameplayTags",
 			"ZC_Core",
-			"ZC_Combat"
+			"ZC_Combat",
+			"ZC_AI",
+			"ZC_AI"
 		});
 	}
 }

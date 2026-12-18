@@ -7,6 +7,7 @@
 #include "ZCBaseEnemy.generated.h"
 
 class UZCCombatComponent;
+class UTextRenderComponent;
 
 /** 敌人攻击状态机（T5 最简版：无失衡值、无多招式） */
 UENUM(BlueprintType)
@@ -16,6 +17,12 @@ enum class EZCEnemyAttackState : uint8
 	Windup		UMETA(DisplayName = "前摇预警"),
 	Recover		UMETA(DisplayName = "收招")
 };
+
+/** 敌人攻击前摇开始（UI / 表现层订阅：显示预警） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCEnemyWindupStartedSignature, float, Duration);
+
+/** 敌人前摇结束（出手 / 被打断 / 取消，UI 关闭预警） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FZCEnemyWindupEndedSignature);
 
 /**
  * 敌人基类（阶段三 T5：最简攻击模式）。
@@ -57,6 +64,19 @@ public:
 	/** 敌人近战组件（与玩家共用 UZCCombatComponent 的判定/伤害管线） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Enemy")
 	TObjectPtr<UZCCombatComponent> CombatComponent;
+
+	// ---------------- 攻击预警（T1B 最简版） ----------------
+	/** 前摇期间在头顶显示的"!"警示标（无美术资产依赖：TextRender，面向相机） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Enemy|Warning")
+	TObjectPtr<UTextRenderComponent> WindupIndicator;
+
+	/** 攻击前摇开始（BlueprintAssignable，后续 CommonUI HUD 可直接订阅） */
+	UPROPERTY(BlueprintAssignable, Category = "ZC|Enemy|Warning")
+	FZCEnemyWindupStartedSignature OnAttackWindupStarted;
+
+	/** 攻击前摇结束（出手 / 受击打断 / 取消都会广播） */
+	UPROPERTY(BlueprintAssignable, Category = "ZC|Enemy|Warning")
+	FZCEnemyWindupEndedSignature OnAttackWindupEnded;
 
 protected:
 	/** 每帧推进攻击状态机 */
@@ -103,6 +123,28 @@ protected:
 	/** 转向玩家的插值速度（前摇/接近时持续面向玩家） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy|Attack", meta = (ClampMin = "0.0"))
 	float TurnInterpSpeed = 12.0f;
+
+	// ---------------- 预警表现参数 ----------------
+	/** 是否显示头顶预警标（关掉则只剩事件/日志） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Enemy|Warning")
+	bool bShowWindupIndicator = true;
+
+	/** 预警标高度（相对胶囊体中心，cm） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Enemy|Warning")
+	float WindupIndicatorHeight = 115.0f;
+
+	/** 预警标基础字号（世界尺寸，cm） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Enemy|Warning", meta = (ClampMin = "1.0"))
+	float WindupIndicatorSize = 55.0f;
+
+	/** 预警文本（默认引擎字体只支持 ASCII，用 ! 即可） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Enemy|Warning")
+	FString WindupWarningText = TEXT("!");
+
+	/** 显示/刷新/隐藏头顶预警标 */
+	void ShowWindupIndicator();
+	void UpdateWindupIndicator();
+	void HideWindupIndicator();
 
 	/** 当前攻击状态 */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "ZC|Enemy|Attack")

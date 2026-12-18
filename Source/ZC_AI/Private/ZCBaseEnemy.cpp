@@ -3,6 +3,8 @@
 #include "ZCBaseEnemy.h"
 
 #include "AbilitySystemComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/TextRenderComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "ZCAttributeSet.h"
@@ -25,6 +27,18 @@ AZCBaseEnemy::AZCBaseEnemy()
 	CombatComponent->ForwardOffset = 20.0f;
 	CombatComponent->AttackRange = 190.0f;
 	CombatComponent->AttackRadius = 30.0f;
+
+	// 攻击预警标：默认隐藏，前摇时显示（见 ShowWindupIndicator）
+	WindupIndicator = CreateDefaultSubobject<UTextRenderComponent>(TEXT("WindupIndicator"));
+	WindupIndicator->SetupAttachment(RootComponent);
+	WindupIndicator->SetRelativeLocation(FVector(0.0f, 0.0f, WindupIndicatorHeight));
+	WindupIndicator->SetHorizontalAlignment(EHTA_Center);
+	WindupIndicator->SetVerticalAlignment(EVRTA_TextCenter);
+	WindupIndicator->SetTextRenderColor(FColor::Yellow);
+	WindupIndicator->SetWorldSize(WindupIndicatorSize);
+	WindupIndicator->SetCastShadow(false);
+	WindupIndicator->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WindupIndicator->SetVisibility(false);
 }
 
 void AZCBaseEnemy::BeginPlay()
@@ -125,6 +139,8 @@ void AZCBaseEnemy::TickAttackStateMachine(float DeltaSeconds)
 		// 前摇期间持续转向玩家：预警方向可读，也保证判定朝向你
 		SetActorRotation(FMath::RInterpTo(GetActorRotation(), DesiredRotation, DeltaSeconds, TurnInterpSpeed));
 
+		UpdateWindupIndicator();
+
 		StateTimer -= DeltaSeconds;
 		if (StateTimer <= 0.0f)
 		{
@@ -156,6 +172,10 @@ void AZCBaseEnemy::EnterWindup(float DistanceToPlayer)
 		ASC->AddLooseGameplayTag(ZCGameplayTags::State_EnemyWindup);
 	}
 
+	// 预警表现：头顶标 + 事件（供 UI / 表现层订阅）
+	ShowWindupIndicator();
+	OnAttackWindupStarted.Broadcast(WindupTime);
+
 	UE_LOG(LogZCAI, Log, TEXT("[敌人攻击] %s 前摇开始（预警 %.2fs，距离 %.0f cm）"),
 		*GetName(), WindupTime, DistanceToPlayer);
 }
@@ -166,6 +186,9 @@ void AZCBaseEnemy::ExecuteAttack()
 	{
 		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_EnemyWindup);
 	}
+
+	HideWindupIndicator();
+	OnAttackWindupEnded.Broadcast();
 
 	int32 HitCount = 0;
 	if (CombatComponent)
@@ -187,6 +210,9 @@ void AZCBaseEnemy::CancelWindup(const TCHAR* Reason)
 		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_EnemyWindup);
 	}
 
+	HideWindupIndicator();
+	OnAttackWindupEnded.Broadcast();
+
 	AttackState = EZCEnemyAttackState::Idle;
 	StateTimer = 0.0f;
 
@@ -197,4 +223,58 @@ void AZCBaseEnemy::EnterRecover()
 {
 	AttackState = EZCEnemyAttackState::Recover;
 	StateTimer = RecoverTime;
+}
+
+// ---------------------------------------------------------------------------
+// 攻击预警表现（T1B 最简版：头顶 "!" 标，面向相机，黄 -> 红，越大越急）
+// ---------------------------------------------------------------------------
+
+void AZCBaseEnemy::ShowWindupIndicator()
+{
+	if (!bShowWindupIndicator || !WindupIndicator)
+	{
+		return;
+	}
+
+	WindupIndicator->SetText(FText::FromString(WindupWarningText));
+	WindupIndicator->SetRelativeLocation(FVector(0.0f, 0.0f, WindupIndicatorHeight));
+	WindupIndicator->SetVisibility(true);
+	UpdateWindupIndicator();
+}
+
+void AZCBaseEnemy::UpdateWindupIndicator()
+{
+	if (!WindupIndicator || !WindupIndicator->IsVisible())
+	{
+		return;
+	}
+
+	// 前摇进度 0~1（StateTimer 从 WindupTime 递减到 0）
+	const float Alpha = FMath::Clamp(1.0f - StateTimer / FMath::Max(WindupTime, 0.05f), 0.0f, 1.0f);
+
+	// 尺寸：随前摇推进放大（0.8 -> 1.25 倍）并轻微脉动
+	const float Pulse = 0.88f + 0.12f * FMath::Sin(Alpha * PI * 6.0f);
+	WindupIndicator->SetWorldSize(WindupIndicatorSize * (0.8f + 0.45f * Alpha) * Pulse);
+
+	// 颜色：黄 (255,220,0) -> 红 (255,20,0)，越接近出手越红
+	const FColor Color(
+		255,
+		static_cast<uint8>(FMath::Clamp(220.0f - 200.0f * Alpha, 20.0f, 255.0f)),
+		0);
+	WindupIndicator->SetTextRenderColor(Color);
+
+	// 面向相机：从任意方向都能读到
+	if (const APlayerCameraManager* CameraManager = UGameplayStatics::GetPlayerCameraManager(this, 0))
+	{
+		const FVector IndicatorLocation = WindupIndicator->GetComponentLocation();
+		WindupIndicator->SetWorldRotation((CameraManager->GetCameraLocation() - IndicatorLocation).Rotation());
+	}
+}
+
+void AZCBaseEnemy::HideWindupIndicator()
+{
+	if (WindupIndicator)
+	{
+		WindupIndicator->SetVisibility(false);
+	}
 }
