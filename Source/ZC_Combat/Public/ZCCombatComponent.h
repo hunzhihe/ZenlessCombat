@@ -6,11 +6,13 @@
 #include "Components/ActorComponent.h"
 #include "TimerManager.h"
 #include "ZCCombatTypes.h"
+#include "ZCStaggerViewTypes.h"
 #include "ZCCombatComponent.generated.h"
 
 class UZCAbilitySystemComponent;
 class UZCMeleeTraceComponent;
 class UZCAttributeSet;
+struct FOnAttributeChangeData;
 
 /** 完美闪避成功时广播（参数：发动本次攻击的 Actor） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCPerfectDodgeSignature, AActor*, Attacker);
@@ -20,6 +22,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCParrySuccessSignature, AActor*, A
 
 /** 失衡状态切换（true=进入失衡，false=失衡结束恢复） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCStaggerStateChangedSignature, bool, bStaggered);
+
+/** 失衡条视图数据更新（Daze/MaxDaze 变化、进入/退出失衡时广播；头顶条 / 未来 HUD 订阅） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCStaggerBarUpdatedSignature, const FZCStaggerBarViewData&, ViewData);
 
 /**
  * 战斗组件：挂在角色身上，负责"一次攻击从判定到结算"的完整流程。
@@ -41,6 +46,7 @@ public:
 	UZCCombatComponent();
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/**
 	 * 执行一次近战攻击判定并结算伤害。
@@ -185,6 +191,18 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ZC|Stagger")
 	void ExitStaggered();
 
+	// ---------------- 失衡条表现数据（阶段四：表现层 / UI 订阅） ----------------
+	/**
+	 * 生成当前失衡条的视图数据（表现层唯一数据源；纯读取，不修改任何战斗状态）。
+	 * 头顶世界空间条、未来 CommonUI HUD / WBP 都只读它或订阅 OnStaggerBarUpdated。
+	 */
+	UFUNCTION(BlueprintPure, Category = "ZC|Stagger")
+	FZCStaggerBarViewData GetStaggerBarViewData() const;
+
+	/** 失衡条视图数据更新广播（比每帧轮询更及时；蓝图 / 表现层可订阅） */
+	UPROPERTY(BlueprintAssignable, Category = "ZC|Stagger")
+	FZCStaggerBarUpdatedSignature OnStaggerBarUpdated;
+
 	/**
 	 * 纯逻辑：受击方防御判定归类，优先级 死亡 > 招架窗口 > 无敌帧 > 正常命中。
 	 * ApplyDamageToActor 的唯一分流入口；抽成静态函数便于自动化测试锁住优先级。
@@ -296,6 +314,12 @@ protected:
 
 	/** 失衡恢复计时 */
 	FTimerHandle StaggerTimerHandle;
+
+	/** 属性变化（Daze / MaxDaze）回调：转成失衡条视图数据广播 */
+	void HandleStaggerAttributeChanged(const FOnAttributeChangeData& Data);
+
+	/** 广播当前失衡条视图数据（OnStaggerBarUpdated） */
+	void BroadcastStaggerBarUpdated();
 
 	/** 本次窗口是否已就"刀身不随动画移动→降级全长度扫掠"告警过 */
 	bool bWarnedStaticWeapon = false;

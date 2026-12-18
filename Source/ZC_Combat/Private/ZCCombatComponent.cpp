@@ -49,6 +49,26 @@ void UZCCombatComponent::BeginPlay()
 
 	// 角色此时已经完成 Possess / ASC 初始化，可以安全解析
 	CacheAbilitySystem();
+
+	// 失衡值属性变化 → 推送失衡条视图数据（表现层订阅；只读，不改战斗状态）
+	if (CachedASC)
+	{
+		CachedASC->GetGameplayAttributeValueChangeDelegate(UZCAttributeSet::GetDazeAttribute())
+			.AddUObject(this, &UZCCombatComponent::HandleStaggerAttributeChanged);
+		CachedASC->GetGameplayAttributeValueChangeDelegate(UZCAttributeSet::GetMaxDazeAttribute())
+			.AddUObject(this, &UZCCombatComponent::HandleStaggerAttributeChanged);
+	}
+}
+
+void UZCCombatComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (CachedASC)
+	{
+		CachedASC->GetGameplayAttributeValueChangeDelegate(UZCAttributeSet::GetDazeAttribute()).RemoveAll(this);
+		CachedASC->GetGameplayAttributeValueChangeDelegate(UZCAttributeSet::GetMaxDazeAttribute()).RemoveAll(this);
+	}
+
+	Super::EndPlay(EndPlayReason);
 }
 
 void UZCCombatComponent::CacheAbilitySystem()
@@ -932,6 +952,9 @@ void UZCCombatComponent::EnterStaggered()
 		*Owner->GetName(), StaggerDuration, StaggeredDamageMultiplier);
 
 	OnStaggerStateChanged.Broadcast(true);
+
+	// 失衡状态变化后再推一次视图数据（此时带 bStaggered=true、倒计时比例≈1）
+	BroadcastStaggerBarUpdated();
 }
 
 void UZCCombatComponent::ExitStaggered()
@@ -949,6 +972,9 @@ void UZCCombatComponent::ExitStaggered()
 	// 失衡结束：失衡值清零，重新开始累积
 	ASC->SetNumericAttributeBase(UZCAttributeSet::GetDazeAttribute(), 0.0f);
 
+	// 失衡值归零 / 标签移除后推一次视图数据（死亡时也要推，让失衡条隐藏）
+	BroadcastStaggerBarUpdated();
+
 	if (bDead)
 	{
 		// 失衡期间死亡：只清理状态，不广播恢复
@@ -959,4 +985,43 @@ void UZCCombatComponent::ExitStaggered()
 		Owner ? *Owner->GetName() : TEXT("未知"));
 
 	OnStaggerStateChanged.Broadcast(false);
+}
+
+FZCStaggerBarViewData UZCCombatComponent::GetStaggerBarViewData() const
+{
+	UZCCombatComponent* MutableThis = const_cast<UZCCombatComponent*>(this);
+	UZCAbilitySystemComponent* ASC = MutableThis->GetOwnerASC();
+	const UZCAttributeSet* Attributes = MutableThis->GetOwnerAttributeSet();
+	if (!ASC || !Attributes)
+	{
+		// 无 ASC / 属性集：返回不可见的默认数据
+		return FZCStaggerBarViewData();
+	}
+
+	const float CurrentDaze = Attributes->GetDaze();
+	const float MaxDaze = Attributes->GetMaxDaze();
+	const bool bStaggered = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Staggered);
+	const bool bDead = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead);
+
+	// 失衡中：读恢复计时剩余比例，给 UI 做"失衡时间倒计时"条
+	float RemainingRatio = 0.0f;
+	if (bStaggered && StaggerDuration > KINDA_SMALL_NUMBER)
+	{
+		if (const UWorld* World = GetWorld())
+		{
+			RemainingRatio = World->GetTimerManager().GetTimerRemaining(StaggerTimerHandle) / StaggerDuration;
+		}
+	}
+
+	return ZCMakeStaggerBarViewData(CurrentDaze, MaxDaze, bStaggered, bCanBeStaggered, bDead, RemainingRatio);
+}
+
+void UZCCombatComponent::HandleStaggerAttributeChanged(const FOnAttributeChangeData& Data)
+{
+	BroadcastStaggerBarUpdated();
+}
+
+void UZCCombatComponent::BroadcastStaggerBarUpdated()
+{
+	OnStaggerBarUpdated.Broadcast(GetStaggerBarViewData());
 }

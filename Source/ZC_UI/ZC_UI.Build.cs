@@ -10,7 +10,8 @@ using UnrealBuildTool;
  *   - 独占输入面板继承 UCommonActivatableWidget
  *   - 输入模式由 CommonUI 控件堆栈统一驱动
  *
- * 阶段一只建立模块与依赖，HUD 控件在阶段七实现。
+ * 当前已实现：失衡条表现层（ZCStaggerBarWidget / ZCStaggerBarWidgetComponent /
+ * ZCStaggerBarSubsystem / ZCCombatUISettings）；其余 HUD 控件在后续阶段补齐。
  */
 public class ZC_UI : ModuleRules
 {
@@ -29,7 +30,9 @@ public class ZC_UI : ModuleRules
 			"GameplayTags",
 			"CommonUI",
 			"CommonInput",
-			"ZC_Core"
+			"DeveloperSettings",
+			"ZC_Core",
+			"ZC_Combat"
 		});
 	}
 }

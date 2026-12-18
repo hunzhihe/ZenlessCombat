@@ -1170,6 +1170,17 @@ ZC_UI/
 
 
 
+**敌人失衡条表现（阶段四已落地，2026-12-18）：**
+
+数据契约与表现分离：`ZC_Core/ZCStaggerViewTypes.h` 的 `FZCStaggerBarViewData`（CurrentDaze / MaxDaze / Ratio / bStaggered / StaggerRemainingRatio / bVisible）由 `UZCCombatComponent::GetStaggerBarViewData()` 生成、`OnStaggerBarUpdated` 广播；表现层只读，不反向改战斗数据。
+
+- `UZCStaggerBarSubsystem`（WorldSubsystem，仅 PIE / Game 创建）：启动时扫描并监听后续 Spawn 的 Actor，给可失衡角色（`bCanBeStaggered=true`，当前即敌人）自动挂头顶失衡条。
+- `UZCStaggerBarWidgetComponent`（UWidgetComponent，世界空间平面、每帧朝相机，默认 90×9 cm、偏移 Z=140）：每帧把视图数据推给 Widget，按 `bVisible` 开关显示。
+- `UZCStaggerBarWidget`（UCommonUserWidget，可蓝图化）：C++ 兜底绘制圆角条（累积琥珀色 → 近满亮金脉动 → 失衡红橙倒计时脉动）；蓝图钩子 `OnStaggerBarViewDataUpdated / OnStaggerStateChanged`。
+- 未来 UI 资源接口：`UZCCombatUISettings`（项目设置 → 游戏 → Combat UI）的 `StaggerBarWidgetClass` 指到 WBP 子类即全局替换；不建 WBP 也可在 `UZCStaggerBarWidget` 蓝图子类类默认值里填 `BackgroundTexture / FillTexture / FrameTexture` 三张贴图（`bUseDefaultRender=false` 时完全交给 WBP 自绘）。
+
+
+
 **开源参考：**
 
 
