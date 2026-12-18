@@ -25,6 +25,7 @@
 #include "Engine/SkeletalMeshSocket.h"
 #include "GameFramework/Character.h"
 #include "ZCAttributeSet.h"
+#include "ZCParryAbility.h"
 #include "ZCAbilitySystemComponent.h"
 #include "ZCCombatTypes.h"
 #include "ZCDamageGameplayEffect.h"
@@ -96,6 +97,29 @@ float UZCCombatComponent::ComputeDamage(float Attack, float Defense)
 {
 	// 保底 1 点伤害：避免高防目标完全免疫，保证战斗一定能推进
 	return FMath::Max(1.0f, Attack - Defense);
+}
+
+EZCDefenseOutcome UZCCombatComponent::ClassifyDefenseOutcome(bool bTargetDead, bool bParrying, bool bInvincible)
+{
+	// 优先级固定：死亡 > 招架窗口 > 无敌帧 > 正常命中
+	if (bTargetDead)
+	{
+		return EZCDefenseOutcome::IgnoredByDead;
+	}
+	if (bParrying)
+	{
+		return EZCDefenseOutcome::Parried;
+	}
+	if (bInvincible)
+	{
+		return EZCDefenseOutcome::DodgedByIFrame;
+	}
+	return EZCDefenseOutcome::Hit;
+}
+
+EZCDodgeOutcome UZCCombatComponent::ClassifyDodgeOutcome(bool bInPerfectWindow)
+{
+	return bInPerfectWindow ? EZCDodgeOutcome::PerfectDodge : EZCDodgeOutcome::NormalBlock;
 }
 
 int32 UZCCombatComponent::PerformMeleeAttack(float DamageMultiplier)
@@ -502,35 +526,45 @@ bool UZCCombatComponent::ApplyDamageToActor(AActor* TargetActor, const FZCDamage
 		return false;
 	}
 
-	// 已死亡目标不再结算，避免鞭尸与死亡后持续触发表现
-	if (TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead))
-	{
-		return false;
-	}
+	// 防御归类：死亡 > 招架窗口 > 无敌帧 > 正常命中。
+	// 四种非命中情况都直接丢弃本次伤害（不改 HP、不触发受击表现/硬直），
+	// 招架与无敌帧再通知受击方做弹刀/完美闪避判定。
+	const EZCDefenseOutcome DefenseOutcome = ClassifyDefenseOutcome(
+		TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead),
+		TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Parrying),
+		TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Invincible));
 
-	// 招架窗口：弹刀判定（优先于无敌帧）。
-	// 命中招架窗口时伤害直接丢弃，由受击方 CombatComponent 处理"弹刀成功"（消耗窗口、硬直攻击者、广播事件）
-	if (TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Parrying))
+	if (DefenseOutcome != EZCDefenseOutcome::Hit)
 	{
-		if (UZCCombatComponent* TargetCombat = TargetActor->FindComponentByClass<UZCCombatComponent>())
+		UZCCombatComponent* TargetCombat = TargetActor->FindComponentByClass<UZCCombatComponent>();
+
+		switch (DefenseOutcome)
 		{
-			TargetCombat->NotifyAttackParried(GetOwner());
-		}
-		return false;
-	}
+		case EZCDefenseOutcome::IgnoredByDead:
+			// 已死亡目标不再结算，避免鞭尸与死亡后持续触发表现
+			return false;
 
-	// 无敌帧：伤害结算层直接丢弃本次伤害，不改 HP、不触发受击表现、不进入硬直。
-	if (TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Invincible))
-	{
-		// 通知受击方：这次攻击被无敌帧挡下；若在完美闪避窗口内会触发 OnPerfectDodge
-		if (UZCCombatComponent* TargetCombat = TargetActor->FindComponentByClass<UZCCombatComponent>())
-		{
-			TargetCombat->NotifyAttackDodgedByIFrame(GetOwner());
-		}
+		case EZCDefenseOutcome::Parried:
+			// 招架窗口：由受击方处理弹刀成功（消耗窗口、硬直攻击者、广播 OnParrySuccess）
+			if (TargetCombat)
+			{
+				TargetCombat->NotifyAttackParried(GetOwner());
+			}
+			return false;
 
-		UE_LOG(LogZCCombat, Verbose, TEXT("[Damage] 目标 %s 处于无敌状态（State.Invincible），本次伤害被丢弃"),
-			*TargetActor->GetName());
-		return false;
+		case EZCDefenseOutcome::DodgedByIFrame:
+			// 无敌帧：若在完美闪避窗口内会触发 OnPerfectDodge + 闪避反击窗口
+			if (TargetCombat)
+			{
+				TargetCombat->NotifyAttackDodgedByIFrame(GetOwner());
+			}
+			UE_LOG(LogZCCombat, Verbose, TEXT("[Damage] 目标 %s 处于无敌状态（State.Invincible），本次伤害被丢弃"),
+				*TargetActor->GetName());
+			return false;
+
+		default:
+			break;
+		}
 	}
 
 	// 构造 GE 上下文：记录伤害来源，供后续表现层与仇恨/助攻使用
@@ -584,7 +618,10 @@ void UZCCombatComponent::NotifyAttackDodgedByIFrame(AActor* Attacker)
 		return;
 	}
 
-	if (ASC->HasMatchingGameplayTag(ZCGameplayTags::State_PerfectDodgeWindow))
+	const EZCDodgeOutcome DodgeOutcome = ClassifyDodgeOutcome(
+		ASC->HasMatchingGameplayTag(ZCGameplayTags::State_PerfectDodgeWindow));
+
+	if (DodgeOutcome == EZCDodgeOutcome::PerfectDodge)
 	{
 		// 消耗完美窗口：一次闪避只触发一次完美闪避
 		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_PerfectDodgeWindow);
@@ -664,6 +701,16 @@ void UZCCombatComponent::NotifyAttackParried(AActor* Attacker)
 	if (!ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Parrying))
 	{
 		return;
+	}
+
+	// 弹刀成功动作：先让仍在激活的招架技能播一次成功动作（Parry_L_00 前冲反击斩），
+	// 再取消招架技能——其 EndAbility 只停窗口姿态，不影响成功动作
+	if (FGameplayAbilitySpec* ParrySpec = ASC->FindAbilitySpecFromClass(UZCParryAbility::StaticClass()))
+	{
+		if (UZCParryAbility* ParryAbility = Cast<UZCParryAbility>(ParrySpec->GetPrimaryInstance()))
+		{
+			ParryAbility->PlayParrySuccessAnimation();
+		}
 	}
 
 	// 消耗窗口：取消招架技能；State.Parrying 来自技能的 ActivationOwnedTags，取消后自动移除

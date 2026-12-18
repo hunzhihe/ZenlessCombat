@@ -31,6 +31,27 @@ enum class EZCDamageType : uint8
 };
 
 /**
+ * 受击方防御判定归类（在真正结算伤害之前）。
+ * 优先级固定：死亡 > 招架窗口 > 无敌帧 > 正常命中（见 UZCCombatComponent::ClassifyDefenseOutcome）。
+ */
+UENUM(BlueprintType)
+enum class EZCDefenseOutcome : uint8
+{
+	Hit				UMETA(DisplayName = "正常命中"),
+	IgnoredByDead	UMETA(DisplayName = "目标已死亡：忽略"),
+	Parried			UMETA(DisplayName = "招架窗口：弹刀判定"),
+	DodgedByIFrame	UMETA(DisplayName = "无敌帧：闪避挡下")
+};
+
+/** 无敌帧挡下攻击时的细分类别 */
+UENUM(BlueprintType)
+enum class EZCDodgeOutcome : uint8
+{
+	NormalBlock		UMETA(DisplayName = "普通无敌挡下"),
+	PerfectDodge	UMETA(DisplayName = "完美闪避")
+};
+
+/**
  * 一次伤害请求的完整描述。
  * 战斗组件先组装该结构（含攻防计算结果），再交给 GAS 结算，
  * 便于后续加入暴击、抗性、失衡倍率而不用改调用方。

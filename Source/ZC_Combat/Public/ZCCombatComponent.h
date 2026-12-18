@@ -134,6 +134,15 @@ public:
 	 */
 	static float ComputeDamage(float Attack, float Defense);
 
+	/**
+	 * 纯逻辑：受击方防御判定归类，优先级 死亡 > 招架窗口 > 无敌帧 > 正常命中。
+	 * ApplyDamageToActor 的唯一分流入口；抽成静态函数便于自动化测试锁住优先级。
+	 */
+	static EZCDefenseOutcome ClassifyDefenseOutcome(bool bTargetDead, bool bParrying, bool bInvincible);
+
+	/** 纯逻辑：无敌帧挡下攻击时的细分类（是否落在完美闪避窗口） */
+	static EZCDodgeOutcome ClassifyDodgeOutcome(bool bInPerfectWindow);
+
 	// ---------- 可调参数 ----------
 	/** 攻击判定向前偏移，避免从角色胶囊体中心起算导致贴身目标漏判 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Attack", meta = (ClampMin = "0.0"))
