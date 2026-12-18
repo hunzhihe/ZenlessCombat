@@ -18,6 +18,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCPerfectDodgeSignature, AActor*, A
 /** 弹刀成功时广播（参数：被弹开的攻击者 Actor） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCParrySuccessSignature, AActor*, Attacker);
 
+/** 失衡状态切换（true=进入失衡，false=失衡结束恢复） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCStaggerStateChangedSignature, bool, bStaggered);
+
 /**
  * 战斗组件：挂在角色身上，负责"一次攻击从判定到结算"的完整流程。
  *
@@ -45,7 +48,7 @@ public:
 	 * @return 命中并完成结算的目标数量
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
-	int32 PerformMeleeAttack(float DamageMultiplier = 1.0f);
+	int32 PerformMeleeAttack(float DamageMultiplier = 1.0f, float DazeMultiplier = 1.0f);
 
 	/**
 	 * 接触点确认：只对传入的锁定目标做一次近战结算（敌人攻击使用；玩家仍走 PerformMeleeAttack 扫掠）。
@@ -54,7 +57,7 @@ public:
 	 * 这样"起手锁目标、接触帧才定结果"：前摇期间玩家仍可用闪避/招架/走位改变结果。
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
-	EZCMeleeContactResult ResolveMeleeContact(AActor* TargetActor, float DamageMultiplier = 1.0f);
+	EZCMeleeContactResult ResolveMeleeContact(AActor* TargetActor, float DamageMultiplier = 1.0f, float DazeMultiplier = 1.0f);
 
 	/** 对单个目标结算一次伤害，返回是否成功（目标没有 ASC 时失败） */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
@@ -111,7 +114,7 @@ public:
 	 * 避免"一次扫掠"在快速挥刀时漏掉细长/高速目标。
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
-	void BeginMeleeTrace(float DamageMultiplier = 1.0f);
+	void BeginMeleeTrace(float DamageMultiplier = 1.0f, float DazeMultiplier = 1.0f);
 
 	/**
 	 * 逐帧推进判定：从上一采样点扫到当前武器位置，对新命中的目标结算伤害。
@@ -146,6 +149,41 @@ public:
 	 * 例：攻击 10、防御 4、因子 50 → 10×50/54 ≈ 9.26。
 	 */
 	static float ComputeDamage(float Attack, float Defense, float InDefenseFactor = 50.0f);
+
+	/** 纯逻辑：单次命中的失衡增量 = 攻方 Impact × 本次 DazeMultiplier（均取非负） */
+	static float ComputeDazeDelta(float AttackerImpact, float DazeMultiplier);
+
+	/** 纯逻辑：失衡易伤倍率（目标未失衡原样返回；失衡 × max(InStaggeredMultiplier,1)） */
+	static float ApplyStaggerDamageMultiplier(float BaseDamage, bool bTargetStaggered, float InStaggeredMultiplier);
+
+	// ---------------- 失衡状态（阶段四） ----------------
+	/** 失衡持续时长（秒，目标侧）：进失衡后多久恢复并清零失衡值 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Stagger", meta = (ClampMin = "0.0"))
+	float StaggerDuration = 3.0f;
+
+	/** 失衡易伤倍率（攻击方侧）：目标是失衡状态时伤害乘以该值（>=1） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Stagger", meta = (ClampMin = "1.0"))
+	float StaggeredDamageMultiplier = 1.5f;
+
+	/** 是否允许进入失衡状态（敌人开启；玩家暂关闭，失衡值仍会累积但不进入状态） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Stagger")
+	bool bCanBeStaggered = true;
+
+	/** 失衡状态切换广播（UI 失衡条 / 连携技 / 表现层订阅） */
+	UPROPERTY(BlueprintAssignable, Category = "ZC|Stagger")
+	FZCStaggerStateChangedSignature OnStaggerStateChanged;
+
+	/** 自身当前是否处于失衡状态（State.Staggered） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Stagger")
+	bool IsStaggered() const;
+
+	/** 失衡值满时由 AttributeSet 调用：进入失衡（挂 State.Staggered、开始恢复计时、打断攻击） */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Stagger")
+	void EnterStaggered();
+
+	/** 失衡结束：移除 State.Staggered、失衡值清零、广播事件 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Stagger")
+	void ExitStaggered();
 
 	/**
 	 * 纯逻辑：受击方防御判定归类，优先级 死亡 > 招架窗口 > 无敌帧 > 正常命中。
@@ -206,7 +244,7 @@ protected:
 	TObjectPtr<UZCMeleeTraceComponent> MeleeTrace;
 
 	/** 对本帧收集到的目标批量结算，返回成功数 */
-	int32 ApplyDamageToTargets(const TArray<AActor*>& Targets, float DamageMultiplier);
+	int32 ApplyDamageToTargets(const TArray<AActor*>& Targets, float DamageMultiplier, float DazeMultiplier);
 
 	/** 解析本次使用的采样 Socket 名（手动列表优先，否则按前缀自动收集并按名字排序） */
 	void ResolveWeaponSocketNames(TArray<FName>& OutNames) const;
@@ -231,6 +269,9 @@ protected:
 	/** 本次持续判定的伤害倍率 */
 	float CurrentTraceMultiplier = 1.0f;
 
+	/** 本次持续判定的失衡倍率（命中时 Daze 增量 = Impact × 本值） */
+	float CurrentTraceDazeMultiplier = 1.0f;
+
 	/** 本次判定窗口内的采样帧数（用于日志核对轨迹是否真的在动） */
 	int32 TraceSampleCount = 0;
 
@@ -252,6 +293,9 @@ protected:
 	void ClearParriedStagger();
 
 	FTimerHandle ParryStaggerTimerHandle;
+
+	/** 失衡恢复计时 */
+	FTimerHandle StaggerTimerHandle;
 
 	/** 本次窗口是否已就"刀身不随动画移动→降级全长度扫掠"告警过 */
 	bool bWarnedStaticWeapon = false;

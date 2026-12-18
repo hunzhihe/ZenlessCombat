@@ -77,6 +77,12 @@ TArray<FZCComboSegment> UZCComboComponent::ResolveSegments() const
 	return UZCComboDataAsset::MakeDefaultCombo();
 }
 
+float UZCComboComponent::GetCurrentDazeMultiplier() const
+{
+	const FZCComboSegment* Segment = Runtime.GetCurrentSegment();
+	return Segment ? FMath::Max(Segment->DazeMultiplier, 0.0f) : 1.0f;
+}
+
 UZCCombatComponent* UZCComboComponent::GetCombatComponent()
 {
 	if (!CachedCombatComponent)
@@ -218,7 +224,7 @@ void UZCComboComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 		{
 			if (Runtime.IsTraceWindowOpen())
 			{
-				CombatComponent->BeginMeleeTrace(Events.HitDamageMultiplier);
+				CombatComponent->BeginMeleeTrace(Events.HitDamageMultiplier, GetCurrentDazeMultiplier());
 
 				if (bLogComboState)
 				{
@@ -230,7 +236,7 @@ void UZCComboComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 			{
 				// 帧卡顿把整个判定窗口跳过（例如加载抖动一帧 60ms+）：
 				// 退化成单次扫掠，宁可判定粗一点，也不能整段丢失伤害
-				const int32 FallbackHits = CombatComponent->PerformMeleeAttack(Events.HitDamageMultiplier);
+				const int32 FallbackHits = CombatComponent->PerformMeleeAttack(Events.HitDamageMultiplier, GetCurrentDazeMultiplier());
 
 				UE_LOG(LogZCCombat, Warning,
 					TEXT("[连招] 第 %d 段判定窗口被跳帧跳过（本帧 %.1f ms），退化为单次扫掠，命中 %d 个目标"),
@@ -251,7 +257,7 @@ void UZCComboComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 			// 窗口在但尚未开启记录（例如上一帧刚好换段）：补一次开启
 			if (!CombatComponent->IsMeleeTraceActive())
 			{
-				CombatComponent->BeginMeleeTrace(GetCurrentDamageMultiplier());
+				CombatComponent->BeginMeleeTrace(GetCurrentDamageMultiplier(), GetCurrentDazeMultiplier());
 			}
 
 			const int32 HitCount = CombatComponent->TickMeleeTrace(DeltaTime);

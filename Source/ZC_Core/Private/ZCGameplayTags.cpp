@@ -38,6 +38,7 @@ namespace ZCGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Staggered, "State.Staggered", "失衡（失衡值累积满后进入）");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage, "Data.Damage", "SetByCaller：本次伤害数值");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Daze, "Data.Daze", "SetByCaller：本次失衡值增量");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Effect_Damage_Melee, "Effect.Damage.Melee", "近战伤害效果（表现层用）");
 }

@@ -43,6 +43,10 @@ bool FZCAttributeSetDefaultsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("初始喧响值 0"), AttributeSet->GetDecibel(), 0.0f);
 	TestEqual(TEXT("喧响值上限 3000"), AttributeSet->GetMaxDecibel(), 3000.0f);
 
+	// 阶段四失衡属性
+	TestEqual(TEXT("初始失衡值 0"), AttributeSet->GetDaze(), 0.0f);
+	TestEqual(TEXT("失衡阈值默认 100"), AttributeSet->GetMaxDaze(), 100.0f);
+
 	return true;
 }
 

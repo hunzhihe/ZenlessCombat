@@ -147,4 +147,8 @@ struct ZC_CORE_API FZCDamageInfo
 	/** 是否命中造成硬直（精英/Boss 可据此忽略） */
 	UPROPERTY(BlueprintReadWrite, Category = "ZC|Combat")
 	bool bCauseHitReact = true;
+
+	/** 本次命中累积的失衡值（= 攻方 Impact × DazeMultiplier；0 表示不结算失衡链路） */
+	UPROPERTY(BlueprintReadWrite, Category = "ZC|Combat")
+	float DazeDamage = 0.0f;
 };

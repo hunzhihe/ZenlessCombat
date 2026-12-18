@@ -193,6 +193,9 @@ protected:
 	/** 取同 Actor 上的战斗组件（缓存） */
 	UZCCombatComponent* GetCombatComponent();
 
+	/** 当前段的失衡倍率（无连招时返回 1） */
+	float GetCurrentDazeMultiplier() const;
+
 	/** 解析最终使用的段配置：优先资产，其次内置默认 */
 	TArray<FZCComboSegment> ResolveSegments() const;
 

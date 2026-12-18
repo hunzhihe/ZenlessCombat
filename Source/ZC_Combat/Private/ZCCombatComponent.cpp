@@ -29,6 +29,7 @@
 #include "ZCAbilitySystemComponent.h"
 #include "ZCCombatTypes.h"
 #include "ZCDamageGameplayEffect.h"
+#include "ZCDazeGameplayEffect.h"
 #include "ZCGameplayTags.h"
 #include "ZCHitReactionInterface.h"
 #include "ZCLogChannels.h"
@@ -125,7 +126,7 @@ EZCDodgeOutcome UZCCombatComponent::ClassifyDodgeOutcome(bool bInPerfectWindow)
 	return bInPerfectWindow ? EZCDodgeOutcome::PerfectDodge : EZCDodgeOutcome::NormalBlock;
 }
 
-int32 UZCCombatComponent::PerformMeleeAttack(float DamageMultiplier)
+int32 UZCCombatComponent::PerformMeleeAttack(float DamageMultiplier, float DazeMultiplier)
 {
 	AActor* Owner = GetOwner();
 	if (!Owner || !MeleeTrace)
@@ -141,7 +142,7 @@ int32 UZCCombatComponent::PerformMeleeAttack(float DamageMultiplier)
 	const FVector End = Start + Forward * FMath::Max(AttackRange, 1.0f);
 
 	const TArray<AActor*> Targets = MeleeTrace->SweepOnce(Start, End, AttackRadius, Owner);
-	const int32 HitCount = ApplyDamageToTargets(Targets, DamageMultiplier);
+	const int32 HitCount = ApplyDamageToTargets(Targets, DamageMultiplier, DazeMultiplier);
 
 	UE_LOG(LogZCCombat, Log, TEXT("[Attack] %s 执行单次近战判定（范围 %.0f），命中 %d 个目标"),
 		*Owner->GetName(), AttackRange, HitCount);
@@ -165,7 +166,7 @@ void UZCCombatComponent::LogWeaponPoints(const TCHAR* Stage) const
 }
 #endif
 
-void UZCCombatComponent::BeginMeleeTrace(float DamageMultiplier)
+void UZCCombatComponent::BeginMeleeTrace(float DamageMultiplier, float DazeMultiplier)
 {
 	if (!MeleeTrace)
 	{
@@ -175,6 +176,7 @@ void UZCCombatComponent::BeginMeleeTrace(float DamageMultiplier)
 	// 新一轮判定：清空"已命中"缓存，允许重复命中上一次打过的目标
 	MeleeTrace->ResetHitCache();
 	CurrentTraceMultiplier = FMath::Max(DamageMultiplier, 0.0f);
+	CurrentTraceDazeMultiplier = FMath::Max(DazeMultiplier, 0.0f);
 
 	ResolveWeaponPoints(FirstWeaponPoints);
 	LastWeaponPoints = FirstWeaponPoints;
@@ -338,7 +340,7 @@ int32 UZCCombatComponent::TickMeleeTrace(float DeltaTime)
 		UE_LOG(LogZCCombat, Verbose, TEXT("[Trace] 扫掠命中 %s"), Target ? *Target->GetName() : TEXT("无效"));
 	}
 
-	const int32 HitCount = ApplyDamageToTargets(Targets, CurrentTraceMultiplier);
+	const int32 HitCount = ApplyDamageToTargets(Targets, CurrentTraceMultiplier, CurrentTraceDazeMultiplier);
 	if (HitCount > 0)
 	{
 		UE_LOG(LogZCCombat, Verbose, TEXT("[Trace] 本帧新增命中 %d 个目标"), HitCount);
@@ -465,11 +467,14 @@ FVector UZCCombatComponent::ComputeFallbackTracePoint() const
 	return Owner->GetActorLocation() + Owner->GetActorForwardVector() * ForwardOffset;
 }
 
-int32 UZCCombatComponent::ApplyDamageToTargets(const TArray<AActor*>& Targets, float DamageMultiplier)
+int32 UZCCombatComponent::ApplyDamageToTargets(const TArray<AActor*>& Targets, float DamageMultiplier, float DazeMultiplier)
 {
-	// 攻方攻击力
-	const float AttackValue = GetOwnerAttributeSet() ? GetOwnerAttributeSet()->GetAttack() : 0.0f;
+	// 攻方攻击力 / 失衡强度（Impact）
+	const UZCAttributeSet* OwnerAttributes = GetOwnerAttributeSet();
+	const float AttackValue = OwnerAttributes ? OwnerAttributes->GetAttack() : 0.0f;
+	const float AttackerImpact = OwnerAttributes ? OwnerAttributes->GetImpact() : 0.0f;
 	const float SafeMultiplier = FMath::Max(DamageMultiplier, 0.0f);
+
 
 	int32 HitCount = 0;
 
@@ -480,12 +485,15 @@ int32 UZCCombatComponent::ApplyDamageToTargets(const TArray<AActor*>& Targets, f
 			continue;
 		}
 
-		// 取目标防御力；没有 ASC 的 Actor 视为防御 0（可被击中但不扣血）
+		// 取目标防御力与失衡状态；没有 ASC 的 Actor 视为防御 0（可被击中但不扣血）
 		float DefenseValue = 0.0f;
+		bool bTargetStaggered = false;
 		if (IAbilitySystemInterface* TargetASI = Cast<IAbilitySystemInterface>(Target))
 		{
 			if (const UAbilitySystemComponent* TargetASC = TargetASI->GetAbilitySystemComponent())
 			{
+				bTargetStaggered = TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Staggered);
+
 				if (const UZCAttributeSet* TargetAttributes = TargetASC->GetSet<UZCAttributeSet>())
 				{
 					DefenseValue = TargetAttributes->GetDefense();
@@ -493,11 +501,17 @@ int32 UZCCombatComponent::ApplyDamageToTargets(const TArray<AActor*>& Targets, f
 			}
 		}
 
+		// 失衡链路（同一次命中独立结算）：Daze 增量 = 攻方 Impact × DazeMultiplier；
+		// 失衡易伤：目标带 State.Staggered 时伤害 × StaggeredDamageMultiplier
+
 		FZCDamageInfo DamageInfo;
-		DamageInfo.Damage = ComputeDamage(AttackValue, DefenseValue, DefenseFactor) * SafeMultiplier;
+		DamageInfo.Damage = ApplyStaggerDamageMultiplier(
+			ComputeDamage(AttackValue, DefenseValue, DefenseFactor) * SafeMultiplier,
+			bTargetStaggered, StaggeredDamageMultiplier);
 		DamageInfo.DamageType = EZCDamageType::Melee;
 		DamageInfo.SourceActor = GetOwner();
 		DamageInfo.bCritical = false;
+		DamageInfo.DazeDamage = ComputeDazeDelta(AttackerImpact, DazeMultiplier);
 
 		if (ApplyDamageToActor(Target, DamageInfo))
 		{
@@ -589,6 +603,20 @@ bool UZCCombatComponent::ApplyDamageToActor(AActor* TargetActor, const FZCDamage
 
 	SourceASC->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetASC);
 
+	// 失衡链路：同一次命中额外累积失衡值（不改 HP；满值由 AttributeSet 触发进入失衡）。
+	// 若本次伤害已把目标打死则不再累积
+	if (DamageInfo.DazeDamage > 0.0f && !TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead))
+	{
+		const FGameplayEffectSpecHandle DazeSpecHandle =
+			SourceASC->MakeOutgoingSpec(UZCDazeGameplayEffect::StaticClass(), 1.0f, EffectContext);
+		if (DazeSpecHandle.IsValid() && DazeSpecHandle.Data.IsValid())
+		{
+			DazeSpecHandle.Data->SetSetByCallerMagnitude(
+				ZCGameplayTags::Data_Daze, FMath::Max(DamageInfo.DazeDamage, 0.0f));
+			SourceASC->ApplyGameplayEffectSpecToTarget(*DazeSpecHandle.Data.Get(), TargetASC);
+		}
+	}
+
 	// 伤害已入账：通知受击方做反馈（受击动画 / 硬直 / 打断技能）
 	// 走接口而不是 Cast 到具体角色类，避免 ZC_Combat 反向依赖 ZC_Characters
 	if (IZCHitReactionInterface* Reactor = Cast<IZCHitReactionInterface>(TargetActor))
@@ -612,7 +640,7 @@ bool UZCCombatComponent::ApplyDamageToActor(AActor* TargetActor, const FZCDamage
 // 接触点确认（敌人攻击：锁定单目标）
 // ---------------------------------------------------------------------------
 
-EZCMeleeContactResult UZCCombatComponent::ResolveMeleeContact(AActor* TargetActor, float DamageMultiplier)
+EZCMeleeContactResult UZCCombatComponent::ResolveMeleeContact(AActor* TargetActor, float DamageMultiplier, float DazeMultiplier)
 {
 	AActor* Owner = GetOwner();
 	if (!Owner || !TargetActor || !IsValid(TargetActor) || !MeleeTrace)
@@ -663,18 +691,25 @@ EZCMeleeContactResult UZCCombatComponent::ResolveMeleeContact(AActor* TargetActo
 		break;
 	}
 
-	// 3) 命中：按攻防公式给锁定目标结算一次（与 PerformMeleeAttack 的 ApplyDamageToTargets 同公式）
-	const float AttackValue = GetOwnerAttributeSet() ? GetOwnerAttributeSet()->GetAttack() : 0.0f;
+	// 3) 命中：按攻防公式给锁定目标结算一次（与 PerformMeleeAttack 的 ApplyDamageToTargets 同公式/同失衡链路）
+	const UZCAttributeSet* OwnerAttributes = GetOwnerAttributeSet();
+	const float AttackValue = OwnerAttributes ? OwnerAttributes->GetAttack() : 0.0f;
+	const float AttackerImpact = OwnerAttributes ? OwnerAttributes->GetImpact() : 0.0f;
 	float DefenseValue = 0.0f;
 	if (const UZCAttributeSet* TargetAttributes = TargetASC->GetSet<UZCAttributeSet>())
 	{
 		DefenseValue = TargetAttributes->GetDefense();
 	}
 
+	const bool bTargetStaggered = TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Staggered);
+
 	FZCDamageInfo DamageInfo;
-	DamageInfo.Damage = ComputeDamage(AttackValue, DefenseValue, DefenseFactor) * FMath::Max(DamageMultiplier, 0.0f);
+	DamageInfo.Damage = ApplyStaggerDamageMultiplier(
+		ComputeDamage(AttackValue, DefenseValue, DefenseFactor) * FMath::Max(DamageMultiplier, 0.0f),
+		bTargetStaggered, StaggeredDamageMultiplier);
 	DamageInfo.DamageType = EZCDamageType::Melee;
 	DamageInfo.SourceActor = Owner;
+	DamageInfo.DazeDamage = ComputeDazeDelta(AttackerImpact, DazeMultiplier);
 
 	return ApplyDamageToActor(TargetActor, DamageInfo)
 		? EZCMeleeContactResult::Hit
@@ -836,4 +871,92 @@ void UZCCombatComponent::ClearParriedStagger()
 	{
 		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_Hit);
 	}
+}
+
+// ---------------------------------------------------------------------------
+// 失衡（阶段四）
+// ---------------------------------------------------------------------------
+
+float UZCCombatComponent::ComputeDazeDelta(float AttackerImpact, float DazeMultiplier)
+{
+	return FMath::Max(AttackerImpact, 0.0f) * FMath::Max(DazeMultiplier, 0.0f);
+}
+
+float UZCCombatComponent::ApplyStaggerDamageMultiplier(float BaseDamage, bool bTargetStaggered, float InStaggeredMultiplier)
+{
+	if (!bTargetStaggered)
+	{
+		return BaseDamage;
+	}
+	return BaseDamage * FMath::Max(InStaggeredMultiplier, 1.0f);
+}
+
+bool UZCCombatComponent::IsStaggered() const
+{
+	UZCAbilitySystemComponent* ASC = const_cast<UZCCombatComponent*>(this)->GetOwnerASC();
+	return ASC && ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Staggered);
+}
+
+void UZCCombatComponent::EnterStaggered()
+{
+	UZCAbilitySystemComponent* ASC = GetOwnerASC();
+	AActor* Owner = GetOwner();
+	if (!ASC || !Owner)
+	{
+		return;
+	}
+
+	// 死亡 / 已在失衡中不重复触发
+	if (ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead)
+		|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Staggered))
+	{
+		return;
+	}
+
+	ASC->AddLooseGameplayTag(ZCGameplayTags::State_Staggered);
+
+	// 失衡打断当前攻击中技能（若正在普攻/连招标记，连招一并收掉）
+	ASC->CancelAttackingAbilities();
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(StaggerTimerHandle);
+		World->GetTimerManager().SetTimer(
+			StaggerTimerHandle,
+			FTimerDelegate::CreateUObject(this, &UZCCombatComponent::ExitStaggered),
+			FMath::Max(StaggerDuration, 0.05f),
+			false);
+	}
+
+	UE_LOG(LogZCCombat, Log, TEXT("[失衡] %s 失衡值已满，进入失衡（%.2fs，受伤×%.2f）"),
+		*Owner->GetName(), StaggerDuration, StaggeredDamageMultiplier);
+
+	OnStaggerStateChanged.Broadcast(true);
+}
+
+void UZCCombatComponent::ExitStaggered()
+{
+	UZCAbilitySystemComponent* ASC = GetOwnerASC();
+	if (!ASC)
+	{
+		return;
+	}
+
+	AActor* Owner = GetOwner();
+	const bool bDead = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead);
+
+	ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_Staggered);
+	// 失衡结束：失衡值清零，重新开始累积
+	ASC->SetNumericAttributeBase(UZCAttributeSet::GetDazeAttribute(), 0.0f);
+
+	if (bDead)
+	{
+		// 失衡期间死亡：只清理状态，不广播恢复
+		return;
+	}
+
+	UE_LOG(LogZCCombat, Log, TEXT("[失衡] %s 失衡结束，恢复（失衡值清零）"),
+		Owner ? *Owner->GetName() : TEXT("未知"));
+
+	OnStaggerStateChanged.Broadcast(false);
 }

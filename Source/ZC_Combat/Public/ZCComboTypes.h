@@ -67,6 +67,10 @@ struct ZC_COMBAT_API FZCComboSegment
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo", meta = (ClampMin = "0.0"))
 	float DamageMultiplier = 1.0f;
 
+	/** 本段失衡倍率（阶段四）：命中累积失衡值 = 攻方 Impact × 本值 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo", meta = (ClampMin = "0.0"))
+	float DazeMultiplier = 1.0f;
+
 	/** 本段对应的蒙太奇（每段独立蒙太奇模式下使用） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo")
 	TSoftObjectPtr<UAnimMontage> Montage;

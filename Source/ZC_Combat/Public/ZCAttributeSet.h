@@ -67,6 +67,15 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
 	FGameplayAttributeData MaxDecibel;
 
+	// ---------------- 失衡（阶段四） ----------------
+	/** 当前失衡值：每次命中累积 Impact × DazeMultiplier，达到 MaxDaze 进入失衡 */
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
+	FGameplayAttributeData Daze;
+
+	/** 失衡阈值：失衡值上限，进入失衡后随失衡结束清零 */
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
+	FGameplayAttributeData MaxDaze;
+
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Health)
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, MaxHealth)
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Attack)
@@ -76,6 +85,8 @@ public:
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, MaxEnergy)
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Decibel)
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, MaxDecibel)
+	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Daze)
+	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, MaxDaze)
 
 	/**
 	 * 属性即将变化时调用：在这里做范围裁剪。

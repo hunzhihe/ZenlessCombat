@@ -51,6 +51,9 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	// 战斗组件：攻击判定与伤害结算（保存到 UPROPERTY 成员，蓝图细节面板才认它是组件）
 	CombatComponent = CreateDefaultSubobject<UZCCombatComponent>(TEXT("CombatComponent"));
 
+	// 玩家暂不进入失衡状态（失衡值仍会累积，等玩家失衡表现/资源系统接入后再打开）
+	CombatComponent->bCanBeStaggered = false;
+
 	// 连招组件：驱动四段普攻的时间轴（前摇 / 判定 / 连招窗口 / 输入缓存）
 	ComboComponent = CreateDefaultSubobject<UZCComboComponent>(TEXT("ComboComponent"));
 

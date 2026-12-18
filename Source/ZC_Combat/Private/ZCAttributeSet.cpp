@@ -18,6 +18,7 @@
 #include "GameplayEffectExtension.h"
 #include "Engine/Engine.h"
 #include "ZCLogChannels.h"
+#include "ZCCombatComponent.h"
 #include "ZCGameplayTags.h"
 
 UZCAttributeSet::UZCAttributeSet()
@@ -32,6 +33,8 @@ UZCAttributeSet::UZCAttributeSet()
 	InitMaxEnergy(100.0f);
 	InitDecibel(0.0f);
 	InitMaxDecibel(3000.0f);
+	InitDaze(0.0f);
+	InitMaxDaze(100.0f);
 }
 
 void UZCAttributeSet::ClampAttribute(const FGameplayAttribute& Attribute, float& NewValue) const
@@ -68,6 +71,15 @@ void UZCAttributeSet::ClampAttribute(const FGameplayAttribute& Attribute, float&
 	{
 		NewValue = FMath::Max(NewValue, 1.0f);
 	}
+	else if (Attribute == GetDazeAttribute())
+	{
+		// 当前失衡值夹在 [0, MaxDaze]
+		NewValue = FMath::Clamp(NewValue, 0.0f, GetMaxDaze());
+	}
+	else if (Attribute == GetMaxDazeAttribute())
+	{
+		NewValue = FMath::Max(NewValue, 1.0f);
+	}
 }
 
 void UZCAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
@@ -80,8 +92,41 @@ void UZCAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallback
 {
 	Super::PostGameplayEffectExecute(Data);
 
-	// 只关心生命值变化：这里做最终裁剪、调试输出与死亡判定
-	if (Data.EvaluatedData.Attribute != GetHealthAttribute())
+	const FGameplayAttribute ChangedAttribute = Data.EvaluatedData.Attribute;
+
+	// ---------- 失衡值：累积到上限触发进入失衡（阶段四） ----------
+	if (ChangedAttribute == GetDazeAttribute())
+	{
+		// GE 结算后仍可能越界（PreAttributeChange 不写回 BaseValue），再裁一次
+		SetDaze(FMath::Clamp(GetDaze(), 0.0f, GetMaxDaze()));
+
+		UAbilitySystemComponent& TargetASC = Data.Target;
+		AActor* TargetAvatar = TargetASC.GetAvatarActor();
+		if (!TargetAvatar || GetDaze() < GetMaxDaze() - KINDA_SMALL_NUMBER)
+		{
+			return;
+		}
+
+		// 已死亡或已在失衡中不重复触发
+		if (TargetASC.HasMatchingGameplayTag(ZCGameplayTags::State_Dead)
+			|| TargetASC.HasMatchingGameplayTag(ZCGameplayTags::State_Staggered))
+		{
+			return;
+		}
+
+		// 是否进入失衡由目标自己的战斗组件决定（bCanBeStaggered：敌人开启，玩家暂关闭）
+		if (UZCCombatComponent* CombatComponent = TargetAvatar->FindComponentByClass<UZCCombatComponent>())
+		{
+			if (CombatComponent->bCanBeStaggered)
+			{
+				CombatComponent->EnterStaggered();
+			}
+		}
+		return;
+	}
+
+	// ---------- 生命值：最终裁剪、调试输出与死亡判定 ----------
+	if (ChangedAttribute != GetHealthAttribute())
 	{
 		return;
 	}

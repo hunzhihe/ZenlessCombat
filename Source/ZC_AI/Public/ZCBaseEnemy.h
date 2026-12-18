@@ -107,9 +107,17 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy", meta = (ClampMin = "0.0"))
 	float EnemyDefense = 4.0f;
 
-	/** 初始攻击力（写入攻击属性，出手伤害 = max(1, 攻击 - 目标防御)） */
+	/** 初始攻击力（写入攻击属性，出手按攻防公式结算） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy", meta = (ClampMin = "0.0"))
 	float EnemyAttack = 12.0f;
+
+	/** 初始失衡阈值 MaxDaze：失衡值累积到此进入失衡（默认 40，4 段普攻刚好打满） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy", meta = (ClampMin = "1.0"))
+	float EnemyMaxDaze = 40.0f;
+
+	/** 敌人攻击的失衡倍率：命中玩家累积 Daze = 攻方 Impact × 本值 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy|Attack", meta = (ClampMin = "0.0"))
+	float AttackDazeMultiplier = 1.0f;
 
 	// ---------------- 攻击模式 ----------------
 	/** 看到玩家并开始接近的最大距离（cm）；超出则原地待机 */

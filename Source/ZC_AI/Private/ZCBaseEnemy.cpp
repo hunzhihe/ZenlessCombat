@@ -27,6 +27,7 @@ AZCBaseEnemy::AZCBaseEnemy()
 	CombatComponent->ForwardOffset = 20.0f;
 	CombatComponent->AttackRange = 190.0f;
 	CombatComponent->AttackRadius = 30.0f;
+	CombatComponent->bCanBeStaggered = true;
 
 	// 攻击预警标：默认隐藏，前摇时显示（见 ShowWindupIndicator）
 	WindupIndicator = CreateDefaultSubobject<UTextRenderComponent>(TEXT("WindupIndicator"));
@@ -56,9 +57,11 @@ void AZCBaseEnemy::BeginPlay()
 	ASC->SetNumericAttributeBase(UZCAttributeSet::GetHealthAttribute(), EnemyMaxHealth);
 	ASC->SetNumericAttributeBase(UZCAttributeSet::GetDefenseAttribute(), EnemyDefense);
 	ASC->SetNumericAttributeBase(UZCAttributeSet::GetAttackAttribute(), EnemyAttack);
+	ASC->SetNumericAttributeBase(UZCAttributeSet::GetMaxDazeAttribute(), EnemyMaxDaze);
+	ASC->SetNumericAttributeBase(UZCAttributeSet::GetDazeAttribute(), 0.0f);
 
-	UE_LOG(LogZCAI, Log, TEXT("[敌人] %s 初始化完成：HP %.0f，攻击 %.0f，防御 %.0f"),
-		*GetName(), EnemyMaxHealth, EnemyAttack, EnemyDefense);
+	UE_LOG(LogZCAI, Log, TEXT("[敌人] %s 初始化完成：HP %.0f，攻击 %.0f，防御 %.0f，失衡阈值 %.0f"),
+		*GetName(), EnemyMaxHealth, EnemyAttack, EnemyDefense, EnemyMaxDaze);
 }
 
 void AZCBaseEnemy::Tick(float DeltaSeconds)
@@ -88,6 +91,21 @@ void AZCBaseEnemy::TickAttackStateMachine(float DeltaSeconds)
 		if (AttackState != EZCEnemyAttackState::Idle)
 		{
 			CancelWindup(TEXT("已死亡"));
+		}
+		return;
+	}
+
+	// 失衡：打断/暂停一切攻击行动（由自身 CombatComponent 计时恢复并清零失衡值）
+	if (ASC && ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Staggered))
+	{
+		if (AttackState == EZCEnemyAttackState::Windup)
+		{
+			CancelWindup(TEXT("失衡硬直"));
+		}
+		else if (AttackState != EZCEnemyAttackState::Idle)
+		{
+			AttackState = EZCEnemyAttackState::Idle;
+			StateTimer = 0.0f;
 		}
 		return;
 	}
@@ -201,7 +219,7 @@ void AZCBaseEnemy::ExecuteAttack()
 	EZCMeleeContactResult Result = EZCMeleeContactResult::Miss;
 	if (Target && IsValid(Target) && CombatComponent)
 	{
-		Result = CombatComponent->ResolveMeleeContact(Target, 1.0f);
+		Result = CombatComponent->ResolveMeleeContact(Target, 1.0f, AttackDazeMultiplier);
 	}
 
 	const TCHAR* ResultName = TEXT("落空");

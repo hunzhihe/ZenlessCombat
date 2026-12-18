@@ -64,6 +64,8 @@ namespace ZCGameplayTags
 	// ---------- SetByCaller 数据通道 ----------
 	/** 伤害数值通道，GameplayEffect 通过它读取本次伤害 */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage);
+	/** 失衡值增量通道（阶段四）：Daze GE 通过它读取本次累积的失衡值 */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Daze);
 
 	// ---------- 效果 / 表现 ----------
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Effect_Damage_Melee);
