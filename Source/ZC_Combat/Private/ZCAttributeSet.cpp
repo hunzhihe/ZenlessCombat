@@ -33,6 +33,8 @@ UZCAttributeSet::UZCAttributeSet()
 	InitMaxEnergy(100.0f);
 	InitDecibel(0.0f);
 	InitMaxDecibel(3000.0f);
+	InitSupportPoints(0.0f);
+	InitMaxSupportPoints(6.0f);
 	InitDaze(0.0f);
 	InitMaxDaze(100.0f);
 }
@@ -68,6 +70,15 @@ void UZCAttributeSet::ClampAttribute(const FGameplayAttribute& Attribute, float&
 		NewValue = FMath::Clamp(NewValue, 0.0f, GetMaxDecibel());
 	}
 	else if (Attribute == GetMaxDecibelAttribute())
+	{
+		NewValue = FMath::Max(NewValue, 1.0f);
+	}
+	else if (Attribute == GetSupportPointsAttribute())
+	{
+		// 支援点数：0 ~ 上限（默认 6），不自动回复
+		NewValue = FMath::Clamp(NewValue, 0.0f, GetMaxSupportPoints());
+	}
+	else if (Attribute == GetMaxSupportPointsAttribute())
 	{
 		NewValue = FMath::Max(NewValue, 1.0f);
 	}

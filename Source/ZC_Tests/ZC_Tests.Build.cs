@@ -22,6 +22,7 @@ public class ZC_Tests : ModuleRules
 			"GameplayTags",
 			"ZC_Core",
 			"ZC_Combat",
+			"ZC_Characters",
 			"ZC_AI",
 			// 失衡条表现层（Widget / 设置 / 组件）的 CDO 与纯逻辑测试
 			"ZC_UI"

@@ -30,8 +30,12 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Dodge);
 	/** 弹刀/招架技能（阶段三 T4-lite） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Parry);
+	/** 连携技（阶段四：重击失衡敌人后 QTE 触发） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_ChainAttack);
 
 	// ---------- 技能槽位（单键多动作按优先级选槽，参考 CodeZ 结构） ----------
+	/** 槽位：连携技 QTE（优先级最高） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_ChainAttack);
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_AssistFollowUp);
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_DodgeCounter);
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_DashAttack);
@@ -60,6 +64,10 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_EnemyWindup);
 	/** 失衡：失衡值累积满后进入（阶段四） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Staggered);
+	/** 连携技 QTE 窗口（重击失衡敌人后由攻击方持有，窗口内按攻击键触发连携） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_ChainAttackWindow);
+	/** 连携技释放中（无敌/锁定动作；闪避、弹刀、连招均被阻挡） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_ChainAttacking);
 
 	// ---------- SetByCaller 数据通道 ----------
 	/** 伤害数值通道，GameplayEffect 通过它读取本次伤害 */

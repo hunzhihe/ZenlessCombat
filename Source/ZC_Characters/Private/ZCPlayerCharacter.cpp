@@ -13,6 +13,7 @@
 #include "ZCPlayerCharacter.h"
 
 #include "Camera/CameraComponent.h"
+#include "Engine/Engine.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -26,6 +27,7 @@
 #include "InputModifiers.h"
 #include "ZCAttributeSet.h"
 #include "ZCAbilitySystemComponent.h"
+#include "ZCChainAttackAbility.h"
 #include "ZCComboAttackAbility.h"
 #include "ZCDodgeAbility.h"
 #include "ZCParryAbility.h"
@@ -54,13 +56,17 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	// 玩家暂不进入失衡状态（失衡值仍会累积，等玩家失衡表现/资源系统接入后再打开）
 	CombatComponent->bCanBeStaggered = false;
 
+	// 玩家命中自动积攒能量 / 喧响值（资源系统：阶段四）
+	CombatComponent->bGainResourcesOnHit = true;
+
 	// 连招组件：驱动四段普攻的时间轴（前摇 / 判定 / 连招窗口 / 输入缓存）
 	ComboComponent = CreateDefaultSubobject<UZCComboComponent>(TEXT("ComboComponent"));
 
-	// 默认授予连招与闪避技能；阶段一的测试技能保留在工程里，但不再授予
+	// 默认授予连招、闪避、弹刀、连携技；阶段一的测试技能保留在工程里，但不再授予
 	DefaultAbilities.Add(UZCComboAttackAbility::StaticClass());
 	DefaultAbilities.Add(UZCDodgeAbility::StaticClass());
 	DefaultAbilities.Add(UZCParryAbility::StaticClass());
+	DefaultAbilities.Add(UZCChainAttackAbility::StaticClass());
 
 }
 
@@ -78,6 +84,27 @@ void AZCPlayerCharacter::BeginPlay()
 
 	// 兜底：某些启动路径下 PawnClientRestart 早于输入子系统就绪
 	AddDefaultMappingContext();
+
+	// 连携 QTE 窗口提示（临时屏幕文字；后续由 CommonUI HUD 订阅同一事件）
+	if (CombatComponent)
+	{
+		CombatComponent->OnChainAttackWindowChanged.AddDynamic(this, &AZCPlayerCharacter::HandleChainAttackWindowChanged);
+	}
+}
+
+void AZCPlayerCharacter::HandleChainAttackWindowChanged(bool bOpen, AActor* Target)
+{
+	UE_LOG(LogZCCharacter, Log, TEXT("[连携] QTE 窗口%s（目标=%s）"),
+		bOpen ? TEXT("开启：按 左键 释放连携技") : TEXT("关闭"), Target ? *Target->GetName() : TEXT("无"));
+
+#if !UE_BUILD_SHIPPING
+	if (bOpen && GEngine)
+	{
+		const float Duration = CombatComponent ? CombatComponent->ChainAttackWindowDuration : 2.0f;
+		GEngine->AddOnScreenDebugMessage(-1, Duration, FColor::Orange,
+			TEXT("[连携] 失衡重击命中！按 左键 释放连携技"));
+	}
+#endif
 }
 
 void AZCPlayerCharacter::PawnClientRestart()
@@ -274,6 +301,12 @@ void AZCPlayerCharacter::HandleHitReceived(const FZCDamageInfo& DamageInfo, cons
 		UE_LOG(LogZCCharacter, Log, TEXT("[受击] %s 的连招被打断"), *GetName());
 	}
 
+	// 受击硬直打断未使用的连携 QTE 窗口，避免窗口残留
+	if (CombatComponent)
+	{
+		CombatComponent->CloseChainAttackWindow();
+	}
+
 	Super::HandleHitReceived(DamageInfo, HitDirection);
 }
 
@@ -347,6 +380,23 @@ void AZCPlayerCharacter::ZCToggleTrail()
 
 void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 {
+	// 连携技 QTE：重击失衡敌人后窗口开启，窗口内按攻击键优先触发连携（高于连招/闪避反击）
+	const bool bChainAttackAvailable = CombatComponent && CombatComponent->IsChainAttackWindowOpen();
+	if (bChainAttackAvailable)
+	{
+		LastAttackInputSlot = EZCAttackInputSlot::ChainAttack;
+
+		AActor* ChainTarget = CombatComponent->GetChainAttackTarget();
+		UE_LOG(LogZCCharacter, Log, TEXT("[输入] 左键 -> 槽位=ChainAttack（连携窗口开启，目标=%s）"),
+			ChainTarget ? *ChainTarget->GetName() : TEXT("未知"));
+
+		if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
+		{
+			ASC->TryActivateAbilityByClassSafe(UZCChainAttackAbility::StaticClass());
+		}
+		return;
+	}
+
 	// 连招进行中：这次按键交给连招组件（窗口内立即衔接，窗口前缓存），槽位固定为普攻
 	if (ComboComponent && ComboComponent->RequestNextAttack())
 	{
@@ -354,24 +404,25 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 		return;
 	}
 
-	// 不在连招中：按优先级选槽位（参考 CodeZ：单键多动作，靠标签/窗口状态判定）
+	// 不在连招中：按优先级选槽位（参考 CodeZ / 知乎拆解：连携 QTE > 支援追击 > 闪避反击 > 专属派生 > 冲刺攻击 > 普攻）
 	const bool bAssistFollowUpAvailable = false; // 阶段五：支援追击窗口（换人支援后开设）
 	const bool bDodgeCounterAvailable = CombatComponent && CombatComponent->IsDodgeCounterWindowOpen();
 	const bool bCharacterSpecificAvailable = false; // 后续角色专属派生（如艾莲派生组件接管）
 	const bool bDashAttackAvailable = false; // 后续冲刺攻击
 
 	LastAttackInputSlot = ZCResolveAttackInputSlot(
-		bAssistFollowUpAvailable, bDodgeCounterAvailable, bCharacterSpecificAvailable, bDashAttackAvailable);
+		bChainAttackAvailable, bAssistFollowUpAvailable, bDodgeCounterAvailable,
+		bCharacterSpecificAvailable, bDashAttackAvailable);
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 左键 -> 槽位=%s（支援=%d 闪避反击=%d 专属=%d 冲刺=%d）"),
+	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 左键 -> 槽位=%s（连携=%d 支援=%d 闪避反击=%d 专属=%d 冲刺=%d）"),
 		ZCAttackInputSlotToString(LastAttackInputSlot),
-		bAssistFollowUpAvailable ? 1 : 0, bDodgeCounterAvailable ? 1 : 0,
+		bChainAttackAvailable ? 1 : 0, bAssistFollowUpAvailable ? 1 : 0, bDodgeCounterAvailable ? 1 : 0,
 		bCharacterSpecificAvailable ? 1 : 0, bDashAttackAvailable ? 1 : 0);
 
 	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
 	if (ASC)
 	{
-		// 阶段三：普攻与闪避反击都复用连招技能（反击在技能起手时消耗反击窗口）
+		// 阶段四：普攻与闪避反击都复用连招技能（反击在技能起手时消耗反击窗口）
 		ASC->TryActivateAbilityByClassSafe(UZCComboAttackAbility::StaticClass());
 	}
 }

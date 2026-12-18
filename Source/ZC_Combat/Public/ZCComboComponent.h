@@ -85,6 +85,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ZC|Combo")
 	bool IsPlayingRecovery() const { return bInRecovery; }
 
+	/**
+	 * 当前段是否重击（阶段四连携触发条件）：
+	 *   - 本轮为闪避反击（整轮重击）
+	 *   - 段配置显式 bHeavyAttack
+	 *   - 连段最后一段（尾刀）默认视为重击（旧 DA_Combo_Anbi 未配 bHeavyAttack 时也成立）
+	 */
+	UFUNCTION(BlueprintPure, Category = "ZC|Combo")
+	bool IsCurrentSegmentHeavy() const;
+
+	/** 标记本轮连招为闪避反击（命中按重击处理；下轮起手/结束时自动清除） */
+	void MarkCurrentComboAsDodgeCounter();
+
 	// ---------------- 事件 ----------------
 	UPROPERTY(BlueprintAssignable, Category = "ZC|Combo")
 	FZCComboSegmentStartedSignature OnSegmentStarted;
@@ -195,6 +207,9 @@ protected:
 
 	/** 当前段的失衡倍率（无连招时返回 1） */
 	float GetCurrentDazeMultiplier() const;
+
+	/** 本轮连招是否来自闪避反击（整轮命中视为重击） */
+	bool bCurrentComboIsDodgeCounter = false;
 
 	/** 解析最终使用的段配置：优先资产，其次内置默认 */
 	TArray<FZCComboSegment> ResolveSegments() const;

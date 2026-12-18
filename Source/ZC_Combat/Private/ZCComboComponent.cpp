@@ -83,6 +83,35 @@ float UZCComboComponent::GetCurrentDazeMultiplier() const
 	return Segment ? FMath::Max(Segment->DazeMultiplier, 0.0f) : 1.0f;
 }
 
+bool UZCComboComponent::IsCurrentSegmentHeavy() const
+{
+	// 闪避反击整轮按重击处理（参考 ZZZ：闪避反击具重击效果）
+	if (bCurrentComboIsDodgeCounter)
+	{
+		return true;
+	}
+
+	const FZCComboSegment* Segment = Runtime.GetCurrentSegment();
+	if (!Segment)
+	{
+		return false;
+	}
+
+	if (Segment->bHeavyAttack)
+	{
+		return true;
+	}
+
+	// 尾刀默认重击：兼容旧 DA_Combo_Anbi 资产里没有序列化 bHeavyAttack 字段的情况
+	const int32 SegmentIndex = Runtime.GetCurrentSegmentIndex();
+	return SegmentIndex != INDEX_NONE && SegmentIndex == Runtime.GetSegmentCount() - 1;
+}
+
+void UZCComboComponent::MarkCurrentComboAsDodgeCounter()
+{
+	bCurrentComboIsDodgeCounter = true;
+}
+
 UZCCombatComponent* UZCComboComponent::GetCombatComponent()
 {
 	if (!CachedCombatComponent)
@@ -105,6 +134,9 @@ bool UZCComboComponent::StartCombo()
 		// 已在连招中：起手请求应当走 RequestNextAttack，这里直接拒绝，避免重置进度
 		return false;
 	}
+
+	// 新一轮连招：清掉上一轮"闪避反击"重击标记
+	bCurrentComboIsDodgeCounter = false;
 
 	const TArray<FZCComboSegment> Segments = ResolveSegments();
 	if (!Runtime.Start(Segments, ChainMode))
@@ -180,6 +212,7 @@ void UZCComboComponent::FinishCombo(bool bBroadcast)
 
 	Runtime.Stop();
 	SetComponentTickEnabled(false);
+	bCurrentComboIsDodgeCounter = false;
 
 	if (bBroadcast)
 	{
@@ -222,21 +255,24 @@ void UZCComboComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 
 		if (CombatComponent)
 		{
+			// 重击标记：尾刀/显式标记/闪避反击命中失衡敌人时由 CombatComponent 转入连携判定
+			const bool bHeavy = IsCurrentSegmentHeavy();
+
 			if (Runtime.IsTraceWindowOpen())
 			{
-				CombatComponent->BeginMeleeTrace(Events.HitDamageMultiplier, GetCurrentDazeMultiplier());
+				CombatComponent->BeginMeleeTrace(Events.HitDamageMultiplier, GetCurrentDazeMultiplier(), bHeavy);
 
 				if (bLogComboState)
 				{
-					UE_LOG(LogZCCombat, Log, TEXT("[连招] 第 %d 段判定窗口打开（倍率 %.2f），开始逐帧扫掠"),
-						SegmentIndex + 1, Events.HitDamageMultiplier);
+					UE_LOG(LogZCCombat, Log, TEXT("[连招] 第 %d 段判定窗口打开（倍率 %.2f，重击=%d），开始逐帧扫掠"),
+						SegmentIndex + 1, Events.HitDamageMultiplier, bHeavy ? 1 : 0);
 				}
 			}
 			else
 			{
 				// 帧卡顿把整个判定窗口跳过（例如加载抖动一帧 60ms+）：
 				// 退化成单次扫掠，宁可判定粗一点，也不能整段丢失伤害
-				const int32 FallbackHits = CombatComponent->PerformMeleeAttack(Events.HitDamageMultiplier, GetCurrentDazeMultiplier());
+				const int32 FallbackHits = CombatComponent->PerformMeleeAttack(Events.HitDamageMultiplier, GetCurrentDazeMultiplier(), bHeavy);
 
 				UE_LOG(LogZCCombat, Warning,
 					TEXT("[连招] 第 %d 段判定窗口被跳帧跳过（本帧 %.1f ms），退化为单次扫掠，命中 %d 个目标"),
@@ -257,7 +293,7 @@ void UZCComboComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 			// 窗口在但尚未开启记录（例如上一帧刚好换段）：补一次开启
 			if (!CombatComponent->IsMeleeTraceActive())
 			{
-				CombatComponent->BeginMeleeTrace(GetCurrentDamageMultiplier(), GetCurrentDazeMultiplier());
+				CombatComponent->BeginMeleeTrace(GetCurrentDamageMultiplier(), GetCurrentDazeMultiplier(), IsCurrentSegmentHeavy());
 			}
 
 			const int32 HitCount = CombatComponent->TickMeleeTrace(DeltaTime);

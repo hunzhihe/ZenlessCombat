@@ -39,7 +39,7 @@ void AZCGameMode::StartPlay()
 	if (GEngine)
 	{
 		GEngine->AddOnScreenDebugMessage(-1, 10.0f, FColor::Cyan,
-			TEXT("[ZC 阶段二] WASD 移动 / 鼠标转视角 / 空格跳跃 / 左键连按四段普攻"));
+			TEXT("[ZC 阶段四] WASD 移动 / 左键 连招·连携 / 左Shift 闪避 / Q,E 弹刀 | 普攻打满失衡后重击→按左键 连携技"));
 	}
 #endif
 }

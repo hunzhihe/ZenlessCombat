@@ -67,6 +67,16 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
 	FGameplayAttributeData MaxDecibel;
 
+	/**
+	 * 支援点数（参考 ZZZ / CodeZ：队伍共享资源，上限 6，不自动回复）。
+	 * 阶段四单角色：暂存在玩家属性集上；连携技回复 +1；阶段五换人/极限支援时消耗。
+	 */
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
+	FGameplayAttributeData SupportPoints;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
+	FGameplayAttributeData MaxSupportPoints;
+
 	// ---------------- 失衡（阶段四） ----------------
 	/** 当前失衡值：每次命中累积 Impact × DazeMultiplier，达到 MaxDaze 进入失衡 */
 	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
@@ -85,6 +95,8 @@ public:
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, MaxEnergy)
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Decibel)
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, MaxDecibel)
+	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, SupportPoints)
+	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, MaxSupportPoints)
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Daze)
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, MaxDaze)
 

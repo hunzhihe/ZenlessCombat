@@ -64,11 +64,13 @@ enum class EZCMeleeContactResult : uint8
 
 /**
  * 单攻击键对应的技能槽位；枚举顺序即优先级（越靠前越优先）。
- * 参考 CodeZ：支援追击 > 闪避反击 > 角色专属派生 > 冲刺攻击 > 普通攻击。
+ * 参考 CodeZ / 知乎《绝区零》拆解：连携技 QTE > 支援追击 > 闪避反击 > 角色专属派生 > 冲刺攻击 > 普通攻击。
  */
 UENUM(BlueprintType)
 enum class EZCAttackInputSlot : uint8
 {
+	/** 连携技 QTE：重击失衡敌人后窗口内按攻击键（阶段四） */
+	ChainAttack			UMETA(DisplayName = "连携技"),
 	AssistFollowUp		UMETA(DisplayName = "支援追击"),
 	DodgeCounter		UMETA(DisplayName = "闪避反击"),
 	CharacterSpecific	UMETA(DisplayName = "角色专属派生"),
@@ -81,11 +83,16 @@ enum class EZCAttackInputSlot : uint8
  * 尚未实现的槽位传 false；后续接入特殊技/支援追击时只改输入处理里的可用性判断。
  */
 inline EZCAttackInputSlot ZCResolveAttackInputSlot(
+	bool bChainAttackAvailable,
 	bool bAssistFollowUpAvailable,
 	bool bDodgeCounterAvailable,
 	bool bCharacterSpecificAvailable,
 	bool bDashAttackAvailable)
 {
+	if (bChainAttackAvailable)
+	{
+		return EZCAttackInputSlot::ChainAttack;
+	}
 	if (bAssistFollowUpAvailable)
 	{
 		return EZCAttackInputSlot::AssistFollowUp;
@@ -110,12 +117,19 @@ inline const TCHAR* ZCAttackInputSlotToString(EZCAttackInputSlot Slot)
 {
 	switch (Slot)
 	{
+	case EZCAttackInputSlot::ChainAttack:		return TEXT("ChainAttack");
 	case EZCAttackInputSlot::AssistFollowUp:	return TEXT("AssistFollowUp");
 	case EZCAttackInputSlot::DodgeCounter:		return TEXT("DodgeCounter");
 	case EZCAttackInputSlot::CharacterSpecific:	return TEXT("CharacterSpecific");
 	case EZCAttackInputSlot::DashAttack:		return TEXT("DashAttack");
 	default:									return TEXT("NormalAttack");
 	}
+}
+
+/** 纯逻辑：资源增量裁剪（能量 / 喧响值 / 支援点共用）：Current + Delta 夹在 [0, MaxValue] */
+inline float ZCApplyResourceGain(float Current, float Delta, float MaxValue)
+{
+	return FMath::Clamp(Current + Delta, 0.0f, FMath::Max(MaxValue, 0.0f));
 }
 
 /**
@@ -151,4 +165,8 @@ struct ZC_CORE_API FZCDamageInfo
 	/** 本次命中累积的失衡值（= 攻方 Impact × DazeMultiplier；0 表示不结算失衡链路） */
 	UPROPERTY(BlueprintReadWrite, Category = "ZC|Combat")
 	float DazeDamage = 0.0f;
+
+	/** 是否重击（阶段四）：重击命中失衡中的敌人会触发连携技 QTE 窗口 */
+	UPROPERTY(BlueprintReadWrite, Category = "ZC|Combat")
+	bool bHeavyAttack = false;
 };

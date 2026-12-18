@@ -83,6 +83,10 @@ protected:
 	/** 弹刀/格挡（Q 或 E）：T4 接入弹刀技能，当前仅记录 */
 	void Input_ParryStarted(const FInputActionValue& Value);
 
+	/** 连携 QTE 窗口变化：临时屏幕提示（正式 HUD 接入后由 CommonUI 订阅同一事件） */
+	UFUNCTION()
+	void HandleChainAttackWindowChanged(bool bOpen, AActor* Target);
+
 	/** 运行时构造输入资产（阶段一临时方案，见类注释） */
 	void CreateRuntimeInputAssets();
 

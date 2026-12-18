@@ -71,6 +71,13 @@ struct ZC_COMBAT_API FZCComboSegment
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo", meta = (ClampMin = "0.0"))
 	float DazeMultiplier = 1.0f;
 
+	/**
+	 * 本段是否重击（阶段四连携）：重击命中"失衡中"的敌人会打开连携技 QTE 窗口。
+	 * 除显式标记外，连段最后一段（尾刀）默认视为重击（见 UZCComboComponent::IsCurrentSegmentHeavy）。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo")
+	bool bHeavyAttack = false;
+
 	/** 本段对应的蒙太奇（每段独立蒙太奇模式下使用） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combo")
 	TSoftObjectPtr<UAnimMontage> Montage;

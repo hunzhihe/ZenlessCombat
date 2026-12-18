@@ -28,6 +28,9 @@ AZCBaseEnemy::AZCBaseEnemy()
 	CombatComponent->AttackRange = 190.0f;
 	CombatComponent->AttackRadius = 30.0f;
 	CombatComponent->bCanBeStaggered = true;
+	// 敌人不触发连携 QTE、命中也不积攒玩家资源（资源归属玩家侧）
+	CombatComponent->bCanTriggerChainAttack = false;
+	CombatComponent->bGainResourcesOnHit = false;
 
 	// 攻击预警标：默认隐藏，前摇时显示（见 ShowWindupIndicator）
 	WindupIndicator = CreateDefaultSubobject<UTextRenderComponent>(TEXT("WindupIndicator"));

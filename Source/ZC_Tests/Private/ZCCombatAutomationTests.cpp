@@ -42,6 +42,8 @@ bool FZCAttributeSetDefaultsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("能量上限 100"), AttributeSet->GetMaxEnergy(), 100.0f);
 	TestEqual(TEXT("初始喧响值 0"), AttributeSet->GetDecibel(), 0.0f);
 	TestEqual(TEXT("喧响值上限 3000"), AttributeSet->GetMaxDecibel(), 3000.0f);
+	TestEqual(TEXT("初始支援点数 0"), AttributeSet->GetSupportPoints(), 0.0f);
+	TestEqual(TEXT("支援点数上限 6（队伍共享，参考 CodeZ/ZZZ）"), AttributeSet->GetMaxSupportPoints(), 6.0f);
 
 	// 阶段四失衡属性
 	TestEqual(TEXT("初始失衡值 0"), AttributeSet->GetDaze(), 0.0f);

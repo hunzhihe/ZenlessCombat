@@ -10,7 +10,7 @@ namespace
 	 */
 	FZCComboSegment MakeSegment(
 		float InPlayRatio, float InHitRatio, float InWindowStart, float InWindowEnd,
-		float InFallbackDuration, float InMultiplier, float InDazeMultiplier = 1.0f)
+		float InFallbackDuration, float InMultiplier, float InDazeMultiplier = 1.0f, bool bInHeavyAttack = false)
 	{
 		FZCComboSegment Segment;
 		Segment.PlayRatio = InPlayRatio;
@@ -20,6 +20,7 @@ namespace
 		Segment.FallbackDuration = InFallbackDuration;
 		Segment.DamageMultiplier = InMultiplier;
 		Segment.DazeMultiplier = InDazeMultiplier;
+		Segment.bHeavyAttack = bInHeavyAttack;
 		return Segment;
 	}
 }
@@ -38,8 +39,8 @@ TArray<FZCComboSegment> UZCComboDataAsset::MakeDefaultCombo()
 	Segments.Add(MakeSegment(0.65f, 0.32f, 0.38f, 0.95f, 0.42f, 1.1f, 1.2f));
 	// 第 3 段：开始变重，倍率 1.25
 	Segments.Add(MakeSegment(0.75f, 0.35f, 0.42f, 0.95f, 0.50f, 1.25f, 1.5f));
-	// 第 4 段：收尾最重，倍率 1.6；允许播到 80%，收招留一点余量
-	Segments.Add(MakeSegment(0.80f, 0.38f, 0.45f, 0.98f, 0.72f, 1.6f, 2.0f));
+	// 第 4 段：收尾最重，倍率 1.6；允许播到 80%，收招留一点余量；尾刀重击（可触发连携 QTE）
+	Segments.Add(MakeSegment(0.80f, 0.38f, 0.45f, 0.98f, 0.72f, 1.6f, 2.0f, true));
 
 	return Segments;
 }

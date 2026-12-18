@@ -23,8 +23,9 @@ UZCComboAttackAbility::UZCComboAttackAbility()
 	AssetTags.AddTag(ZCGameplayTags::Ability_Slot_DodgeCounter);
 	SetAssetTags(AssetTags);
 
-	// 死亡状态下不可起手
+	// 死亡 / 连携技释放中不可起手（连携为无敌锁定动作）
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Dead);
+	ActivationBlockedTags.AddTag(ZCGameplayTags::State_ChainAttacking);
 
 	// 激活期间自动带上"攻击中"，用于互斥（闪避、受击打断可据此实现）
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_Attacking);
@@ -56,10 +57,13 @@ void UZCComboAttackAbility::ActivateAbility(
 	ComboComponent = FoundComponent;
 
 	// 完美闪避后的反击窗口内按攻击键：本次起手按"闪避反击"处理（动作用普攻第 1 段）
+	bool bDodgeCounterTriggered = false;
 	if (UZCCombatComponent* CombatComponent = AvatarActor->FindComponentByClass<UZCCombatComponent>())
 	{
 		if (CombatComponent->ConsumeDodgeCounterWindow())
 		{
+			bDodgeCounterTriggered = true;
+
 			// 若闪避还在播：取消闪避技能（其 EndAbility 会清掉无敌/完美窗口并停掉闪避蒙太奇）
 			if (UZCAbilitySystemComponent* ASC = Cast<UZCAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo()))
 			{
@@ -79,6 +83,12 @@ void UZCComboAttackAbility::ActivateAbility(
 		UE_LOG(LogZCCombat, Warning, TEXT("[连招技能] 起手失败（可能已在连招中或未配置段）"));
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
+	}
+
+	// 闪避反击具重击效果：整轮命中按重击结算（命中失衡敌人可触发连携 QTE）
+	if (bDodgeCounterTriggered)
+	{
+		ComboComponent->MarkCurrentComboAsDodgeCounter();
 	}
 
 	// 技能保持激活直到连招结束：这样 State.Attacking 会覆盖整个连招过程

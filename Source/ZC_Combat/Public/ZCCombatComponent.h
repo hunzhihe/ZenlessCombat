@@ -26,6 +26,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCStaggerStateChangedSignature, boo
 /** 失衡条视图数据更新（Daze/MaxDaze 变化、进入/退出失衡时广播；头顶条 / 未来 HUD 订阅） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCStaggerBarUpdatedSignature, const FZCStaggerBarViewData&, ViewData);
 
+/** 连携技 QTE 窗口变化（true=打开提示，false=关闭/超时/已消耗；HUD 提示与表现层订阅） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FZCChainAttackWindowChangedSignature, bool, bOpen, AActor*, Target);
+
 /**
  * 战斗组件：挂在角色身上，负责"一次攻击从判定到结算"的完整流程。
  *
@@ -54,7 +57,7 @@ public:
 	 * @return 命中并完成结算的目标数量
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
-	int32 PerformMeleeAttack(float DamageMultiplier = 1.0f, float DazeMultiplier = 1.0f);
+	int32 PerformMeleeAttack(float DamageMultiplier = 1.0f, float DazeMultiplier = 1.0f, bool bHeavyAttack = false);
 
 	/**
 	 * 接触点确认：只对传入的锁定目标做一次近战结算（敌人攻击使用；玩家仍走 PerformMeleeAttack 扫掠）。
@@ -63,11 +66,19 @@ public:
 	 * 这样"起手锁目标、接触帧才定结果"：前摇期间玩家仍可用闪避/招架/走位改变结果。
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
-	EZCMeleeContactResult ResolveMeleeContact(AActor* TargetActor, float DamageMultiplier = 1.0f, float DazeMultiplier = 1.0f);
+	EZCMeleeContactResult ResolveMeleeContact(AActor* TargetActor, float DamageMultiplier = 1.0f, float DazeMultiplier = 1.0f, bool bHeavyAttack = false);
 
 	/** 对单个目标结算一次伤害，返回是否成功（目标没有 ASC 时失败） */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
 	bool ApplyDamageToActor(AActor* TargetActor, const FZCDamageInfo& DamageInfo);
+
+	/**
+	 * 对指定目标直接结算一次重击（跳过几何扫掠，锁定目标有效即可）。
+	 * 供连携技等 QTE 招式使用：命中失衡目标时照常走攻防公式 × 失衡易伤并累积失衡值；
+	 * 防御状态归类（死亡/招架/无敌帧）与普通命中一致。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
+	bool PerformLockedHeavyStrike(AActor* TargetActor, float DamageMultiplier = 1.0f, float DazeMultiplier = 1.0f);
 
 	// ---------------- 防御侧（闪避 / 完美闪避） ----------------
 	/**
@@ -120,7 +131,7 @@ public:
 	 * 避免"一次扫掠"在快速挥刀时漏掉细长/高速目标。
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
-	void BeginMeleeTrace(float DamageMultiplier = 1.0f, float DazeMultiplier = 1.0f);
+	void BeginMeleeTrace(float DamageMultiplier = 1.0f, float DazeMultiplier = 1.0f, bool bHeavyAttack = false);
 
 	/**
 	 * 逐帧推进判定：从上一采样点扫到当前武器位置，对新命中的目标结算伤害。
@@ -203,6 +214,74 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "ZC|Stagger")
 	FZCStaggerBarUpdatedSignature OnStaggerBarUpdated;
 
+	// ---------------- 连携技（阶段四：重击失衡敌人 → QTE 窗口 → 连携技） ----------------
+	/** 连携技 QTE 窗口时长（秒）：重击命中失衡敌人后，在此时间内按攻击键触发连携 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|ChainAttack", meta = (ClampMin = "0.1"))
+	float ChainAttackWindowDuration = 2.0f;
+
+	/** 是否可由自己的重击触发连携窗口（玩家开启；敌人关闭） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|ChainAttack")
+	bool bCanTriggerChainAttack = true;
+
+	/** 作为被连携目标时，每次失衡期间可被触发连携技的上限（参考 ZZZ：普通 1 / 精英 2 / 首领 3） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|ChainAttack", meta = (ClampMin = "0"))
+	int32 MaxChainAttacksPerStagger = 1;
+
+	/** 连携窗口是否开启（HUD 可据此显示 QTE 提示） */
+	UFUNCTION(BlueprintPure, Category = "ZC|ChainAttack")
+	bool IsChainAttackWindowOpen() const { return bChainAttackWindowOpen; }
+
+	/** 当前连携窗口指向的敌人 */
+	UFUNCTION(BlueprintPure, Category = "ZC|ChainAttack")
+	AActor* GetChainAttackTarget() const { return ChainAttackTarget.Get(); }
+
+	/** 连携窗口状态变化（QTE 提示 UI / 表现层订阅） */
+	UPROPERTY(BlueprintAssignable, Category = "ZC|ChainAttack")
+	FZCChainAttackWindowChangedSignature OnChainAttackWindowChanged;
+
+	/**
+	 * 被重击命中且自身处于失衡时由攻击方调用（ApplyDamageToActor 内部触发）：
+	 * 若本轮连携次数未用尽 → 请求打开攻击方的连携窗口。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|ChainAttack")
+	void NotifyHeavyHitWhileStaggered(AActor* Attacker);
+
+	/** 打开连携窗口（攻击方侧）；已为同一目标开启时返回 false */
+	UFUNCTION(BlueprintCallable, Category = "ZC|ChainAttack")
+	bool TryOpenChainAttackWindow(AActor* Target);
+
+	/** 消耗连携窗口并返回目标 Actor（关闭窗口/清标签/停计时；无窗口返回 nullptr） */
+	UFUNCTION(BlueprintCallable, Category = "ZC|ChainAttack")
+	AActor* ConsumeChainAttackWindow();
+
+	/** 关闭连携窗口（超时/打断/放弃） */
+	UFUNCTION(BlueprintCallable, Category = "ZC|ChainAttack")
+	void CloseChainAttackWindow();
+
+	/** 消耗一次本轮失衡的连携次数（连携技开始时由技能调用；未失衡/次数用尽返回 false） */
+	UFUNCTION(BlueprintCallable, Category = "ZC|ChainAttack")
+	bool ConsumeChainAttackCharge();
+
+	/** 纯逻辑：能否为一次重击打开连携窗口（目标失衡中且本轮连携次数未用尽） */
+	static bool CanOpenChainAttackOnStaggered(bool bTargetStaggered, int32 InChainsUsedThisStagger, int32 InMaxChainsPerStagger);
+
+	// ---------------- 命中资源获取（阶段四：能量 / 喧响值 / 支援点） ----------------
+	/** 命中时是否自动获得能量/喧响值（玩家开启；敌人保持 false，避免占资源与刷日志） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combat|Resources")
+	bool bGainResourcesOnHit = false;
+
+	/** 每次近战命中获得的能量（参考 ZZZ：普攻高效积攒能量） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combat|Resources", meta = (ClampMin = "0.0"))
+	float EnergyGainPerHit = 3.0f;
+
+	/** 每次近战命中获得的喧响值（全队共享资源，终结技释放依据） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combat|Resources", meta = (ClampMin = "0.0"))
+	float DecibelGainPerHit = 20.0f;
+
+	/** 发放资源（能量 / 喧响值 / 支援点）：按属性上限裁剪并输出 [资源] 日志 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat|Resources")
+	void GrantResources(float EnergyDelta, float DecibelDelta, float SupportPointDelta);
+
 	/**
 	 * 纯逻辑：受击方防御判定归类，优先级 死亡 > 招架窗口 > 无敌帧 > 正常命中。
 	 * ApplyDamageToActor 的唯一分流入口；抽成静态函数便于自动化测试锁住优先级。
@@ -262,7 +341,14 @@ protected:
 	TObjectPtr<UZCMeleeTraceComponent> MeleeTrace;
 
 	/** 对本帧收集到的目标批量结算，返回成功数 */
-	int32 ApplyDamageToTargets(const TArray<AActor*>& Targets, float DamageMultiplier, float DazeMultiplier);
+	int32 ApplyDamageToTargets(const TArray<AActor*>& Targets, float DamageMultiplier, float DazeMultiplier, bool bHeavyAttack);
+
+	/**
+	 * 防御归类 + 命中结算公共实现（不做几何扫掠）：
+	 * 死亡/招架/无敌帧按归类丢弃或触发回调，否则按攻防公式 × 失衡易伤 × 倍率结算并受击。
+	 * ResolveMeleeContact（先几何）与 PerformLockedHeavyStrike（锁目标）共用。
+	 */
+	EZCMeleeContactResult ResolveDefensedHit(AActor* TargetActor, float DamageMultiplier, float DazeMultiplier, bool bHeavyAttack);
 
 	/** 解析本次使用的采样 Socket 名（手动列表优先，否则按前缀自动收集并按名字排序） */
 	void ResolveWeaponSocketNames(TArray<FName>& OutNames) const;
@@ -289,6 +375,9 @@ protected:
 
 	/** 本次持续判定的失衡倍率（命中时 Daze 增量 = Impact × 本值） */
 	float CurrentTraceDazeMultiplier = 1.0f;
+
+	/** 本次持续判定是否重击（命中失衡目标时触发连携判定） */
+	bool bCurrentTraceHeavyAttack = false;
 
 	/** 本次判定窗口内的采样帧数（用于日志核对轨迹是否真的在动） */
 	int32 TraceSampleCount = 0;
@@ -320,6 +409,22 @@ protected:
 
 	/** 广播当前失衡条视图数据（OnStaggerBarUpdated） */
 	void BroadcastStaggerBarUpdated();
+
+	// ---------------- 连携技内部状态 ----------------
+	/** QTE 窗口是否开启（攻击方侧） */
+	bool bChainAttackWindowOpen = false;
+
+	/** 当前 QTE 窗口目标（攻击方侧） */
+	TWeakObjectPtr<AActor> ChainAttackTarget;
+
+	/** QTE 窗口超时计时 */
+	FTimerHandle ChainAttackWindowTimerHandle;
+
+	/** 本轮失衡已消耗的连携次数（受击方侧；进入失衡时清零） */
+	int32 ChainAttacksUsedThisStagger = 0;
+
+	/** QTE 窗口超时回调：关闭窗口并记日志 */
+	void HandleChainAttackWindowTimeout();
 
 	/** 本次窗口是否已就"刀身不随动画移动→降级全长度扫掠"告警过 */
 	bool bWarnedStaticWeapon = false;

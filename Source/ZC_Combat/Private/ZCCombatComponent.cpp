@@ -68,6 +68,11 @@ void UZCCombatComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		CachedASC->GetGameplayAttributeValueChangeDelegate(UZCAttributeSet::GetMaxDazeAttribute()).RemoveAll(this);
 	}
 
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ChainAttackWindowTimerHandle);
+	}
+
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -146,7 +151,7 @@ EZCDodgeOutcome UZCCombatComponent::ClassifyDodgeOutcome(bool bInPerfectWindow)
 	return bInPerfectWindow ? EZCDodgeOutcome::PerfectDodge : EZCDodgeOutcome::NormalBlock;
 }
 
-int32 UZCCombatComponent::PerformMeleeAttack(float DamageMultiplier, float DazeMultiplier)
+int32 UZCCombatComponent::PerformMeleeAttack(float DamageMultiplier, float DazeMultiplier, bool bHeavyAttack)
 {
 	AActor* Owner = GetOwner();
 	if (!Owner || !MeleeTrace)
@@ -162,7 +167,7 @@ int32 UZCCombatComponent::PerformMeleeAttack(float DamageMultiplier, float DazeM
 	const FVector End = Start + Forward * FMath::Max(AttackRange, 1.0f);
 
 	const TArray<AActor*> Targets = MeleeTrace->SweepOnce(Start, End, AttackRadius, Owner);
-	const int32 HitCount = ApplyDamageToTargets(Targets, DamageMultiplier, DazeMultiplier);
+	const int32 HitCount = ApplyDamageToTargets(Targets, DamageMultiplier, DazeMultiplier, bHeavyAttack);
 
 	UE_LOG(LogZCCombat, Log, TEXT("[Attack] %s 执行单次近战判定（范围 %.0f），命中 %d 个目标"),
 		*Owner->GetName(), AttackRange, HitCount);
@@ -186,7 +191,7 @@ void UZCCombatComponent::LogWeaponPoints(const TCHAR* Stage) const
 }
 #endif
 
-void UZCCombatComponent::BeginMeleeTrace(float DamageMultiplier, float DazeMultiplier)
+void UZCCombatComponent::BeginMeleeTrace(float DamageMultiplier, float DazeMultiplier, bool bHeavyAttack)
 {
 	if (!MeleeTrace)
 	{
@@ -197,6 +202,7 @@ void UZCCombatComponent::BeginMeleeTrace(float DamageMultiplier, float DazeMulti
 	MeleeTrace->ResetHitCache();
 	CurrentTraceMultiplier = FMath::Max(DamageMultiplier, 0.0f);
 	CurrentTraceDazeMultiplier = FMath::Max(DazeMultiplier, 0.0f);
+	bCurrentTraceHeavyAttack = bHeavyAttack;
 
 	ResolveWeaponPoints(FirstWeaponPoints);
 	LastWeaponPoints = FirstWeaponPoints;
@@ -360,7 +366,7 @@ int32 UZCCombatComponent::TickMeleeTrace(float DeltaTime)
 		UE_LOG(LogZCCombat, Verbose, TEXT("[Trace] 扫掠命中 %s"), Target ? *Target->GetName() : TEXT("无效"));
 	}
 
-	const int32 HitCount = ApplyDamageToTargets(Targets, CurrentTraceMultiplier, CurrentTraceDazeMultiplier);
+	const int32 HitCount = ApplyDamageToTargets(Targets, CurrentTraceMultiplier, CurrentTraceDazeMultiplier, bCurrentTraceHeavyAttack);
 	if (HitCount > 0)
 	{
 		UE_LOG(LogZCCombat, Verbose, TEXT("[Trace] 本帧新增命中 %d 个目标"), HitCount);
@@ -487,7 +493,7 @@ FVector UZCCombatComponent::ComputeFallbackTracePoint() const
 	return Owner->GetActorLocation() + Owner->GetActorForwardVector() * ForwardOffset;
 }
 
-int32 UZCCombatComponent::ApplyDamageToTargets(const TArray<AActor*>& Targets, float DamageMultiplier, float DazeMultiplier)
+int32 UZCCombatComponent::ApplyDamageToTargets(const TArray<AActor*>& Targets, float DamageMultiplier, float DazeMultiplier, bool bHeavyAttack)
 {
 	// 攻方攻击力 / 失衡强度（Impact）
 	const UZCAttributeSet* OwnerAttributes = GetOwnerAttributeSet();
@@ -532,6 +538,7 @@ int32 UZCCombatComponent::ApplyDamageToTargets(const TArray<AActor*>& Targets, f
 		DamageInfo.SourceActor = GetOwner();
 		DamageInfo.bCritical = false;
 		DamageInfo.DazeDamage = ComputeDazeDelta(AttackerImpact, DazeMultiplier);
+		DamageInfo.bHeavyAttack = bHeavyAttack;
 
 		if (ApplyDamageToActor(Target, DamageInfo))
 		{
@@ -649,6 +656,21 @@ bool UZCCombatComponent::ApplyDamageToActor(AActor* TargetActor, const FZCDamage
 		Reactor->HandleHitReceived(DamageInfo, HitDirection);
 	}
 
+	// 重击命中失衡目标：通知受击方转入连携判定（由它打开攻击方的 QTE 窗口）
+	if (DamageInfo.bHeavyAttack)
+	{
+		if (UZCCombatComponent* TargetCombat = TargetActor->FindComponentByClass<UZCCombatComponent>())
+		{
+			TargetCombat->NotifyHeavyHitWhileStaggered(GetOwner());
+		}
+	}
+
+	// 命中资源：普攻等命中自动积攒能量 / 喧响值（玩家在角色构造里开启；敌人保持关闭）
+	if (bGainResourcesOnHit)
+	{
+		GrantResources(EnergyGainPerHit, DecibelGainPerHit, 0.0f);
+	}
+
 	UE_LOG(LogZCCombat, Verbose, TEXT("[Damage] %s → %s：%.1f 点 %s伤害"),
 		*GetOwner()->GetName(), *TargetActor->GetName(), DamageInfo.Damage,
 		DamageInfo.DamageType == EZCDamageType::Melee ? TEXT("近战") : TEXT("其他"));
@@ -660,7 +682,7 @@ bool UZCCombatComponent::ApplyDamageToActor(AActor* TargetActor, const FZCDamage
 // 接触点确认（敌人攻击：锁定单目标）
 // ---------------------------------------------------------------------------
 
-EZCMeleeContactResult UZCCombatComponent::ResolveMeleeContact(AActor* TargetActor, float DamageMultiplier, float DazeMultiplier)
+EZCMeleeContactResult UZCCombatComponent::ResolveMeleeContact(AActor* TargetActor, float DamageMultiplier, float DazeMultiplier, bool bHeavyAttack)
 {
 	AActor* Owner = GetOwner();
 	if (!Owner || !TargetActor || !IsValid(TargetActor) || !MeleeTrace)
@@ -668,7 +690,7 @@ EZCMeleeContactResult UZCCombatComponent::ResolveMeleeContact(AActor* TargetActo
 		return EZCMeleeContactResult::Miss;
 	}
 
-	// 1) 几何判定：锁定目标必须落在本次武器扫掠范围内，否则视为落空（走位闪开）
+	// 几何判定：锁定目标必须落在本次武器扫掠范围内，否则视为落空（走位闪开）
 	MeleeTrace->ResetHitCache();
 	const FVector Forward = Owner->GetActorForwardVector();
 	const FVector Start = Owner->GetActorLocation() + Forward * ForwardOffset;
@@ -679,7 +701,24 @@ EZCMeleeContactResult UZCCombatComponent::ResolveMeleeContact(AActor* TargetActo
 		return EZCMeleeContactResult::Miss;
 	}
 
-	// 2) 防御状态归类：死亡 > 招架 > 无敌帧 > 命中（顺序与 ApplyDamageToActor 相同）
+	return ResolveDefensedHit(TargetActor, DamageMultiplier, DazeMultiplier, bHeavyAttack);
+}
+
+bool UZCCombatComponent::PerformLockedHeavyStrike(AActor* TargetActor, float DamageMultiplier, float DazeMultiplier)
+{
+	// 连携技等 QTE 招式：目标已锁定，不做几何扫掠（根运动位移允许穿过目标）
+	return ResolveDefensedHit(TargetActor, DamageMultiplier, DazeMultiplier, true) == EZCMeleeContactResult::Hit;
+}
+
+EZCMeleeContactResult UZCCombatComponent::ResolveDefensedHit(AActor* TargetActor, float DamageMultiplier, float DazeMultiplier, bool bHeavyAttack)
+{
+	AActor* Owner = GetOwner();
+	if (!Owner || !TargetActor || !IsValid(TargetActor))
+	{
+		return EZCMeleeContactResult::Miss;
+	}
+
+	// 防御状态归类：死亡 > 招架 > 无敌帧 > 命中（顺序与 ApplyDamageToActor 相同）
 	UZCAbilitySystemComponent* SourceASC = GetOwnerASC();
 	UZCCombatComponent* TargetCombat = TargetActor->FindComponentByClass<UZCCombatComponent>();
 	const IAbilitySystemInterface* TargetASI = Cast<IAbilitySystemInterface>(TargetActor);
@@ -711,7 +750,7 @@ EZCMeleeContactResult UZCCombatComponent::ResolveMeleeContact(AActor* TargetActo
 		break;
 	}
 
-	// 3) 命中：按攻防公式给锁定目标结算一次（与 PerformMeleeAttack 的 ApplyDamageToTargets 同公式/同失衡链路）
+	// 命中：按攻防公式结算一次（与 ApplyDamageToTargets 同公式 / 同失衡链路）
 	const UZCAttributeSet* OwnerAttributes = GetOwnerAttributeSet();
 	const float AttackValue = OwnerAttributes ? OwnerAttributes->GetAttack() : 0.0f;
 	const float AttackerImpact = OwnerAttributes ? OwnerAttributes->GetImpact() : 0.0f;
@@ -730,6 +769,7 @@ EZCMeleeContactResult UZCCombatComponent::ResolveMeleeContact(AActor* TargetActo
 	DamageInfo.DamageType = EZCDamageType::Melee;
 	DamageInfo.SourceActor = Owner;
 	DamageInfo.DazeDamage = ComputeDazeDelta(AttackerImpact, DazeMultiplier);
+	DamageInfo.bHeavyAttack = bHeavyAttack;
 
 	return ApplyDamageToActor(TargetActor, DamageInfo)
 		? EZCMeleeContactResult::Hit
@@ -935,6 +975,9 @@ void UZCCombatComponent::EnterStaggered()
 
 	ASC->AddLooseGameplayTag(ZCGameplayTags::State_Staggered);
 
+	// 新一轮失衡：重置"本轮可触发连携次数"（普通敌人 1，精英/首领可配 2/3）
+	ChainAttacksUsedThisStagger = 0;
+
 	// 失衡打断当前攻击中技能（若正在普攻/连招标记，连招一并收掉）
 	ASC->CancelAttackingAbilities();
 
@@ -1024,4 +1067,198 @@ void UZCCombatComponent::HandleStaggerAttributeChanged(const FOnAttributeChangeD
 void UZCCombatComponent::BroadcastStaggerBarUpdated()
 {
 	OnStaggerBarUpdated.Broadcast(GetStaggerBarViewData());
+}
+
+// ---------------------------------------------------------------------------
+// 连携技（阶段四：重击失衡敌人 → QTE 窗口 → 连携技）
+// ---------------------------------------------------------------------------
+
+bool UZCCombatComponent::CanOpenChainAttackOnStaggered(bool bTargetStaggered, int32 InChainsUsedThisStagger, int32 InMaxChainsPerStagger)
+{
+	return bTargetStaggered
+		&& InMaxChainsPerStagger > 0
+		&& InChainsUsedThisStagger >= 0
+		&& InChainsUsedThisStagger < InMaxChainsPerStagger;
+}
+
+void UZCCombatComponent::NotifyHeavyHitWhileStaggered(AActor* Attacker)
+{
+	UZCAbilitySystemComponent* ASC = GetOwnerASC();
+	AActor* Owner = GetOwner();
+	if (!ASC || !Owner || !Attacker)
+	{
+		return;
+	}
+
+	// 失衡中且未死亡；若本轮连携次数已用尽则不再开窗
+	const bool bTargetStaggered = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Staggered)
+		&& !ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead);
+	if (!CanOpenChainAttackOnStaggered(bTargetStaggered, ChainAttacksUsedThisStagger, MaxChainAttacksPerStagger))
+	{
+		return;
+	}
+
+	// 只有能触发连携的攻击方（玩家）才开 QTE 窗口
+	UZCCombatComponent* AttackerCombat = Attacker->FindComponentByClass<UZCCombatComponent>();
+	if (!AttackerCombat || !AttackerCombat->bCanTriggerChainAttack)
+	{
+		return;
+	}
+
+	if (AttackerCombat->TryOpenChainAttackWindow(Owner))
+	{
+		UE_LOG(LogZCCombat, Log, TEXT("[连携] %s 重击失衡目标 %s：连携窗口开启（%.2fs，本轮连携 %d/%d）"),
+			*Attacker->GetName(), *Owner->GetName(), AttackerCombat->ChainAttackWindowDuration,
+			ChainAttacksUsedThisStagger, MaxChainAttacksPerStagger);
+	}
+}
+
+bool UZCCombatComponent::TryOpenChainAttackWindow(AActor* Target)
+{
+	if (!bCanTriggerChainAttack || !IsValid(Target))
+	{
+		return false;
+	}
+
+	if (bChainAttackWindowOpen && ChainAttackTarget.Get() == Target)
+	{
+		// 同一目标的窗口已开：不重置计时，避免连续重击反复延长窗口
+		return false;
+	}
+
+	ChainAttackTarget = Target;
+	bChainAttackWindowOpen = true;
+
+	if (UZCAbilitySystemComponent* ASC = GetOwnerASC())
+	{
+		ASC->AddLooseGameplayTag(ZCGameplayTags::State_ChainAttackWindow);
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ChainAttackWindowTimerHandle);
+		World->GetTimerManager().SetTimer(
+			ChainAttackWindowTimerHandle,
+			FTimerDelegate::CreateUObject(this, &UZCCombatComponent::HandleChainAttackWindowTimeout),
+			FMath::Max(ChainAttackWindowDuration, 0.1f),
+			false);
+	}
+
+	OnChainAttackWindowChanged.Broadcast(true, Target);
+	return true;
+}
+
+AActor* UZCCombatComponent::ConsumeChainAttackWindow()
+{
+	if (!bChainAttackWindowOpen)
+	{
+		return nullptr;
+	}
+
+	AActor* Target = ChainAttackTarget.Get();
+	CloseChainAttackWindow();
+	return Target;
+}
+
+void UZCCombatComponent::CloseChainAttackWindow()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ChainAttackWindowTimerHandle);
+	}
+
+	if (!bChainAttackWindowOpen)
+	{
+		return;
+	}
+
+	AActor* Target = ChainAttackTarget.Get();
+	bChainAttackWindowOpen = false;
+	ChainAttackTarget = nullptr;
+
+	if (UZCAbilitySystemComponent* ASC = GetOwnerASC())
+	{
+		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_ChainAttackWindow);
+	}
+
+	OnChainAttackWindowChanged.Broadcast(false, Target);
+}
+
+void UZCCombatComponent::HandleChainAttackWindowTimeout()
+{
+	if (!bChainAttackWindowOpen)
+	{
+		return;
+	}
+
+	UE_LOG(LogZCCombat, Log, TEXT("[连携] %s 的连携窗口超时关闭（未触发）"),
+		GetOwner() ? *GetOwner()->GetName() : TEXT("未知"));
+	CloseChainAttackWindow();
+}
+
+bool UZCCombatComponent::ConsumeChainAttackCharge()
+{
+	UZCAbilitySystemComponent* ASC = GetOwnerASC();
+	AActor* Owner = GetOwner();
+	if (!ASC || !Owner)
+	{
+		return false;
+	}
+
+	// 必须仍处于失衡且未死亡；次数上限用完则拒绝（普通敌人 1 次）
+	if (!ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Staggered)
+		|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead))
+	{
+		return false;
+	}
+	if (ChainAttacksUsedThisStagger >= MaxChainAttacksPerStagger)
+	{
+		return false;
+	}
+
+	++ChainAttacksUsedThisStagger;
+	UE_LOG(LogZCCombat, Log, TEXT("[连携] %s 消耗一次失衡连携次数（%d/%d）"),
+		*Owner->GetName(), ChainAttacksUsedThisStagger, MaxChainAttacksPerStagger);
+	return true;
+}
+
+// ---------------------------------------------------------------------------
+// 命中资源（阶段四：能量 / 喧响值 / 支援点）
+// ---------------------------------------------------------------------------
+
+void UZCCombatComponent::GrantResources(float EnergyDelta, float DecibelDelta, float SupportPointDelta)
+{
+	UZCAbilitySystemComponent* ASC = GetOwnerASC();
+	UZCAttributeSet* Attributes = GetOwnerAttributeSet();
+	AActor* Owner = GetOwner();
+	if (!ASC || !Attributes || !Owner)
+	{
+		return;
+	}
+
+	FString Parts;
+
+	auto ApplyGain = [&](float Delta, const FGameplayAttribute& Attribute, float Current, float MaxValue, const TCHAR* Label)
+	{
+		if (FMath::IsNearlyZero(Delta))
+		{
+			return;
+		}
+
+		const float NewValue = ZCApplyResourceGain(Current, Delta, MaxValue);
+		ASC->SetNumericAttributeBase(Attribute, NewValue);
+		Parts += FString::Printf(TEXT("%s %+.0f（%.0f/%.0f） "), Label, NewValue - Current, NewValue, FMath::Max(MaxValue, 0.0f));
+	};
+
+	ApplyGain(EnergyDelta, UZCAttributeSet::GetEnergyAttribute(),
+		Attributes->GetEnergy(), Attributes->GetMaxEnergy(), TEXT("能量"));
+	ApplyGain(DecibelDelta, UZCAttributeSet::GetDecibelAttribute(),
+		Attributes->GetDecibel(), Attributes->GetMaxDecibel(), TEXT("喧响"));
+	ApplyGain(SupportPointDelta, UZCAttributeSet::GetSupportPointsAttribute(),
+		Attributes->GetSupportPoints(), Attributes->GetMaxSupportPoints(), TEXT("支援点"));
+
+	if (!Parts.IsEmpty())
+	{
+		UE_LOG(LogZCCombat, Log, TEXT("[资源] %s：%s"), *Owner->GetName(), *Parts);
+	}
 }

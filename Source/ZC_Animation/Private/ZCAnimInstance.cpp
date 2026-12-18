@@ -37,14 +37,15 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	const UCharacterMovementComponent* MoveComp = Character->GetCharacterMovement();
 	bIsInAir = MoveComp ? MoveComp->IsFalling() : false;
 
-	// 闪避中（State.Dodging 由闪避技能 ActivationOwnedTags 持有）：
-	// 位移/朝向交给闪避动画的根运动，这里不再跟随输入转朝向，也不触发 TurnBack
-	bool bIsDodging = false;
+	// 闪避中 / 连携技释放中（State.Dodging / State.ChainAttacking 由对应技能 ActivationOwnedTags 持有）：
+	// 位移/朝向交给动作自身的根运动，这里不再跟随输入转朝向，也不触发 TurnBack
+	bool bIsActionLocked = false;
 	if (const IAbilitySystemInterface* ASI = Cast<IAbilitySystemInterface>(Character))
 	{
 		if (const UAbilitySystemComponent* ASC = ASI->GetAbilitySystemComponent())
 		{
-			bIsDodging = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dodging);
+			bIsActionLocked = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dodging)
+				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_ChainAttacking);
 		}
 	}
 
@@ -179,9 +180,9 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 
 				if (AngleDegrees >= TurnBackAngle)
 				{
-					if (bIsDodging)
+					if (bIsActionLocked)
 					{
-						// 闪避中不触发 TurnBack
+						// 闪避中 / 连携技释放中不触发 TurnBack
 					}
 					else if (bPlayTurnBack)
 					{
@@ -229,7 +230,7 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	// TurnBack 播放期间必须停用：SK_Anbi02_Anbi_TurnBack 自带 180° 根旋转
 	//（前 0.4s 从 0° 转到 180°）和整条掉头弧线位移（+149cm 前冲 -> -340cm 反向跑出），
 	// 若同时再手动转向输入方向会双重旋转，导致动画朝向错乱。
-	if (bHasInputNow && !bIsInAir && !bPlayTurnBack && !bIsDodging)
+	if (bHasInputNow && !bIsInAir && !bPlayTurnBack && !bIsActionLocked)
 	{
 		const FRotator CurrentRotation = Character->GetActorRotation();
 		const FRotator TargetRotation(0.0f, MoveInput.Rotation().Yaw, 0.0f);
