@@ -93,10 +93,13 @@ UZCAttributeSet* UZCCombatComponent::GetOwnerAttributeSet()
 	return CachedAttributeSet;
 }
 
-float UZCCombatComponent::ComputeDamage(float Attack, float Defense)
+float UZCCombatComponent::ComputeDamage(float Attack, float Defense, float InDefenseFactor)
 {
-	// 保底 1 点伤害：避免高防目标完全免疫，保证战斗一定能推进
-	return FMath::Max(1.0f, Attack - Defense);
+	// 平滑减伤：Attack × F / (F + Defense)，无减法公式的"破不了防"问题
+	const float SafeAttack = FMath::Max(Attack, 0.0f);
+	const float SafeDefense = FMath::Max(Defense, 0.0f);
+	const float SafeFactor = FMath::Max(InDefenseFactor, 0.01f);
+	return SafeAttack * SafeFactor / (SafeFactor + SafeDefense);
 }
 
 EZCDefenseOutcome UZCCombatComponent::ClassifyDefenseOutcome(bool bTargetDead, bool bParrying, bool bInvincible)
@@ -491,7 +494,7 @@ int32 UZCCombatComponent::ApplyDamageToTargets(const TArray<AActor*>& Targets, f
 		}
 
 		FZCDamageInfo DamageInfo;
-		DamageInfo.Damage = ComputeDamage(AttackValue, DefenseValue) * SafeMultiplier;
+		DamageInfo.Damage = ComputeDamage(AttackValue, DefenseValue, DefenseFactor) * SafeMultiplier;
 		DamageInfo.DamageType = EZCDamageType::Melee;
 		DamageInfo.SourceActor = GetOwner();
 		DamageInfo.bCritical = false;
@@ -603,6 +606,79 @@ bool UZCCombatComponent::ApplyDamageToActor(AActor* TargetActor, const FZCDamage
 		DamageInfo.DamageType == EZCDamageType::Melee ? TEXT("近战") : TEXT("其他"));
 
 	return true;
+}
+
+// ---------------------------------------------------------------------------
+// 接触点确认（敌人攻击：锁定单目标）
+// ---------------------------------------------------------------------------
+
+EZCMeleeContactResult UZCCombatComponent::ResolveMeleeContact(AActor* TargetActor, float DamageMultiplier)
+{
+	AActor* Owner = GetOwner();
+	if (!Owner || !TargetActor || !IsValid(TargetActor) || !MeleeTrace)
+	{
+		return EZCMeleeContactResult::Miss;
+	}
+
+	// 1) 几何判定：锁定目标必须落在本次武器扫掠范围内，否则视为落空（走位闪开）
+	MeleeTrace->ResetHitCache();
+	const FVector Forward = Owner->GetActorForwardVector();
+	const FVector Start = Owner->GetActorLocation() + Forward * ForwardOffset;
+	const FVector End = Start + Forward * FMath::Max(AttackRange, 1.0f);
+	const TArray<AActor*> Overlaps = MeleeTrace->SweepOnce(Start, End, AttackRadius, Owner);
+	if (!Overlaps.Contains(TargetActor))
+	{
+		return EZCMeleeContactResult::Miss;
+	}
+
+	// 2) 防御状态归类：死亡 > 招架 > 无敌帧 > 命中（顺序与 ApplyDamageToActor 相同）
+	UZCAbilitySystemComponent* SourceASC = GetOwnerASC();
+	UZCCombatComponent* TargetCombat = TargetActor->FindComponentByClass<UZCCombatComponent>();
+	const IAbilitySystemInterface* TargetASI = Cast<IAbilitySystemInterface>(TargetActor);
+	const UAbilitySystemComponent* TargetASC = TargetASI ? TargetASI->GetAbilitySystemComponent() : nullptr;
+	if (!SourceASC || !TargetCombat || !TargetASC)
+	{
+		return EZCMeleeContactResult::Miss;
+	}
+
+	const EZCDefenseOutcome DefenseOutcome = ClassifyDefenseOutcome(
+		TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead),
+		TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Parrying),
+		TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Invincible));
+
+	switch (DefenseOutcome)
+	{
+	case EZCDefenseOutcome::IgnoredByDead:
+		return EZCMeleeContactResult::IgnoredDead;
+
+	case EZCDefenseOutcome::Parried:
+		TargetCombat->NotifyAttackParried(Owner);
+		return EZCMeleeContactResult::Parried;
+
+	case EZCDefenseOutcome::DodgedByIFrame:
+		TargetCombat->NotifyAttackDodgedByIFrame(Owner);
+		return EZCMeleeContactResult::Dodged;
+
+	default:
+		break;
+	}
+
+	// 3) 命中：按攻防公式给锁定目标结算一次（与 PerformMeleeAttack 的 ApplyDamageToTargets 同公式）
+	const float AttackValue = GetOwnerAttributeSet() ? GetOwnerAttributeSet()->GetAttack() : 0.0f;
+	float DefenseValue = 0.0f;
+	if (const UZCAttributeSet* TargetAttributes = TargetASC->GetSet<UZCAttributeSet>())
+	{
+		DefenseValue = TargetAttributes->GetDefense();
+	}
+
+	FZCDamageInfo DamageInfo;
+	DamageInfo.Damage = ComputeDamage(AttackValue, DefenseValue, DefenseFactor) * FMath::Max(DamageMultiplier, 0.0f);
+	DamageInfo.DamageType = EZCDamageType::Melee;
+	DamageInfo.SourceActor = Owner;
+
+	return ApplyDamageToActor(TargetActor, DamageInfo)
+		? EZCMeleeContactResult::Hit
+		: EZCMeleeContactResult::Miss;
 }
 
 // ---------------------------------------------------------------------------

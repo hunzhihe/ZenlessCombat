@@ -47,6 +47,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
 	int32 PerformMeleeAttack(float DamageMultiplier = 1.0f);
 
+	/**
+	 * 接触点确认：只对传入的锁定目标做一次近战结算（敌人攻击使用；玩家仍走 PerformMeleeAttack 扫掠）。
+	 * 顺序：目标有效 → 几何判定（锁定目标必须在武器扫掠范围内，否则落空）→ 防御状态归类
+	 *（死亡忽略 / 招架弹刀 / 无敌帧闪避，均丢弃伤害并触发对应回调）→ 命中按攻防公式结算并受击。
+	 * 这样"起手锁目标、接触帧才定结果"：前摇期间玩家仍可用闪避/招架/走位改变结果。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
+	EZCMeleeContactResult ResolveMeleeContact(AActor* TargetActor, float DamageMultiplier = 1.0f);
+
 	/** 对单个目标结算一次伤害，返回是否成功（目标没有 ASC 时失败） */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
 	bool ApplyDamageToActor(AActor* TargetActor, const FZCDamageInfo& DamageInfo);
@@ -127,12 +136,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
 	UZCAttributeSet* GetOwnerAttributeSet();
 
+	/** 防御因子（默认 50，参考 CodeZ）：减伤系数 = DefenseFactor / (DefenseFactor + Defense) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combat", meta = (ClampMin = "0.01"))
+	float DefenseFactor = 50.0f;
+
 	/**
-	 * 攻防公式：max(1, 攻击 - 防御)。
-	 * 保底 1 点，避免高防目标完全免疫导致战斗无法推进；
-	 * 后续会改为按伤害类型分表 + 抗性系数。
+	 * 攻防公式（平滑递减减伤，参考 CodeZ）：Attack × DefenseFactor / (DefenseFactor + Defense)。
+	 * 防御 0 时吃满攻击；防御越高伤害越趋近 0 但不会为负；Attack <= 0 返回 0。
+	 * 例：攻击 10、防御 4、因子 50 → 10×50/54 ≈ 9.26。
 	 */
-	static float ComputeDamage(float Attack, float Defense);
+	static float ComputeDamage(float Attack, float Defense, float InDefenseFactor = 50.0f);
 
 	/**
 	 * 纯逻辑：受击方防御判定归类，优先级 死亡 > 招架窗口 > 无敌帧 > 正常命中。

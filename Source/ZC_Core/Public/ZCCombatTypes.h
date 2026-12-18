@@ -51,6 +51,73 @@ enum class EZCDodgeOutcome : uint8
 	PerfectDodge	UMETA(DisplayName = "完美闪避")
 };
 
+/** 一次近战接触点确认的结果（敌人接触帧结算 / 自动化测试用） */
+UENUM(BlueprintType)
+enum class EZCMeleeContactResult : uint8
+{
+	Miss		UMETA(DisplayName = "落空（目标不在判定内）"),
+	IgnoredDead	UMETA(DisplayName = "目标已死亡：忽略"),
+	Hit			UMETA(DisplayName = "命中（已结算伤害与受击）"),
+	Parried		UMETA(DisplayName = "被招架（弹刀成功）"),
+	Dodged		UMETA(DisplayName = "被无敌帧挡下（闪避）")
+};
+
+/**
+ * 单攻击键对应的技能槽位；枚举顺序即优先级（越靠前越优先）。
+ * 参考 CodeZ：支援追击 > 闪避反击 > 角色专属派生 > 冲刺攻击 > 普通攻击。
+ */
+UENUM(BlueprintType)
+enum class EZCAttackInputSlot : uint8
+{
+	AssistFollowUp		UMETA(DisplayName = "支援追击"),
+	DodgeCounter		UMETA(DisplayName = "闪避反击"),
+	CharacterSpecific	UMETA(DisplayName = "角色专属派生"),
+	DashAttack			UMETA(DisplayName = "冲刺攻击"),
+	NormalAttack		UMETA(DisplayName = "普通攻击")
+};
+
+/**
+ * 纯逻辑：按优先级选本次左键对应的槽位（第一个可用项生效）。
+ * 尚未实现的槽位传 false；后续接入特殊技/支援追击时只改输入处理里的可用性判断。
+ */
+inline EZCAttackInputSlot ZCResolveAttackInputSlot(
+	bool bAssistFollowUpAvailable,
+	bool bDodgeCounterAvailable,
+	bool bCharacterSpecificAvailable,
+	bool bDashAttackAvailable)
+{
+	if (bAssistFollowUpAvailable)
+	{
+		return EZCAttackInputSlot::AssistFollowUp;
+	}
+	if (bDodgeCounterAvailable)
+	{
+		return EZCAttackInputSlot::DodgeCounter;
+	}
+	if (bCharacterSpecificAvailable)
+	{
+		return EZCAttackInputSlot::CharacterSpecific;
+	}
+	if (bDashAttackAvailable)
+	{
+		return EZCAttackInputSlot::DashAttack;
+	}
+	return EZCAttackInputSlot::NormalAttack;
+}
+
+/** 槽位名（日志用） */
+inline const TCHAR* ZCAttackInputSlotToString(EZCAttackInputSlot Slot)
+{
+	switch (Slot)
+	{
+	case EZCAttackInputSlot::AssistFollowUp:	return TEXT("AssistFollowUp");
+	case EZCAttackInputSlot::DodgeCounter:		return TEXT("DodgeCounter");
+	case EZCAttackInputSlot::CharacterSpecific:	return TEXT("CharacterSpecific");
+	case EZCAttackInputSlot::DashAttack:		return TEXT("DashAttack");
+	default:									return TEXT("NormalAttack");
+	}
+}
+
 /**
  * 一次伤害请求的完整描述。
  * 战斗组件先组装该结构（含攻防计算结果），再交给 GAS 结算，

@@ -18,6 +18,9 @@ UZCComboAttackAbility::UZCComboAttackAbility()
 	FGameplayTagContainer AssetTags;
 	AssetTags.AddTag(ZCGameplayTags::Ability_Combo_Attack);
 	AssetTags.AddTag(ZCGameplayTags::State_Attacking);
+	// 槽位标签：同一技能同时承担"普通攻击"与"闪避反击"两个槽（反击由消耗反击窗口区分）
+	AssetTags.AddTag(ZCGameplayTags::Ability_Slot_NormalAttack);
+	AssetTags.AddTag(ZCGameplayTags::Ability_Slot_DodgeCounter);
 	SetAssetTags(AssetTags);
 
 	// 死亡状态下不可起手

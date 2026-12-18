@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "ZCBaseCharacter.h"
+#include "ZCCombatTypes.h"
 #include "ZCBaseEnemy.generated.h"
 
 class UZCCombatComponent;
@@ -23,6 +24,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCEnemyWindupStartedSignature, floa
 
 /** 敌人前摇结束（出手 / 被打断 / 取消，UI 关闭预警） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FZCEnemyWindupEndedSignature);
+
+/** 敌人攻击在接触点确认出结果（命中/被招架/被闪避/落空/目标已死） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FZCEnemyAttackResolvedSignature, EZCMeleeContactResult, Result, AActor*, Target);
 
 /**
  * 敌人基类（阶段三 T5：最简攻击模式）。
@@ -78,6 +82,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "ZC|Enemy|Warning")
 	FZCEnemyWindupEndedSignature OnAttackWindupEnded;
 
+	/** 接触点确认结果（阶段四失衡/连携与表现层订阅） */
+	UPROPERTY(BlueprintAssignable, Category = "ZC|Enemy|Attack")
+	FZCEnemyAttackResolvedSignature OnAttackResolved;
+
 protected:
 	/** 每帧推进攻击状态机 */
 	void TickAttackStateMachine(float DeltaSeconds);
@@ -85,7 +93,7 @@ protected:
 	/** 找玩家 Pawn（单机：第一个本地玩家） */
 	AActor* FindPlayerPawn() const;
 
-	void EnterWindup(float DistanceToPlayer);
+	void EnterWindup(AActor* Target, float DistanceToPlayer);
 	void ExecuteAttack();
 	void CancelWindup(const TCHAR* Reason);
 	void EnterRecover();
@@ -152,4 +160,11 @@ protected:
 
 	/** 当前状态剩余时间 */
 	float StateTimer = 0.0f;
+
+	/**
+	 * 前摇起手时锁定的攻击目标：前摇期间持续面向它，接触点只对它做确认结算。
+	 * 玩家在前摇期间仍可用闪避/招架/走位改变接触点的结果。
+	 */
+	UPROPERTY(Transient)
+	TWeakObjectPtr<AActor> LockedTarget;
 };

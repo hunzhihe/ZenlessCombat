@@ -41,17 +41,41 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
 	FGameplayAttributeData MaxHealth;
 
-	// ---------------- 攻击 / 防御 ----------------
+	// ---------------- 攻击 / 防御 / 失衡 ----------------
 	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
 	FGameplayAttributeData Attack;
 
 	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
 	FGameplayAttributeData Defense;
 
+	/** 失衡强度（Impact）：攻击命中/弹刀时换算失衡累积量的基础值（阶段四使用） */
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
+	FGameplayAttributeData Impact;
+
+	// ---------------- 资源（阶段四/五使用） ----------------
+	/** 能量：施放强化特殊技等消耗，命中/近距离开火恢复 */
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
+	FGameplayAttributeData Energy;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
+	FGameplayAttributeData MaxEnergy;
+
+	/** 喧响值：终结技能量（ZZZ 的 Decibel） */
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
+	FGameplayAttributeData Decibel;
+
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Attributes")
+	FGameplayAttributeData MaxDecibel;
+
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Health)
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, MaxHealth)
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Attack)
 	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Defense)
+	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Impact)
+	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Energy)
+	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, MaxEnergy)
+	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, Decibel)
+	ZC_ATTRIBUTE_ACCESSORS(UZCAttributeSet, MaxDecibel)
 
 	/**
 	 * 属性即将变化时调用：在这里做范围裁剪。

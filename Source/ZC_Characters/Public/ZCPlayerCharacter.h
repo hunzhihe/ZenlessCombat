@@ -131,6 +131,10 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ParryAction;
 
+	/** 最近一次左键按下的技能槽位（优先级：支援追击 > 闪避反击 > 角色专属 > 冲刺攻击 > 普通攻击） */
+	UPROPERTY(BlueprintReadOnly, Transient, Category = "ZC|Input")
+	EZCAttackInputSlot LastAttackInputSlot = EZCAttackInputSlot::NormalAttack;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> DefaultMappingContext;
 

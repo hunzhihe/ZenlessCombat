@@ -344,20 +344,33 @@ void AZCPlayerCharacter::ZCToggleTrail()
 
 void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 {
-	// 连招中：这次按键交给连招组件（窗口内立即衔接，窗口前缓存）
+	// 连招进行中：这次按键交给连招组件（窗口内立即衔接，窗口前缓存），槽位固定为普攻
 	if (ComboComponent && ComboComponent->RequestNextAttack())
 	{
+		LastAttackInputSlot = EZCAttackInputSlot::NormalAttack;
 		return;
 	}
 
-	// 不在连招中（或输入已经过期）：走技能激活重新起手
+	// 不在连招中：按优先级选槽位（参考 CodeZ：单键多动作，靠标签/窗口状态判定）
+	const bool bAssistFollowUpAvailable = false; // 阶段五：支援追击窗口（换人支援后开设）
+	const bool bDodgeCounterAvailable = CombatComponent && CombatComponent->IsDodgeCounterWindowOpen();
+	const bool bCharacterSpecificAvailable = false; // 后续角色专属派生（如艾莲派生组件接管）
+	const bool bDashAttackAvailable = false; // 后续冲刺攻击
+
+	LastAttackInputSlot = ZCResolveAttackInputSlot(
+		bAssistFollowUpAvailable, bDodgeCounterAvailable, bCharacterSpecificAvailable, bDashAttackAvailable);
+
+	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 左键 -> 槽位=%s（支援=%d 闪避反击=%d 专属=%d 冲刺=%d）"),
+		ZCAttackInputSlotToString(LastAttackInputSlot),
+		bAssistFollowUpAvailable ? 1 : 0, bDodgeCounterAvailable ? 1 : 0,
+		bCharacterSpecificAvailable ? 1 : 0, bDashAttackAvailable ? 1 : 0);
+
 	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
-	if (!ASC)
+	if (ASC)
 	{
-		return;
+		// 阶段三：普攻与闪避反击都复用连招技能（反击在技能起手时消耗反击窗口）
+		ASC->TryActivateAbilityByClassSafe(UZCComboAttackAbility::StaticClass());
 	}
-
-	ASC->TryActivateAbilityByClassSafe(UZCComboAttackAbility::StaticClass());
 }
 
 void AZCPlayerCharacter::Input_DodgeStarted(const FInputActionValue& Value)

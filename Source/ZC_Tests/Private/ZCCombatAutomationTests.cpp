@@ -36,6 +36,13 @@ bool FZCAttributeSetDefaultsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("初始攻击力 10"), AttributeSet->GetAttack(), 10.0f);
 	TestEqual(TEXT("初始防御力 2"), AttributeSet->GetDefense(), 2.0f);
 
+	// 阶段四/五地基属性：失衡强度与资源
+	TestEqual(TEXT("初始失衡强度 10"), AttributeSet->GetImpact(), 10.0f);
+	TestEqual(TEXT("初始能量 0"), AttributeSet->GetEnergy(), 0.0f);
+	TestEqual(TEXT("能量上限 100"), AttributeSet->GetMaxEnergy(), 100.0f);
+	TestEqual(TEXT("初始喧响值 0"), AttributeSet->GetDecibel(), 0.0f);
+	TestEqual(TEXT("喧响值上限 3000"), AttributeSet->GetMaxDecibel(), 3000.0f);
+
 	return true;
 }
 
@@ -49,14 +56,30 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCDamageFormulaTest,
 
 bool FZCDamageFormulaTest::RunTest(const FString& Parameters)
 {
-	// 常规：攻击 10 - 防御 4 = 6
-	TestEqual(TEXT("攻击 10 防御 4 造成 6 点伤害"), UZCCombatComponent::ComputeDamage(10.0f, 4.0f), 6.0f);
+	// 新公式（参考 CodeZ）：Attack × F / (F + Defense)，F = 50 默认
+	// 攻击 10 防御 4：10 × 50 / 54 ≈ 9.259259
+	TestTrue(TEXT("攻击 10 防御 4 ≈ 9.259"),
+		FMath::IsNearlyEqual(UZCCombatComponent::ComputeDamage(10.0f, 4.0f), 10.0f * 50.0f / 54.0f, 0.001f));
 
-	// 保底：防御高于攻击时仍有 1 点伤害
-	TestEqual(TEXT("攻击 3 防御 10 至少造成 1 点伤害"), UZCCombatComponent::ComputeDamage(3.0f, 10.0f), 1.0f);
+	// 攻击 3 防御 10：3 × 50 / 60 = 2.5
+	TestTrue(TEXT("攻击 3 防御 10 = 2.5"),
+		FMath::IsNearlyEqual(UZCCombatComponent::ComputeDamage(3.0f, 10.0f), 2.5f, 0.001f));
 
-	// 边界：攻防相等
-	TestEqual(TEXT("攻防相等至少造成 1 点伤害"), UZCCombatComponent::ComputeDamage(5.0f, 5.0f), 1.0f);
+	// 攻防相等：5 × 50 / 55 ≈ 4.545
+	TestTrue(TEXT("攻击 5 防御 5 ≈ 4.545"),
+		FMath::IsNearlyEqual(UZCCombatComponent::ComputeDamage(5.0f, 5.0f), 5.0f * 50.0f / 55.0f, 0.001f));
+
+	// 边界：防御 0 吃满攻击；攻击 0 伤害 0；防御越高伤害越低但永不为负
+	TestEqual(TEXT("防御 0 吃满攻击"), UZCCombatComponent::ComputeDamage(10.0f, 0.0f), 10.0f);
+	TestEqual(TEXT("攻击 0 伤害为 0"), UZCCombatComponent::ComputeDamage(0.0f, 5.0f), 0.0f);
+	TestTrue(TEXT("高防伤害低于低防"),
+		UZCCombatComponent::ComputeDamage(100.0f, 100.0f) < UZCCombatComponent::ComputeDamage(100.0f, 10.0f));
+	TestTrue(TEXT("高防伤害始终为正"),
+		UZCCombatComponent::ComputeDamage(100.0f, 100000.0f) > 0.0f);
+
+	// 防御因子可配：F=10、攻 10 防 10 → 10×10/20 = 5
+	TestTrue(TEXT("自定义防御因子 F=10"),
+		FMath::IsNearlyEqual(UZCCombatComponent::ComputeDamage(10.0f, 10.0f, 10.0f), 5.0f, 0.001f));
 
 	return true;
 }

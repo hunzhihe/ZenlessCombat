@@ -19,6 +19,13 @@ namespace ZCGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Dodge, "Ability.Dodge", "闪避技能");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Parry, "Ability.Parry", "弹刀/招架技能");
 
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_AssistFollowUp, "Ability.Slot.AssistFollowUp", "槽位：支援追击");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_DodgeCounter, "Ability.Slot.DodgeCounter", "槽位：闪避反击");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_DashAttack, "Ability.Slot.DashAttack", "槽位：冲刺攻击");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_NormalAttack, "Ability.Slot.NormalAttack", "槽位：普通攻击");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_Special, "Ability.Slot.Special", "槽位：特殊技");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_Ultimate, "Ability.Slot.Ultimate", "槽位：终结技");
+
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Attacking, "State.Attacking", "攻击中，用于技能互斥");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Hit, "State.Hit", "受击硬直");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Dead, "State.Dead", "已死亡");
@@ -28,6 +35,7 @@ namespace ZCGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_PerfectDodgeWindow, "State.PerfectDodgeWindow", "完美闪避窗口（闪避起手前段）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_DodgeCounterWindow, "State.DodgeCounterWindow", "闪避反击窗口（完美闪避后短暂开启）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_EnemyWindup, "State.EnemyWindup", "敌人攻击前摇（预警）");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Staggered, "State.Staggered", "失衡（失衡值累积满后进入）");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage, "Data.Damage", "SetByCaller：本次伤害数值");
 

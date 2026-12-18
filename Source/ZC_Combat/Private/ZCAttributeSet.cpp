@@ -27,6 +27,11 @@ UZCAttributeSet::UZCAttributeSet()
 	InitMaxHealth(100.0f);
 	InitAttack(10.0f);
 	InitDefense(2.0f);
+	InitImpact(10.0f);
+	InitEnergy(0.0f);
+	InitMaxEnergy(100.0f);
+	InitDecibel(0.0f);
+	InitMaxDecibel(3000.0f);
 }
 
 void UZCAttributeSet::ClampAttribute(const FGameplayAttribute& Attribute, float& NewValue) const
@@ -41,10 +46,27 @@ void UZCAttributeSet::ClampAttribute(const FGameplayAttribute& Attribute, float&
 		// 上限至少为 1，避免除零与"瞬间死亡"
 		NewValue = FMath::Max(NewValue, 1.0f);
 	}
-	else if (Attribute == GetAttackAttribute() || Attribute == GetDefenseAttribute())
+	else if (Attribute == GetAttackAttribute() || Attribute == GetDefenseAttribute()
+		|| Attribute == GetImpactAttribute())
 	{
-		// 攻防不允许为负，否则伤害公式会出现反向加血
+		// 攻防/失衡强度不允许为负，否则伤害或失衡公式会出现反向结果
 		NewValue = FMath::Max(NewValue, 0.0f);
+	}
+	else if (Attribute == GetEnergyAttribute())
+	{
+		NewValue = FMath::Clamp(NewValue, 0.0f, GetMaxEnergy());
+	}
+	else if (Attribute == GetMaxEnergyAttribute())
+	{
+		NewValue = FMath::Max(NewValue, 1.0f);
+	}
+	else if (Attribute == GetDecibelAttribute())
+	{
+		NewValue = FMath::Clamp(NewValue, 0.0f, GetMaxDecibel());
+	}
+	else if (Attribute == GetMaxDecibelAttribute())
+	{
+		NewValue = FMath::Max(NewValue, 1.0f);
 	}
 }
 

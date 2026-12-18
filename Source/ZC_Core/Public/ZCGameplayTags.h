@@ -31,6 +31,14 @@ namespace ZCGameplayTags
 	/** 弹刀/招架技能（阶段三 T4-lite） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Parry);
 
+	// ---------- 技能槽位（单键多动作按优先级选槽，参考 CodeZ 结构） ----------
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_AssistFollowUp);
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_DodgeCounter);
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_DashAttack);
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_NormalAttack);
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_Special);
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_Ultimate);
+
 	// ---------- 战斗状态 ----------
 	/** 正在攻击：用于互斥判定，避免一次攻击里重复触发同一招式 */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Attacking);
@@ -50,6 +58,8 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_DodgeCounterWindow);
 	/** 敌人攻击前摇（预警） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_EnemyWindup);
+	/** 失衡：失衡值累积满后进入（阶段四） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Staggered);
 
 	// ---------- SetByCaller 数据通道 ----------
 	/** 伤害数值通道，GameplayEffect 通过它读取本次伤害 */

@@ -122,7 +122,7 @@ void AZCBaseEnemy::TickAttackStateMachine(float DeltaSeconds)
 	{
 		if (Distance2D <= AttackTriggerRange)
 		{
-			EnterWindup(Distance2D);
+			EnterWindup(Player, Distance2D);
 			break;
 		}
 
@@ -136,8 +136,10 @@ void AZCBaseEnemy::TickAttackStateMachine(float DeltaSeconds)
 	}
 	case EZCEnemyAttackState::Windup:
 	{
-		// 前摇期间持续转向玩家：预警方向可读，也保证判定朝向你
-		SetActorRotation(FMath::RInterpTo(GetActorRotation(), DesiredRotation, DeltaSeconds, TurnInterpSpeed));
+		// 前摇期间持续面向锁定目标：预警方向可读，也保证接触瞬间判定朝向你
+		const FVector ToLocked = (LockedTarget.IsValid() ? LockedTarget->GetActorLocation() : Player->GetActorLocation()) - GetActorLocation();
+		const FRotator LockedRotation(0.0f, ToLocked.Rotation().Yaw, 0.0f);
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), LockedRotation, DeltaSeconds, TurnInterpSpeed));
 
 		UpdateWindupIndicator();
 
@@ -161,10 +163,13 @@ void AZCBaseEnemy::TickAttackStateMachine(float DeltaSeconds)
 	}
 }
 
-void AZCBaseEnemy::EnterWindup(float DistanceToPlayer)
+void AZCBaseEnemy::EnterWindup(AActor* Target, float DistanceToPlayer)
 {
 	AttackState = EZCEnemyAttackState::Windup;
 	StateTimer = WindupTime;
+
+	// 起手锁目标：前摇开始就锁定攻击对象，接触点只对它确认结算
+	LockedTarget = Target;
 
 	// 前摇标签：闪避/弹刀判定与后续 UI 预警都读它
 	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
@@ -176,8 +181,8 @@ void AZCBaseEnemy::EnterWindup(float DistanceToPlayer)
 	ShowWindupIndicator();
 	OnAttackWindupStarted.Broadcast(WindupTime);
 
-	UE_LOG(LogZCAI, Log, TEXT("[敌人攻击] %s 前摇开始（预警 %.2fs，距离 %.0f cm）"),
-		*GetName(), WindupTime, DistanceToPlayer);
+	UE_LOG(LogZCAI, Log, TEXT("[敌人攻击] %s 前摇开始（预警 %.2fs，距离 %.0f cm，锁定目标=%s）"),
+		*GetName(), WindupTime, DistanceToPlayer, Target ? *Target->GetName() : TEXT("无"));
 }
 
 void AZCBaseEnemy::ExecuteAttack()
@@ -190,16 +195,31 @@ void AZCBaseEnemy::ExecuteAttack()
 	HideWindupIndicator();
 	OnAttackWindupEnded.Broadcast();
 
-	int32 HitCount = 0;
-	if (CombatComponent)
+	// 接触点确认：只对前摇起手锁定的目标结算。
+	// 顺序：目标有效 → 几何（不在扫掠范围 → 走位闪开落空）→ 防御归类（招架 / 无敌帧）→ 命中结算。
+	AActor* Target = LockedTarget.Get();
+	EZCMeleeContactResult Result = EZCMeleeContactResult::Miss;
+	if (Target && IsValid(Target) && CombatComponent)
 	{
-		// 单次扫掠：命中玩家后走 ApplyDamageToActor -> 玩家受击（扣血/硬直/击退）
-		HitCount = CombatComponent->PerformMeleeAttack(1.0f);
+		Result = CombatComponent->ResolveMeleeContact(Target, 1.0f);
 	}
 
-	UE_LOG(LogZCAI, Log, TEXT("[敌人攻击] %s 出手（前摇 %.2fs），命中 %d 个目标"),
-		*GetName(), WindupTime, HitCount);
+	const TCHAR* ResultName = TEXT("落空");
+	switch (Result)
+	{
+	case EZCMeleeContactResult::Hit:			ResultName = TEXT("命中"); break;
+	case EZCMeleeContactResult::Parried:		ResultName = TEXT("被招架（弹刀）"); break;
+	case EZCMeleeContactResult::Dodged:			ResultName = TEXT("被无敌帧闪避"); break;
+	case EZCMeleeContactResult::IgnoredDead:	ResultName = TEXT("目标已死亡（忽略）"); break;
+	default:									ResultName = TEXT("落空（目标无效/已脱离判定）"); break;
+	}
 
+	UE_LOG(LogZCAI, Log, TEXT("[敌人攻击] %s 接触点确认：目标=%s 结果=%s"),
+		*GetName(), Target ? *Target->GetName() : TEXT("无"), ResultName);
+
+	OnAttackResolved.Broadcast(Result, Target);
+
+	LockedTarget = nullptr;
 	EnterRecover();
 }
 
@@ -215,6 +235,7 @@ void AZCBaseEnemy::CancelWindup(const TCHAR* Reason)
 
 	AttackState = EZCEnemyAttackState::Idle;
 	StateTimer = 0.0f;
+	LockedTarget = nullptr;
 
 	UE_LOG(LogZCAI, Log, TEXT("[敌人攻击] %s 前摇取消（%s）"), *GetName(), Reason);
 }
