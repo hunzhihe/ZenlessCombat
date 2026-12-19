@@ -23,11 +23,12 @@ UZCComboAttackAbility::UZCComboAttackAbility()
 	AssetTags.AddTag(ZCGameplayTags::Ability_Slot_DodgeCounter);
 	SetAssetTags(AssetTags);
 
-	// 死亡 / 连携技释放中 / 终结技释放中 / 特殊技释放中 不可起手（后两者为锁定动作，避免蒙太奇叠加）
+	// 死亡 / 连携技 / 终结技 / 特殊技 / 支援突击 释放中不可起手（锁定动作，避免蒙太奇叠加）
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Dead);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_ChainAttacking);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Ultimating);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_SpecialAttacking);
+	ActivationBlockedTags.AddTag(ZCGameplayTags::State_AssistAttacking);
 
 	// 激活期间自动带上"攻击中"，用于互斥（闪避、受击打断可据此实现）
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_Attacking);

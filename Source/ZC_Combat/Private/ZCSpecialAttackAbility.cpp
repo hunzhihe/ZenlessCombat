@@ -26,12 +26,13 @@ UZCSpecialAttackAbility::UZCSpecialAttackAbility()
 	AssetTags.AddTag(ZCGameplayTags::State_Attacking);
 	SetAssetTags(AssetTags);
 
-	// 死亡 / 受击硬直 / 闪避中 / 连携中 / 终结技中 / 已在特殊技中（防连按重入）不可起手
+	// 死亡 / 受击硬直 / 闪避中 / 连携中 / 终结技中 / 支援突击中 / 已在特殊技中（防连按重入）不可起手
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Dead);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Hit);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Dodging);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_ChainAttacking);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Ultimating);
+	ActivationBlockedTags.AddTag(ZCGameplayTags::State_AssistAttacking);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_SpecialAttacking);
 
 	// 激活期间：攻击中（可被闪避/弹刀/受击打断）+ 特殊技动作锁（动画实例暂停朝向跟随/TurnBack）

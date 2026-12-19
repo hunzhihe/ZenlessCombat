@@ -8,6 +8,8 @@
 #include "ZCCombatTypes.h"
 #include "ZCPlayerCharacter.generated.h"
 
+class UAnimMontage;
+class UAnimSequenceBase;
 class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
@@ -39,7 +41,28 @@ public:
 	virtual void PostInitializeComponents() override;
 	virtual void BeginPlay() override;
 	virtual void PawnClientRestart() override;
+	virtual void UnPossessed() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+	// ---------------- 三人小队（阶段五） ----------------
+	/**
+	 * 换人下场前清理：取消一切动作（攻击中的技能、闪避、招架）、连招收招、连携/支援追击窗口、
+	 * 停止位移；由 UZCTeamSubsystem::SwitchTo 在 UnPossess 之前调用。
+	 */
+	void PrepareForSwitchOut();
+
+	/**
+	 * 休眠 / 唤醒：下场角色隐藏 + 关闭碰撞 + 停用移动；上场角色恢复显示/碰撞/行走模式。
+	 * 隐藏角色仍保留自己的 ASC、属性（HP/能量）与技能状态，换回时原样继续。
+	 */
+	void SetTeamDormant(bool bDormant);
+
+	/**
+	 * 播放换人入场动画（DefaultSlot 动态蒙太奇）：
+	 *   bAssistParry=false → SwitchIn_Normal（常规入场）
+	 *   bAssistParry=true  → Parry_H_00_SwitchIn_Attack_Ex（极限支援·换人弹刀）
+	 */
+	void PlaySwitchInAnimation(bool bAssistParry);
 
 	// ---------------- 受击 ----------------
 	/**
@@ -70,9 +93,13 @@ public:
 	UFUNCTION(Exec)
 	void ZCToggleTrail();
 
-	/** 调试用：能量与喧响值直接拉满（PIE 验收强化特殊技 E / 终结技 R） */
+	/** 调试用：能量、喧响值、支援点直接拉满（PIE 验收强化特殊技 E / 终结技 R / 换人弹刀） */
 	UFUNCTION(Exec)
 	void ZCDebugFillResources();
+
+	/** 调试用：打印三人小队状态（槽位、上场、HP、能量、喧响、支援点） */
+	UFUNCTION(Exec)
+	void ZCDebugTeam();
 
 
 protected:
@@ -90,16 +117,35 @@ protected:
 	void Input_SpecialStarted(const FInputActionValue& Value);
 	/** 终结技（R）：喧响值满值时释放 */
 	void Input_UltimateStarted(const FInputActionValue& Value);
+	/** 换人：循环切下一名队员（Tab） */
+	void Input_TeamSwitchNext(const FInputActionValue& Value);
+	/** 换人：直接切换 1 / 2 / 3 号位（数字键 1 / 2 / 3） */
+	void Input_TeamSwitchSlot1(const FInputActionValue& Value);
+	void Input_TeamSwitchSlot2(const FInputActionValue& Value);
+	void Input_TeamSwitchSlot3(const FInputActionValue& Value);
+
+	/**
+	 * 发起换人（延迟到下一帧执行）：Possess 换人会销毁当前正在处理输入的 InputComponent，
+	 * 不能在输入回调栈内直接销毁自己；TargetIndex 传 INDEX_NONE 表示循环切下一名。
+	 */
+	void RequestTeamSwitch(int32 TargetIndex);
 
 	/** 连携 QTE 窗口变化：临时屏幕提示（正式 HUD 接入后由 CommonUI 订阅同一事件） */
 	UFUNCTION()
 	void HandleChainAttackWindowChanged(bool bOpen, AActor* Target);
+
+	/** 支援追击窗口变化：临时屏幕提示（正式 HUD 接入后由 CommonUI 订阅同一事件） */
+	UFUNCTION()
+	void HandleAssistFollowUpWindowChanged(bool bOpen);
 
 	/** 运行时构造输入资产（阶段一临时方案，见类注释） */
 	void CreateRuntimeInputAssets();
 
 	/** 把默认映射上下文挂到本地玩家输入子系统 */
 	void AddDefaultMappingContext();
+
+	/** 从本地玩家输入子系统摘掉自己的映射上下文（换人下场时调用，避免多套 IMC 叠加） */
+	void RemoveDefaultMappingContext();
 
 	// ---------------- 组件 ----------------
 	/** 相机摇臂：控制第三人称距离与碰撞回避 */
@@ -151,12 +197,46 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> UltimateAction;
 
+	/** 换人输入（Tab：下一名；1/2/3：直接切到对应槽位） */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> TeamSwitchNextAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> TeamSwitchSlot1Action;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> TeamSwitchSlot2Action;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> TeamSwitchSlot3Action;
+
 	/** 最近一次左键按下的技能槽位（优先级：支援追击 > 闪避反击 > 角色专属 > 冲刺攻击 > 普通攻击） */
 	UPROPERTY(BlueprintReadOnly, Transient, Category = "ZC|Input")
 	EZCAttackInputSlot LastAttackInputSlot = EZCAttackInputSlot::NormalAttack;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> DefaultMappingContext;
+
+	// ---------------- 换人动画（阶段五） ----------------
+	/** 常规换人入场动画（默认 SK_Anbi08_Anbi_SwitchIn_Normal，1.77s） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team")
+	TSoftObjectPtr<UAnimSequenceBase> SwitchInNormalAnimation;
+
+	/** 极限支援（换人弹刀）动画（默认 SK_Anbi05_Anbi_Parry_H_00_SwitchIn_Attack_Ex，2.90s） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team")
+	TSoftObjectPtr<UAnimSequenceBase> AssistParryAnimation;
+
+	/** 换人入场动画混入时间（秒） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.0"))
+	float SwitchAnimBlendIn = 0.06f;
+
+	/** 换人入场动画混出时间（秒） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.0"))
+	float SwitchAnimBlendOut = 0.2f;
+
+	/** 当前换人入场动画（动态蒙太奇，仅记录用） */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> ActiveSwitchMontage;
 
 	// ---------------- 手感参数 ----------------
 	/** 鼠标灵敏度 */

@@ -12,7 +12,11 @@
  */
 #include "ZCPlayerCharacter.h"
 
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimSequenceBase.h"
 #include "Camera/CameraComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -25,6 +29,7 @@
 #include "InputCoreTypes.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "ZCAssistAttackAbility.h"
 #include "ZCAttributeSet.h"
 #include "ZCAbilitySystemComponent.h"
 #include "ZCChainAttackAbility.h"
@@ -32,6 +37,7 @@
 #include "ZCDodgeAbility.h"
 #include "ZCParryAbility.h"
 #include "ZCSpecialAttackAbility.h"
+#include "ZCTeamSubsystem.h"
 #include "ZCUltimateAbility.h"
 #include "ZCComboComponent.h"
 #include "ZCCombatComponent.h"
@@ -64,14 +70,20 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	// 连招组件：驱动四段普攻的时间轴（前摇 / 判定 / 连招窗口 / 输入缓存）
 	ComboComponent = CreateDefaultSubobject<UZCComboComponent>(TEXT("ComboComponent"));
 
-	// 默认授予连招、闪避、弹刀、连携技、特殊技（含强化）、终结技；阶段一的测试技能保留在工程里，但不再授予
+	// 默认授予连招、闪避、弹刀、连携技、特殊技（含强化）、终结技、支援突击；阶段一的测试技能保留在工程里，但不再授予
 	DefaultAbilities.Add(UZCComboAttackAbility::StaticClass());
 	DefaultAbilities.Add(UZCDodgeAbility::StaticClass());
 	DefaultAbilities.Add(UZCParryAbility::StaticClass());
 	DefaultAbilities.Add(UZCChainAttackAbility::StaticClass());
 	DefaultAbilities.Add(UZCSpecialAttackAbility::StaticClass());
 	DefaultAbilities.Add(UZCUltimateAbility::StaticClass());
+	DefaultAbilities.Add(UZCAssistAttackAbility::StaticClass());
 
+	// 换人动画（阶段五）：常规入场 / 换人弹刀
+	SwitchInNormalAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
+		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi08_Anbi_SwitchIn_Normal.SK_Anbi08_Anbi_SwitchIn_Normal")));
+	AssistParryAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
+		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi05_Anbi_Parry_H_00_SwitchIn_Attack_Ex.SK_Anbi05_Anbi_Parry_H_00_SwitchIn_Attack_Ex")));
 }
 
 void AZCPlayerCharacter::PostInitializeComponents()
@@ -93,6 +105,7 @@ void AZCPlayerCharacter::BeginPlay()
 	if (CombatComponent)
 	{
 		CombatComponent->OnChainAttackWindowChanged.AddDynamic(this, &AZCPlayerCharacter::HandleChainAttackWindowChanged);
+		CombatComponent->OnAssistFollowUpWindowChanged.AddDynamic(this, &AZCPlayerCharacter::HandleAssistFollowUpWindowChanged);
 	}
 }
 
@@ -111,6 +124,21 @@ void AZCPlayerCharacter::HandleChainAttackWindowChanged(bool bOpen, AActor* Targ
 #endif
 }
 
+void AZCPlayerCharacter::HandleAssistFollowUpWindowChanged(bool bOpen)
+{
+	UE_LOG(LogZCCharacter, Log, TEXT("[支援] 支援追击窗口%s（%s）"),
+		bOpen ? TEXT("开启：按 左键 释放支援突击") : TEXT("关闭"), *GetName());
+
+#if !UE_BUILD_SHIPPING
+	if (bOpen && GEngine)
+	{
+		const float Duration = CombatComponent ? CombatComponent->AssistFollowUpWindowDuration : 1.5f;
+		GEngine->AddOnScreenDebugMessage(-1, Duration, FColor::Cyan,
+			TEXT("[支援] 弹刀成功！按 左键 释放支援突击"));
+	}
+#endif
+}
+
 void AZCPlayerCharacter::PawnClientRestart()
 {
 	Super::PawnClientRestart();
@@ -119,9 +147,98 @@ void AZCPlayerCharacter::PawnClientRestart()
 	AddDefaultMappingContext();
 }
 
+void AZCPlayerCharacter::UnPossessed()
+{
+	// 换人下场：先摘掉自己的输入映射上下文（此时 GetController() 仍有效），
+	// 再交给基类清理 Controller / 输入组件；避免新旧角色的 IMC 同时生效导致输入冲突
+	RemoveDefaultMappingContext();
+
+	Super::UnPossessed();
+}
+
+// ---------------------------------------------------------------------------
+// 三人小队（阶段五）：下场清理 / 休眠唤醒 / 入场动画
+// ---------------------------------------------------------------------------
+
+void AZCPlayerCharacter::PrepareForSwitchOut()
+{
+	// 取消所有"攻击中"技能（连招/特殊技/支援突击等），收招一并停掉；
+	// 再取消闪避与招架姿态（其 EndAbility 会清理各自蒙太奇与无敌/招架标签）
+	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
+	{
+		ASC->CancelAttackingAbilities();
+		ASC->CancelAbilitiesByTag(ZCGameplayTags::Ability_Dodge);
+		ASC->CancelAbilitiesByTag(ZCGameplayTags::Ability_Parry);
+	}
+
+	if (ComboComponent)
+	{
+		ComboComponent->CancelCombo();
+	}
+
+	// 换人打断未使用的连携/支援追击窗口，避免窗口残留或被上场角色误继承
+	if (CombatComponent)
+	{
+		CombatComponent->CloseChainAttackWindow();
+		CombatComponent->CloseAssistFollowUpWindow();
+	}
+
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->StopMovementImmediately();
+	}
+}
+
+void AZCPlayerCharacter::SetTeamDormant(bool bDormant)
+{
+	// 下场：隐藏 + 关闭碰撞 + 停用移动（不落地、不吃受击/判定，但保留 ASC 与属性）
+	// 上场：恢复显示 + 开启碰撞 + 回到行走模式
+	SetActorHiddenInGame(bDormant);
+	SetActorEnableCollision(!bDormant);
+
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		if (bDormant)
+		{
+			Movement->StopMovementImmediately();
+			Movement->DisableMovement();
+		}
+		else
+		{
+			Movement->SetMovementMode(MOVE_Walking);
+		}
+	}
+}
+
+void AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
+{
+	const TSoftObjectPtr<UAnimSequenceBase>& AnimationPtr = bAssistParry ? AssistParryAnimation : SwitchInNormalAnimation;
+	UAnimSequenceBase* Sequence = AnimationPtr.LoadSynchronous();
+	if (!Sequence)
+	{
+		UE_LOG(LogZCCharacter, Warning, TEXT("[小队] %s 找不到%s动画，跳过播放"),
+			*GetName(), bAssistParry ? TEXT("换人弹刀") : TEXT("入场"));
+		return;
+	}
+
+	if (USkeletalMeshComponent* MeshComponent = GetMesh())
+	{
+		if (UAnimInstance* AnimInstance = MeshComponent->GetAnimInstance())
+		{
+			ActiveSwitchMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
+				Sequence, TEXT("DefaultSlot"), SwitchAnimBlendIn, SwitchAnimBlendOut, 1.0f, 1);
+		}
+	}
+
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 播放%s动画：%s（%.2fs）"),
+		*GetName(), bAssistParry ? TEXT("换人弹刀") : TEXT("入场"),
+		*Sequence->GetName(), Sequence->GetPlayLength());
+}
+
 void AZCPlayerCharacter::CreateRuntimeInputAssets()
 {
-	if (MoveAction || LookAction || JumpAction || AttackAction || DodgeAction || ParryAction || SpecialAction || UltimateAction)
+	if (MoveAction || LookAction || JumpAction || AttackAction || DodgeAction || ParryAction || SpecialAction || UltimateAction
+		|| TeamSwitchNextAction || TeamSwitchSlot1Action || TeamSwitchSlot2Action || TeamSwitchSlot3Action)
 	{
 		return;
 	}
@@ -149,6 +266,18 @@ void AZCPlayerCharacter::CreateRuntimeInputAssets()
 
 	UltimateAction = NewObject<UInputAction>(this, TEXT("IA_Ultimate"));
 	UltimateAction->ValueType = EInputActionValueType::Boolean;
+
+	TeamSwitchNextAction = NewObject<UInputAction>(this, TEXT("IA_TeamSwitchNext"));
+	TeamSwitchNextAction->ValueType = EInputActionValueType::Boolean;
+
+	TeamSwitchSlot1Action = NewObject<UInputAction>(this, TEXT("IA_TeamSwitchSlot1"));
+	TeamSwitchSlot1Action->ValueType = EInputActionValueType::Boolean;
+
+	TeamSwitchSlot2Action = NewObject<UInputAction>(this, TEXT("IA_TeamSwitchSlot2"));
+	TeamSwitchSlot2Action->ValueType = EInputActionValueType::Boolean;
+
+	TeamSwitchSlot3Action = NewObject<UInputAction>(this, TEXT("IA_TeamSwitchSlot3"));
+	TeamSwitchSlot3Action->ValueType = EInputActionValueType::Boolean;
 
 	DefaultMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Default"));
 
@@ -192,7 +321,13 @@ void AZCPlayerCharacter::CreateRuntimeInputAssets()
 	DefaultMappingContext->MapKey(SpecialAction, EKeys::E);
 	DefaultMappingContext->MapKey(UltimateAction, EKeys::R);
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已生成运行时输入资产（WASD / 鼠标 / 空格 / 左键 / 左Shift / Q 弹刀 / E 特殊技 / R 终结技）"));
+	// —— 科技树/换人（阶段五）——
+	DefaultMappingContext->MapKey(TeamSwitchNextAction, EKeys::Tab);
+	DefaultMappingContext->MapKey(TeamSwitchSlot1Action, EKeys::One);
+	DefaultMappingContext->MapKey(TeamSwitchSlot2Action, EKeys::Two);
+	DefaultMappingContext->MapKey(TeamSwitchSlot3Action, EKeys::Three);
+
+	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已生成运行时输入资产（WASD / 鼠标 / 空格 / 左键 / 左Shift / Q 弹刀 / E 特殊技 / R 终结技 / Tab·1·2·3 换人）"));
 }
 
 void AZCPlayerCharacter::AddDefaultMappingContext()
@@ -222,6 +357,28 @@ void AZCPlayerCharacter::AddDefaultMappingContext()
 
 		UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已挂载默认输入映射上下文"));
 	}
+}
+
+void AZCPlayerCharacter::RemoveDefaultMappingContext()
+{
+	if (!bMappingContextAdded || !DefaultMappingContext)
+	{
+		return;
+	}
+
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	ULocalPlayer* LocalPlayer = PlayerController ? PlayerController->GetLocalPlayer() : nullptr;
+	if (LocalPlayer)
+	{
+		if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem =
+			ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LocalPlayer))
+		{
+			InputSubsystem->RemoveMappingContext(DefaultMappingContext);
+			UE_LOG(LogZCCharacter, Log, TEXT("[输入] %s 已摘除默认输入映射上下文"), *GetName());
+		}
+	}
+
+	bMappingContextAdded = false;
 }
 
 void AZCPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -270,6 +427,22 @@ void AZCPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	if (UltimateAction)
 	{
 		EnhancedInput->BindAction(UltimateAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_UltimateStarted);
+	}
+	if (TeamSwitchNextAction)
+	{
+		EnhancedInput->BindAction(TeamSwitchNextAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_TeamSwitchNext);
+	}
+	if (TeamSwitchSlot1Action)
+	{
+		EnhancedInput->BindAction(TeamSwitchSlot1Action, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_TeamSwitchSlot1);
+	}
+	if (TeamSwitchSlot2Action)
+	{
+		EnhancedInput->BindAction(TeamSwitchSlot2Action, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_TeamSwitchSlot2);
+	}
+	if (TeamSwitchSlot3Action)
+	{
+		EnhancedInput->BindAction(TeamSwitchSlot3Action, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_TeamSwitchSlot3);
 	}
 }
 
@@ -321,10 +494,11 @@ void AZCPlayerCharacter::HandleHitReceived(const FZCDamageInfo& DamageInfo, cons
 		UE_LOG(LogZCCharacter, Log, TEXT("[受击] %s 的连招被打断"), *GetName());
 	}
 
-	// 受击硬直打断未使用的连携 QTE 窗口，避免窗口残留
+	// 受击硬直打断未使用的连携 QTE / 支援追击窗口，避免窗口残留
 	if (CombatComponent)
 	{
 		CombatComponent->CloseChainAttackWindow();
+		CombatComponent->CloseAssistFollowUpWindow();
 	}
 
 	Super::HandleHitReceived(DamageInfo, HitDirection);
@@ -425,7 +599,7 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 	}
 
 	// 不在连招中：按优先级选槽位（参考 CodeZ / 知乎拆解：连携 QTE > 支援追击 > 闪避反击 > 专属派生 > 冲刺攻击 > 普攻）
-	const bool bAssistFollowUpAvailable = false; // 阶段五：支援追击窗口（换人支援后开设）
+	const bool bAssistFollowUpAvailable = CombatComponent && CombatComponent->IsAssistFollowUpWindowOpen();
 	const bool bDodgeCounterAvailable = CombatComponent && CombatComponent->IsDodgeCounterWindowOpen();
 	const bool bCharacterSpecificAvailable = false; // 后续角色专属派生（如艾莲派生组件接管）
 	const bool bDashAttackAvailable = false; // 后续冲刺攻击
@@ -440,11 +614,20 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 		bCharacterSpecificAvailable ? 1 : 0, bDashAttackAvailable ? 1 : 0);
 
 	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
-	if (ASC)
+	if (!ASC)
 	{
-		// 阶段四：普攻与闪避反击都复用连招技能（反击在技能起手时消耗反击窗口）
-		ASC->TryActivateAbilityByClassSafe(UZCComboAttackAbility::StaticClass());
+		return;
 	}
+
+	// 支援追击：换人弹刀成功后的窗口内按左键 → 支援突击（高威力/高失衡/重击，锁定动作）
+	if (LastAttackInputSlot == EZCAttackInputSlot::AssistFollowUp)
+	{
+		ASC->TryActivateAbilityByClassSafe(UZCAssistAttackAbility::StaticClass());
+		return;
+	}
+
+	// 阶段四：普攻与闪避反击都复用连招技能（反击在技能起手时消耗反击窗口）
+	ASC->TryActivateAbilityByClassSafe(UZCComboAttackAbility::StaticClass());
 }
 
 void AZCPlayerCharacter::Input_DodgeStarted(const FInputActionValue& Value)
@@ -512,9 +695,78 @@ void AZCPlayerCharacter::ZCDebugFillResources()
 #else
 	if (CombatComponent)
 	{
-		// GrantResources 按属性上限裁剪：一次拉满能量与喧响值
-		CombatComponent->GrantResources(99999.0f, 99999.0f, 0.0f);
-		UE_LOG(LogZCCharacter, Log, TEXT("[调试] ZCDebugFillResources 已把能量/喧响值拉满"));
+		// GrantResources 按属性上限裁剪：一次拉满能量、喧响值与支援点（支援点用于 PIE 验收换人弹刀）
+		CombatComponent->GrantResources(99999.0f, 99999.0f, 99999.0f);
+		UE_LOG(LogZCCharacter, Log, TEXT("[调试] ZCDebugFillResources 已把能量/喧响值/支援点拉满"));
+	}
+#endif
+}
+
+// ---------------------------------------------------------------------------
+// 三人小队输入（阶段五）：Tab 循环换人、1/2/3 直接切槽位
+// ---------------------------------------------------------------------------
+
+void AZCPlayerCharacter::Input_TeamSwitchNext(const FInputActionValue& Value)
+{
+	RequestTeamSwitch(INDEX_NONE);
+}
+
+void AZCPlayerCharacter::Input_TeamSwitchSlot1(const FInputActionValue& Value)
+{
+	RequestTeamSwitch(0);
+}
+
+void AZCPlayerCharacter::Input_TeamSwitchSlot2(const FInputActionValue& Value)
+{
+	RequestTeamSwitch(1);
+}
+
+void AZCPlayerCharacter::Input_TeamSwitchSlot3(const FInputActionValue& Value)
+{
+	RequestTeamSwitch(2);
+}
+
+void AZCPlayerCharacter::RequestTeamSwitch(int32 TargetIndex)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	// 延迟到下一帧：Possess 会 UnPossess 旧角色并销毁其 InputComponent，
+	// 若在 EnhancedInput 回调栈内直接销毁正在执行回调的组件有风险
+	World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, TargetIndex]()
+	{
+		UWorld* LambdaWorld = GetWorld();
+		UZCTeamSubsystem* TeamSubsystem = LambdaWorld ? LambdaWorld->GetSubsystem<UZCTeamSubsystem>() : nullptr;
+		if (!TeamSubsystem)
+		{
+			return;
+		}
+
+		if (TargetIndex == INDEX_NONE)
+		{
+			TeamSubsystem->SwitchNext();
+		}
+		else
+		{
+			TeamSubsystem->SwitchTo(TargetIndex);
+		}
+	}));
+}
+
+void AZCPlayerCharacter::ZCDebugTeam()
+{
+#if UE_BUILD_SHIPPING
+	return;
+#else
+	if (UWorld* World = GetWorld())
+	{
+		if (UZCTeamSubsystem* TeamSubsystem = World->GetSubsystem<UZCTeamSubsystem>())
+		{
+			TeamSubsystem->LogTeamStatus();
+		}
 	}
 #endif
 }

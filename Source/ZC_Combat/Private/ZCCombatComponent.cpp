@@ -71,6 +71,7 @@ void UZCCombatComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(ChainAttackWindowTimerHandle);
+		World->GetTimerManager().ClearTimer(AssistFollowUpWindowTimerHandle);
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -874,18 +875,32 @@ void UZCCombatComponent::NotifyAttackParried(AActor* Attacker)
 		return;
 	}
 
-	// 弹刀成功动作：先让仍在激活的招架技能播一次成功动作（Parry_L_00 前冲反击斩），
-	// 再取消招架技能——其 EndAbility 只停窗口姿态，不影响成功动作
+	// 换人弹刀（阶段五）：没有招架技能持有窗口，而是换人时挂上的 loose tag；
+	// 先记下来，成功清理后用来开启支援追击窗口
+	const bool bWasAssistParry = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_AssistParry);
+
+	// 普通弹刀成功动作：先让仍在激活的招架技能播一次成功动作（Parry_L_00 前冲反击斩），
+	// 再取消招架技能——其 EndAbility 只停窗口姿态，不影响成功动作。
+	// 换人弹刀由 Parry_H 动画本身承担，且招架技能未激活，跳过（避免覆盖换人弹刀动作）
 	if (FGameplayAbilitySpec* ParrySpec = ASC->FindAbilitySpecFromClass(UZCParryAbility::StaticClass()))
 	{
-		if (UZCParryAbility* ParryAbility = Cast<UZCParryAbility>(ParrySpec->GetPrimaryInstance()))
+		if (ParrySpec->IsActive())
 		{
-			ParryAbility->PlayParrySuccessAnimation();
+			if (UZCParryAbility* ParryAbility = Cast<UZCParryAbility>(ParrySpec->GetPrimaryInstance()))
+			{
+				ParryAbility->PlayParrySuccessAnimation();
+			}
 		}
 	}
 
-	// 消耗窗口：取消招架技能；State.Parrying 来自技能的 ActivationOwnedTags，取消后自动移除
+	// 消耗窗口：取消招架技能（State.Parrying 来自 ActivationOwnedTags，取消后自动移除）；
+	// 换人弹刀的 State.Parrying 是 loose tag，技能取消不到，需手工移除
 	ASC->CancelAbilitiesByTag(ZCGameplayTags::Ability_Parry);
+	if (ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Parrying))
+	{
+		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_Parrying);
+	}
+	ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_AssistParry);
 
 	// 弹刀成功：给攻击者施加硬直（打断敌人前摇 / 进入硬直）
 	if (Attacker)
@@ -896,12 +911,101 @@ void UZCCombatComponent::NotifyAttackParried(AActor* Attacker)
 		}
 	}
 
-	UE_LOG(LogZCCombat, Log, TEXT("[弹刀] %s 弹开了 %s 的攻击（攻击者硬直 %.2fs）"),
+	UE_LOG(LogZCCombat, Log, TEXT("[弹刀] %s 弹开了 %s 的攻击（%s，攻击者硬直 %.2fs）"),
 		*Owner->GetName(),
 		Attacker ? *Attacker->GetName() : TEXT("未知"),
+		bWasAssistParry ? TEXT("换人弹刀/极限支援") : TEXT("普通招架"),
 		ParryStaggerDuration);
 
 	OnParrySuccess.Broadcast(Attacker);
+
+	// 换人弹刀成功 → 开启支援追击窗口（窗口内按左键释放支援突击）
+	if (bWasAssistParry && bCanTriggerAssistFollowUp && OpenAssistFollowUpWindow())
+	{
+		UE_LOG(LogZCCombat, Log, TEXT("[支援] %s 换人弹刀成功：支援追击窗口开启（%.2fs，按左键释放支援突击）"),
+			*Owner->GetName(), AssistFollowUpWindowDuration);
+	}
+}
+
+// ---------------------------------------------------------------------------
+// 支援追击窗口（阶段五）
+// ---------------------------------------------------------------------------
+
+bool UZCCombatComponent::OpenAssistFollowUpWindow()
+{
+	if (!bCanTriggerAssistFollowUp)
+	{
+		return false;
+	}
+
+	UZCAbilitySystemComponent* ASC = GetOwnerASC();
+	if (!ASC)
+	{
+		return false;
+	}
+
+	ASC->AddLooseGameplayTag(ZCGameplayTags::State_AssistFollowUpWindow);
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(AssistFollowUpWindowTimerHandle);
+		World->GetTimerManager().SetTimer(
+			AssistFollowUpWindowTimerHandle,
+			FTimerDelegate::CreateUObject(this, &UZCCombatComponent::HandleAssistFollowUpWindowTimeout),
+			FMath::Max(AssistFollowUpWindowDuration, 0.1f),
+			false);
+	}
+
+	if (!bAssistFollowUpWindowOpen)
+	{
+		bAssistFollowUpWindowOpen = true;
+		OnAssistFollowUpWindowChanged.Broadcast(true);
+	}
+	return true;
+}
+
+void UZCCombatComponent::CloseAssistFollowUpWindow()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(AssistFollowUpWindowTimerHandle);
+	}
+
+	if (!bAssistFollowUpWindowOpen)
+	{
+		return;
+	}
+
+	bAssistFollowUpWindowOpen = false;
+
+	if (UZCAbilitySystemComponent* ASC = GetOwnerASC())
+	{
+		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_AssistFollowUpWindow);
+	}
+
+	OnAssistFollowUpWindowChanged.Broadcast(false);
+}
+
+bool UZCCombatComponent::ConsumeAssistFollowUpWindow()
+{
+	if (!bAssistFollowUpWindowOpen)
+	{
+		return false;
+	}
+	CloseAssistFollowUpWindow();
+	return true;
+}
+
+void UZCCombatComponent::HandleAssistFollowUpWindowTimeout()
+{
+	if (!bAssistFollowUpWindowOpen)
+	{
+		return;
+	}
+
+	UE_LOG(LogZCCombat, Log, TEXT("[支援] %s 的支援追击窗口超时关闭（未触发）"),
+		GetOwner() ? *GetOwner()->GetName() : TEXT("未知"));
+	CloseAssistFollowUpWindow();
 }
 
 void UZCCombatComponent::ApplyParriedStagger(float Duration)

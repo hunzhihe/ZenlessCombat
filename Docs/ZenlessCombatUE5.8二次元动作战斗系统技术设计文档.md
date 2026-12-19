@@ -1799,6 +1799,17 @@ ThirdParty/
 
 
 
+**阶段五实现（三人小队，2026-12-19 已落地）：**
+
+- `UZCTeamSubsystem`（`ZC_Characters`，`UWorldSubsystem`，仅 Game/PIE 世界创建）：以 GameMode 默认 Pawn 为 1 号位，再以 `Leader->GetClass()` 生成 2 名同职业队友（隐藏/关闭碰撞/停用移动休眠），三人各自持有独立 ASC、属性集与技能状态；`InitializeTeam / SwitchTo / SwitchNext / SwitchPrevious / GetActiveMember / IsAssistThreatActive / LogTeamStatus`，`OnTeamSwitched(From, To)` 广播，纯逻辑 `CanSwitchCharacter / CanTriggerAssistParry`。
+- 换人（Tab 循环下一名存活队员 / 1·2·3 直接切槽位）：输入回调内延迟一帧执行（避免在输入回调栈内销毁当前 InputComponent）；`PrepareForSwitchOut` 取消下场角色攻击/闪避/招架/连招收招并关闭连携与支援窗口 → 下场角色 `SetTeamDormant(true)` → 上场角色传送到下场角色位置与朝向、`SetTeamDormant(false)` → `PlayerController->Possess` 接管（`UnPossessed` 摘除旧角色 IMC、`PawnClientRestart` 挂载新角色 IMC、镜头随新 Pawn 自动切换）→ 播放入场动画（`SwitchIn_Normal`，1.77s）。
+- 共享资源：喧响值（Decibel）与支援点（SupportPoints）全队共享，换人时由 `TransferSharedResources` 从下场角色搬到上场角色并清零下场；HP 与能量各自独立不随换人重置。
+- 极限支援（换人弹刀）：`IsAssistThreatActive` 扫描附近（`AssistThreatRange=450cm`）带 `State.EnemyWindup` 的单位且支援点 ≥ 1 → 换人升级为换人弹刀：消耗 1 支援点、播 `Parry_H_00_SwitchIn_Attack_Ex`（2.90s）、挂 loose `State.Parrying + State.AssistParry`（`AssistParryWindow=0.6s`）。敌人前摇中对锁定目标改为跟随当前上场角色（`AZCBaseEnemy::TickAttackStateMachine`）。弹刀成功后 `NotifyAttackParried` 区分 `State.AssistParry`，跳过 `Parry_L` 成功动作并开启支援追击窗口。
+- 支援追击 / 支援突击：`UZCCombatComponent` 新增 `AssistFollowUpWindowDuration=1.5s`、`bCanTriggerAssistFollowUp`、`State.AssistFollowUpWindow`、`Open/Close/ConsumeAssistFollowUpWindow`、`OnAssistFollowUpWindowChanged`；左键输入槽位 `AssistFollowUp`（仅次于连携）激活 `UZCAssistAttackAbility`：动画 `SwitchIn_Attack_Ex`（2.90s，有效时长 `ActiveDuration=1.8s`）、伤害 ×2.4、失衡 ×2.8、重击（`HitDelay=0.6s`）、OwnedTag `State.AssistAttacking`（闪避/弹刀/连招/特殊技/连携/换人均被阻挡，不可闪避/换人取消；受击与终结技仍可打断）。
+- 调试：`ZCDebugTeam` 打印小队状态；`ZCDebugFillResources` 同时拉满能量/喧响/支援点。测试 `ZC_Tests/ZCTeamAutomationTests.cpp`（SwitchRules / AssistConfig / ActionLocks），全量 41 条通过。
+
+
+
 ## 阶段六：敌人和 Boss
 
 

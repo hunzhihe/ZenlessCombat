@@ -28,8 +28,9 @@ AZCBaseEnemy::AZCBaseEnemy()
 	CombatComponent->AttackRange = 190.0f;
 	CombatComponent->AttackRadius = 30.0f;
 	CombatComponent->bCanBeStaggered = true;
-	// 敌人不触发连携 QTE、命中也不积攒玩家资源（资源归属玩家侧）
+	// 敌人不触发连携 QTE / 支援追击、命中也不积攒玩家资源（资源归属玩家侧）
 	CombatComponent->bCanTriggerChainAttack = false;
+	CombatComponent->bCanTriggerAssistFollowUp = false;
 	CombatComponent->bGainResourcesOnHit = false;
 
 	// 攻击预警标：默认隐藏，前摇时显示（见 ShowWindupIndicator）
@@ -157,6 +158,12 @@ void AZCBaseEnemy::TickAttackStateMachine(float DeltaSeconds)
 	}
 	case EZCEnemyAttackState::Windup:
 	{
+		// 玩家换人（阶段五）：锁定目标跟随当前上场角色，换人弹刀（极限支援）才能由新角色招架
+		if (Player != LockedTarget.Get())
+		{
+			LockedTarget = Player;
+		}
+
 		// 前摇期间持续面向锁定目标：预警方向可读，也保证接触瞬间判定朝向你
 		const FVector ToLocked = (LockedTarget.IsValid() ? LockedTarget->GetActorLocation() : Player->GetActorLocation()) - GetActorLocation();
 		const FRotator LockedRotation(0.0f, ToLocked.Rotation().Yaw, 0.0f);

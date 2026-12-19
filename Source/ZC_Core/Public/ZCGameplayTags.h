@@ -36,6 +36,8 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_SpecialAttack);
 	/** 终结技（阶段四扩展：R 键，喧响值满值释放并清空量表） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Ultimate);
+	/** 支援突击（阶段五：换人弹刀成功后支援追击窗口内按左键释放） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_AssistAttack);
 
 	// ---------- 技能槽位（单键多动作按优先级选槽，参考 CodeZ 结构） ----------
 	/** 槽位：连携技 QTE（优先级最高） */
@@ -76,6 +78,12 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_SpecialAttacking);
 	/** 终结技释放中（阶段四扩展）：锁定动作，闪避/弹刀/连招/连携均被阻挡 */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Ultimating);
+	/** 支援追击窗口（阶段五）：换人弹刀成功后短暂开启，窗口内按攻击键释放支援突击 */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_AssistFollowUpWindow);
+	/** 支援突击释放中（阶段五）：长前后摇锁定动作，闪避/弹刀/连招/特殊技/连携/换人均被阻挡 */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_AssistAttacking);
+	/** 换人弹刀标记（阶段五）：与 State.Parrying 同时挂在新上场角色身上，用于区分普通招架与极限支援 */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_AssistParry);
 
 	// ---------- SetByCaller 数据通道 ----------
 	/** 伤害数值通道，GameplayEffect 通过它读取本次伤害 */

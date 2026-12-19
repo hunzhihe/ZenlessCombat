@@ -29,6 +29,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCStaggerBarUpdatedSignature, const
 /** 连携技 QTE 窗口变化（true=打开提示，false=关闭/超时/已消耗；HUD 提示与表现层订阅） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FZCChainAttackWindowChangedSignature, bool, bOpen, AActor*, Target);
 
+/** 支援追击窗口变化（true=开启：按攻击键释放支援突击；false=关闭/超时/已消耗） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCAssistFollowUpWindowChangedSignature, bool, bOpen);
+
 /**
  * 战斗组件：挂在角色身上，负责"一次攻击从判定到结算"的完整流程。
  *
@@ -265,6 +268,35 @@ public:
 	/** 纯逻辑：能否为一次重击打开连携窗口（目标失衡中且本轮连携次数未用尽） */
 	static bool CanOpenChainAttackOnStaggered(bool bTargetStaggered, int32 InChainsUsedThisStagger, int32 InMaxChainsPerStagger);
 
+	// ---------------- 支援追击（阶段五：换人弹刀成功 → 窗口 → 左键释放支援突击） ----------------
+	/** 支援追击窗口时长（秒）：换人弹刀成功后短暂开启，期间按攻击键释放支援突击 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Assist", meta = (ClampMin = "0.1"))
+	float AssistFollowUpWindowDuration = 1.5f;
+
+	/** 是否在换人弹刀成功时打开支援追击窗口（玩家开启；敌人关闭） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Assist")
+	bool bCanTriggerAssistFollowUp = true;
+
+	/** 支援追击窗口是否开启（输入槽位 AssistFollowUp / HUD 提示用） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Assist")
+	bool IsAssistFollowUpWindowOpen() const { return bAssistFollowUpWindowOpen; }
+
+	/** 打开支援追击窗口（换人弹刀成功时调用；返回是否打开/续时） */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Assist")
+	bool OpenAssistFollowUpWindow();
+
+	/** 关闭支援追击窗口（超时 / 被打断 / 已消耗） */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Assist")
+	void CloseAssistFollowUpWindow();
+
+	/** 消耗支援追击窗口：在窗口内则移除标签、停计时并返回 true（支援突击起手调用） */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Assist")
+	bool ConsumeAssistFollowUpWindow();
+
+	/** 支援追击窗口状态变化（HUD 提示 / 表现层订阅） */
+	UPROPERTY(BlueprintAssignable, Category = "ZC|Assist")
+	FZCAssistFollowUpWindowChangedSignature OnAssistFollowUpWindowChanged;
+
 	// ---------------- 命中资源获取（阶段四：能量 / 喧响值 / 支援点） ----------------
 	/** 命中时是否自动获得能量/喧响值（玩家开启；敌人保持 false，避免占资源与刷日志） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Combat|Resources")
@@ -436,6 +468,16 @@ protected:
 
 	/** QTE 窗口超时回调：关闭窗口并记日志 */
 	void HandleChainAttackWindowTimeout();
+
+	// ---------------- 支援追击内部状态 ----------------
+	/** 支援追击窗口是否开启（本角色侧） */
+	bool bAssistFollowUpWindowOpen = false;
+
+	/** 支援追击窗口超时计时 */
+	FTimerHandle AssistFollowUpWindowTimerHandle;
+
+	/** 支援追击窗口超时回调：关闭窗口并记日志 */
+	void HandleAssistFollowUpWindowTimeout();
 
 	/** 本次窗口是否已就"刀身不随动画移动→降级全长度扫掠"告警过 */
 	bool bWarnedStaticWeapon = false;

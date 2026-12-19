@@ -48,7 +48,8 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 			bIsActionLocked = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dodging)
 				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_ChainAttacking)
 				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_SpecialAttacking)
-				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Ultimating);
+				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Ultimating)
+				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_AssistAttacking);
 		}
 	}
 

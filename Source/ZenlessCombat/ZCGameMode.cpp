@@ -15,6 +15,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "ZCBaseEnemy.h"
 #include "ZCPlayerCharacter.h"
+#include "ZCTeamSubsystem.h"
 #include "ZCLogChannels.h"
 
 AZCGameMode::AZCGameMode()
@@ -30,6 +31,15 @@ void AZCGameMode::StartPlay()
 {
 	Super::StartPlay();
 
+	// 阶段五：以默认玩家 Pawn 为 1 号位初始化三人小队（其余队员自动生成并休眠）
+	if (AZCPlayerCharacter* Leader = Cast<AZCPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		if (UZCTeamSubsystem* TeamSubsystem = GetWorld() ? GetWorld()->GetSubsystem<UZCTeamSubsystem>() : nullptr)
+		{
+			TeamSubsystem->InitializeTeam(Leader);
+		}
+	}
+
 	if (bSpawnDebugTarget)
 	{
 		SpawnDebugTarget();
@@ -38,8 +48,8 @@ void AZCGameMode::StartPlay()
 #if !UE_BUILD_SHIPPING
 	if (GEngine)
 	{
-		GEngine->AddOnScreenDebugMessage(-1, 12.0f, FColor::Cyan,
-			TEXT("[ZC 阶段四] WASD移动 / 左键 连招·连携 / 左Shift 闪避 / Q 弹刀 / E 特殊技(能量≥40→强化) / R 终结技(喧响满) | 控制台 ZCDebugFillResources 拉满资源"));
+		GEngine->AddOnScreenDebugMessage(-1, 14.0f, FColor::Cyan,
+			TEXT("[ZC 阶段五] WASD移动 / 左键 连招·连携·支援突击 / 左Shift 闪避 / Q 弹刀 / E 特殊技 / R 终结技 / Tab·1·2·3 换人（敌人前摇中换人=换人弹刀，耗1支援点） | ZCDebugFillResources / ZCDebugTeam"));
 	}
 #endif
 }

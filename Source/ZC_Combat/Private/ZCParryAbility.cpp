@@ -21,13 +21,14 @@ UZCParryAbility::UZCParryAbility()
 	AssetTags.AddTag(ZCGameplayTags::Ability_Parry);
 	SetAssetTags(AssetTags);
 
-	// 死亡 / 受击硬直 / 闪避中 / 连携技 / 终结技释放中不能招架；
+	// 死亡 / 受击硬直 / 闪避中 / 连携技 / 终结技 / 支援突击 释放中不能招架；
 	// 特殊技不阻挡：招架可取消特殊技（起手 CancelAttackingAbilities 会收掉它）
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Dead);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Hit);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Dodging);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_ChainAttacking);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Ultimating);
+	ActivationBlockedTags.AddTag(ZCGameplayTags::State_AssistAttacking);
 
 	// 技能激活期间 ASC 持有 State.Parrying：伤害结算层看到它就进入弹刀判定分支；
 	// EndAbility 时自动移除，不会残留窗口
