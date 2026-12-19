@@ -1,0 +1,310 @@
+// Copyright (c) ZenlessCombat. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "ZCAbilityConfigs.h"
+#include "ZCComboTypes.h"
+#include "ZCCharacterDataAsset.generated.h"
+
+class UAnimMontage;
+class UAnimSequenceBase;
+class UZCComboDataAsset;
+
+/**
+ * 玩家角色数据资产（阶段五后统一配置入口）。
+ *
+ * 一个 Data Asset 管完一名可操作角色的"属性 + 战斗参数 + 受击/连招/换人/技能动画与数值"：
+ *   - 属性：最大生命 / 攻击 / 防御 / 失衡强度 / 最大能量 / 最大喧响 / 最大支援点 / 最大失衡值
+ *   - 战斗：判定范围与采样 Socket、攻防与失衡规则、资源获取、闪避反击/弹刀/连携/支援追击窗口
+ *   - 动画：受击蒙太奇、连招蒙太奇与普攻收招、换人入场与换人弹刀、以及 6 个技能各自的动画/时序/数值
+ *
+ * 用法：在内容浏览器右键 → 杂项 → 数据资产 → 选择 ZCCharacterDataAsset 新建资产，
+ * 在角色蓝图（如 BP_ZCPlayerCharacter）的 CharacterData 属性里指定即可。
+ * 留空时使用 C++ 内置默认数据（GetDefault<UZCCharacterDataAsset>()），行为与原硬编码一致。
+ *
+ * 应用时机：AZCPlayerCharacter::PostInitializeComponents（GAS 初始化并授予技能之后）调用 ApplyCharacterData：
+ *   - 属性写入 UZCAttributeSet（ASC SetNumericAttributeBase）
+ *   - 组件参数写入 UZCCombatComponent / UZCComboComponent / 基类受击字段
+ *   - 技能配置通过 UZCAbilitySystemComponent::ApplyCharacterDataToAbilities 分发给各技能实例
+ */
+
+// ---------------- 基础属性 ----------------
+USTRUCT(BlueprintType)
+struct ZC_COMBAT_API FZCCharacterAttributeData
+{
+	GENERATED_BODY()
+
+	/** 最大生命值（同时作为初始生命值） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "属性", meta = (ClampMin = "1.0"))
+	float MaxHealth = 100.0f;
+
+	/** 攻击力 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "属性", meta = (ClampMin = "0.0"))
+	float Attack = 10.0f;
+
+	/** 防御力 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "属性", meta = (ClampMin = "0.0"))
+	float Defense = 2.0f;
+
+	/** 失衡强度（Impact）：命中累积失衡值 = Impact × 失衡倍率 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "属性", meta = (ClampMin = "0.0"))
+	float Impact = 10.0f;
+
+	/** 最大能量（能量独立于角色，强化特殊技消耗） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "属性", meta = (ClampMin = "1.0"))
+	float MaxEnergy = 100.0f;
+
+	/** 最大喧响值（全队共享，终结技释放门槛） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "属性", meta = (ClampMin = "1.0"))
+	float MaxDecibel = 3000.0f;
+
+	/** 最大支援点（全队共享，换人弹刀消耗） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "属性", meta = (ClampMin = "1.0"))
+	float MaxSupportPoints = 6.0f;
+
+	/** 自身失衡阈值（玩家一般不进入失衡，保留属性上限） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "属性", meta = (ClampMin = "1.0"))
+	float MaxDaze = 100.0f;
+};
+
+// ---------------- 战斗组件参数 ----------------
+USTRUCT(BlueprintType)
+struct ZC_COMBAT_API FZCCharacterCombatData
+{
+	GENERATED_BODY()
+
+	// ----- 攻击判定 -----
+	/** 防御因子：伤害 = Attack × F / (F + Defense) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "判定", meta = (ClampMin = "0.01"))
+	float DefenseFactor = 50.0f;
+
+	/** 判定向前偏移（cm） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "判定", meta = (ClampMin = "0.0"))
+	float ForwardOffset = 40.0f;
+
+	/** 攻击距离（cm） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "判定", meta = (ClampMin = "0.0"))
+	float AttackRange = 200.0f;
+
+	/** 球形扫描半径（cm） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "判定", meta = (ClampMin = "1.0"))
+	float AttackRadius = 25.0f;
+
+	/** 武器 Socket 名前缀（自动收集刀身采样点） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "判定")
+	FName WeaponSocketPrefix = TEXT("Anbi_Weapon_02");
+
+	/** 手动指定采样 Socket 列表（非空时忽略前缀） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "判定")
+	TArray<FName> WeaponSocketNames;
+
+	/** 是否绘制逐帧扫掠轨迹 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "判定")
+	bool bDrawWeaponTrail = true;
+
+	// ----- 失衡 -----
+	/** 失衡持续时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "失衡", meta = (ClampMin = "0.0"))
+	float StaggerDuration = 3.0f;
+
+	/** 失衡易伤倍率（目标失衡时伤害乘以该值） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "失衡", meta = (ClampMin = "1.0"))
+	float StaggeredDamageMultiplier = 1.5f;
+
+	/** 自身是否可进入失衡（玩家默认关闭） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "失衡")
+	bool bCanBeStaggered = false;
+
+	// ----- 资源 -----
+	/** 命中是否自动获得能量/喧响值 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "资源")
+	bool bGainResourcesOnHit = true;
+
+	/** 每次命中获得的能量 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "资源", meta = (ClampMin = "0.0"))
+	float EnergyGainPerHit = 3.0f;
+
+	/** 每次命中获得的喧响值 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "资源", meta = (ClampMin = "0.0"))
+	float DecibelGainPerHit = 20.0f;
+
+	// ----- 防御 / 连携 / 支援窗口 -----
+	/** 闪避反击窗口时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "窗口", meta = (ClampMin = "0.0"))
+	float DodgeCounterWindowDuration = 1.2f;
+
+	/** 弹刀成功给攻击者的硬直时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "窗口", meta = (ClampMin = "0.0"))
+	float ParryStaggerDuration = 0.6f;
+
+	/** 连携技 QTE 窗口时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "窗口", meta = (ClampMin = "0.1"))
+	float ChainAttackWindowDuration = 2.0f;
+
+	/** 重击失衡敌人是否打开连携窗口 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "窗口")
+	bool bCanTriggerChainAttack = true;
+
+	/** 每次失衡最多被连携次数（普通 1 / 精英 2 / 首领 3） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "窗口", meta = (ClampMin = "0"))
+	int32 MaxChainAttacksPerStagger = 1;
+
+	/** 支援追击窗口时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "窗口", meta = (ClampMin = "0.1"))
+	float AssistFollowUpWindowDuration = 1.5f;
+
+	/** 换人弹刀成功是否打开支援追击窗口 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "窗口")
+	bool bCanTriggerAssistFollowUp = true;
+};
+
+// ---------------- 受击反馈 ----------------
+USTRUCT(BlueprintType)
+struct ZC_COMBAT_API FZCHitReactionData
+{
+	GENERATED_BODY()
+
+	FZCHitReactionData();
+
+	/** 受击蒙太奇（可留空：只有硬直与击退） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击")
+	TSoftObjectPtr<UAnimMontage> HitReactMontage;
+
+	/** 受击硬直时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击", meta = (ClampMin = "0.0"))
+	float HitStunDuration = 0.25f;
+
+	/** 击退强度（cm/s，0 不击退） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击", meta = (ClampMin = "0.0"))
+	float KnockbackStrength = 260.0f;
+};
+
+// ---------------- 连招与收招动画 ----------------
+USTRUCT(BlueprintType)
+struct ZC_COMBAT_API FZCComboAnimationData
+{
+	GENERATED_BODY()
+
+	FZCComboAnimationData();
+
+	/** 连招段配置资产（DA_Combo_Anbi） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "连招")
+	TSoftObjectPtr<UZCComboDataAsset> ComboData;
+
+	/** 单蒙太奇多 Section 连招动画（AMT_NormalAttack） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "连招")
+	TSoftObjectPtr<UAnimMontage> ComboMontage;
+
+	/** 每段普攻对应的收招动画（下标 0 = 第 1 段） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "收招")
+	TArray<TSoftObjectPtr<UAnimSequenceBase>> RecoveryAnimations;
+
+	/** 收招动画混入时间（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "收招", meta = (ClampMin = "0.0"))
+	float RecoveryBlendInTime = 0.18f;
+
+	/** 收招动画混出时间（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "收招", meta = (ClampMin = "0.0"))
+	float RecoveryBlendOutTime = 0.2f;
+
+	/** 有收招动画的段是否先播完整攻击动画再接收招 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "收招")
+	bool bPlayFullAttackBeforeRecovery = false;
+
+	/** 停连招蒙太奇的混出时间（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "连招", meta = (ClampMin = "0.0"))
+	float MontageBlendOutTime = 0.15f;
+
+	/** 段时长是否由动画长度反推 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "连招")
+	bool bDeriveSegmentDurationFromAnimation = true;
+
+	/** 是否按段时长缩放蒙太奇播放速率 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "连招")
+	bool bSyncMontageRateToSegment = true;
+
+	/** 连招衔接方式（取消后摇 / 排队衔接） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "连招")
+	EZCComboChainMode ChainMode = EZCComboChainMode::QueueAtEnd;
+};
+
+// ---------------- 换人动画 ----------------
+USTRUCT(BlueprintType)
+struct ZC_COMBAT_API FZCCharacterSwitchData
+{
+	GENERATED_BODY()
+
+	FZCCharacterSwitchData();
+
+	/** 常规换人入场动画（SwitchIn_Normal） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人")
+	TSoftObjectPtr<UAnimSequenceBase> SwitchInNormalAnimation;
+
+	/** 换人弹刀动画（Parry_H_00_SwitchIn_Attack_Ex） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人")
+	TSoftObjectPtr<UAnimSequenceBase> AssistParryAnimation;
+
+	/** 入场动画混入时间（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人", meta = (ClampMin = "0.0"))
+	float SwitchAnimBlendIn = 0.06f;
+
+	/** 入场动画混出时间（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人", meta = (ClampMin = "0.0"))
+	float SwitchAnimBlendOut = 0.2f;
+};
+
+/**
+ * 玩家角色数据资产（统一配置入口，详见文件顶部说明）。
+ */
+UCLASS(BlueprintType)
+class ZC_COMBAT_API UZCCharacterDataAsset : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	/** 基础属性 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|基础属性", meta = (ShowOnlyInnerProperties))
+	FZCCharacterAttributeData Attributes;
+
+	/** 战斗组件参数（判定 / 失衡 / 资源 / 窗口） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|战斗参数", meta = (ShowOnlyInnerProperties))
+	FZCCharacterCombatData Combat;
+
+	/** 受击反馈 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|受击", meta = (ShowOnlyInnerProperties))
+	FZCHitReactionData HitReaction;
+
+	/** 连招与收招动画 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|连招动画", meta = (ShowOnlyInnerProperties))
+	FZCComboAnimationData Combo;
+
+	/** 换人动画 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|换人动画", meta = (ShowOnlyInnerProperties))
+	FZCCharacterSwitchData Switch;
+
+	/** 闪避技能配置 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
+	FZCDodgeAbilityConfig Dodge;
+
+	/** 弹刀 / 招架技能配置 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
+	FZCParryAbilityConfig Parry;
+
+	/** 连携技配置 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
+	FZCChainAttackConfig ChainAttack;
+
+	/** 特殊技 / 强化特殊技配置 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
+	FZCSpecialAttackConfig SpecialAttack;
+
+	/** 终结技配置 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
+	FZCUltimateConfig Ultimate;
+
+	/** 支援突击配置 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
+	FZCAssistAttackConfig AssistAttack;
+};

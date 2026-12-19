@@ -33,6 +33,7 @@
 #include "ZCAttributeSet.h"
 #include "ZCAbilitySystemComponent.h"
 #include "ZCChainAttackAbility.h"
+#include "ZCCharacterDataAsset.h"
 #include "ZCComboAttackAbility.h"
 #include "ZCDodgeAbility.h"
 #include "ZCParryAbility.h"
@@ -79,7 +80,8 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	DefaultAbilities.Add(UZCUltimateAbility::StaticClass());
 	DefaultAbilities.Add(UZCAssistAttackAbility::StaticClass());
 
-	// 换人动画（阶段五）：常规入场 / 换人弹刀
+	// 换人动画（阶段五）：常规入场 / 换人弹刀。
+	// 这里仅是 CDO 默认值；运行时 PostInitializeComponents 会按 CharacterData（未指定则用数据资产默认值）覆盖。
 	SwitchInNormalAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
 		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi08_Anbi_SwitchIn_Normal.SK_Anbi08_Anbi_SwitchIn_Normal")));
 	AssistParryAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
@@ -90,8 +92,119 @@ void AZCPlayerCharacter::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
 
+	// 数据资产：属性 / 战斗组件 / 连招组件 / 受击 / 换人动画 / 技能实例配置
+	// （必须在 Super 之后：GAS 初始化并授予技能后才拿得到技能实例；在 BeginPlay 之前生效）
+	ApplyCharacterData();
+
 	// 输入资产必须在绑定（SetupPlayerInputComponent）之前准备好
 	CreateRuntimeInputAssets();
+}
+
+// ---------------------------------------------------------------------------
+// 角色数据资产（统一配置）
+// ---------------------------------------------------------------------------
+
+const UZCCharacterDataAsset* AZCPlayerCharacter::ResolveCharacterData() const
+{
+	if (CharacterData)
+	{
+		return CharacterData;
+	}
+	return GetDefault<UZCCharacterDataAsset>();
+}
+
+void AZCPlayerCharacter::ApplyCharacterData()
+{
+	const UZCCharacterDataAsset* Data = ResolveCharacterData();
+	if (!Data)
+	{
+		return;
+	}
+
+	const FZCCharacterAttributeData& Attributes = Data->Attributes;
+	UE_LOG(LogZCCharacter, Log,
+		TEXT("[角色数据] %s 应用%s：HP %.0f 攻击 %.0f 防御 %.0f 失衡强度 %.0f | 能量 %.0f 喧响 %.0f 支援点 %.0f"),
+		*GetName(),
+		CharacterData ? *CharacterData->GetName() : TEXT("C++ 内置默认数据（未指定 CharacterData 资产）"),
+		Attributes.MaxHealth, Attributes.Attack, Attributes.Defense, Attributes.Impact,
+		Attributes.MaxEnergy, Attributes.MaxDecibel, Attributes.MaxSupportPoints);
+
+	// ---------- 1) 属性集（BaseValue，走 ASC 而非直接改字段） ----------
+	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
+	{
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetMaxHealthAttribute(), Attributes.MaxHealth);
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetHealthAttribute(), Attributes.MaxHealth);
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetAttackAttribute(), Attributes.Attack);
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetDefenseAttribute(), Attributes.Defense);
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetImpactAttribute(), Attributes.Impact);
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetMaxEnergyAttribute(), Attributes.MaxEnergy);
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetEnergyAttribute(), 0.0f);
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetMaxDecibelAttribute(), Attributes.MaxDecibel);
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetDecibelAttribute(), 0.0f);
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetMaxSupportPointsAttribute(), Attributes.MaxSupportPoints);
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetSupportPointsAttribute(), 0.0f);
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetMaxDazeAttribute(), Attributes.MaxDaze);
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetDazeAttribute(), 0.0f);
+	}
+
+	// ---------- 2) 战斗组件（判定 / 失衡 / 资源 / 窗口） ----------
+	if (CombatComponent)
+	{
+		const FZCCharacterCombatData& CombatData = Data->Combat;
+		CombatComponent->DefenseFactor = CombatData.DefenseFactor;
+		CombatComponent->ForwardOffset = CombatData.ForwardOffset;
+		CombatComponent->AttackRange = CombatData.AttackRange;
+		CombatComponent->AttackRadius = CombatData.AttackRadius;
+		CombatComponent->WeaponSocketPrefix = CombatData.WeaponSocketPrefix;
+		CombatComponent->WeaponSocketNames = CombatData.WeaponSocketNames;
+		CombatComponent->bDrawWeaponTrail = CombatData.bDrawWeaponTrail;
+		CombatComponent->StaggerDuration = CombatData.StaggerDuration;
+		CombatComponent->StaggeredDamageMultiplier = CombatData.StaggeredDamageMultiplier;
+		CombatComponent->bCanBeStaggered = CombatData.bCanBeStaggered;
+		CombatComponent->bGainResourcesOnHit = CombatData.bGainResourcesOnHit;
+		CombatComponent->EnergyGainPerHit = CombatData.EnergyGainPerHit;
+		CombatComponent->DecibelGainPerHit = CombatData.DecibelGainPerHit;
+		CombatComponent->DodgeCounterWindowDuration = CombatData.DodgeCounterWindowDuration;
+		CombatComponent->ParryStaggerDuration = CombatData.ParryStaggerDuration;
+		CombatComponent->ChainAttackWindowDuration = CombatData.ChainAttackWindowDuration;
+		CombatComponent->bCanTriggerChainAttack = CombatData.bCanTriggerChainAttack;
+		CombatComponent->MaxChainAttacksPerStagger = CombatData.MaxChainAttacksPerStagger;
+		CombatComponent->AssistFollowUpWindowDuration = CombatData.AssistFollowUpWindowDuration;
+		CombatComponent->bCanTriggerAssistFollowUp = CombatData.bCanTriggerAssistFollowUp;
+	}
+
+	// ---------- 3) 受击反馈（基类字段：蒙太奇 / 硬直 / 击退） ----------
+	HitReactMontage = Data->HitReaction.HitReactMontage;
+	HitStunDuration = Data->HitReaction.HitStunDuration;
+	KnockbackStrength = Data->HitReaction.KnockbackStrength;
+
+	// ---------- 4) 连招与收招动画（ComboComponent） ----------
+	if (ComboComponent)
+	{
+		const FZCComboAnimationData& ComboData = Data->Combo;
+		ComboComponent->ComboData = ComboData.ComboData;
+		ComboComponent->ComboMontage = ComboData.ComboMontage;
+		ComboComponent->RecoveryAnimations = ComboData.RecoveryAnimations;
+		ComboComponent->RecoveryBlendInTime = ComboData.RecoveryBlendInTime;
+		ComboComponent->RecoveryBlendOutTime = ComboData.RecoveryBlendOutTime;
+		ComboComponent->bPlayFullAttackBeforeRecovery = ComboData.bPlayFullAttackBeforeRecovery;
+		ComboComponent->MontageBlendOutTime = ComboData.MontageBlendOutTime;
+		ComboComponent->bDeriveSegmentDurationFromAnimation = ComboData.bDeriveSegmentDurationFromAnimation;
+		ComboComponent->bSyncMontageRateToSegment = ComboData.bSyncMontageRateToSegment;
+		ComboComponent->ChainMode = ComboData.ChainMode;
+	}
+
+	// ---------- 5) 换人入场 / 换人弹刀动画 ----------
+	SwitchInNormalAnimation = Data->Switch.SwitchInNormalAnimation;
+	AssistParryAnimation = Data->Switch.AssistParryAnimation;
+	SwitchAnimBlendIn = Data->Switch.SwitchAnimBlendIn;
+	SwitchAnimBlendOut = Data->Switch.SwitchAnimBlendOut;
+
+	// ---------- 6) 技能实例（闪避 / 弹刀 / 连携 / 特殊技 / 终结技 / 支援突击） ----------
+	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
+	{
+		ASC->ApplyCharacterDataToAbilities(*Data);
+	}
 }
 
 void AZCPlayerCharacter::BeginPlay()

@@ -14,6 +14,7 @@ class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 class USpringArmComponent;
+class UZCCharacterDataAsset;
 class UZCCombatComponent;
 class UZCComboComponent;
 
@@ -43,6 +44,15 @@ public:
 	virtual void PawnClientRestart() override;
 	virtual void UnPossessed() override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+	// ---------------- 角色数据资产（统一配置入口） ----------------
+	/**
+	 * 玩家角色数据资产：属性 / 战斗参数 / 受击与连招收招动画 / 换人动画 / 各技能动画与数值统一在此配置。
+	 * 在角色蓝图（BP_ZCPlayerCharacter）里指定 DA_Character_Anbi 即可；留空使用 C++ 内置默认数据
+	 * （GetDefault<UZCCharacterDataAsset>()，与旧硬编码一致）。
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Data")
+	TObjectPtr<UZCCharacterDataAsset> CharacterData;
 
 	// ---------------- 三人小队（阶段五） ----------------
 	/**
@@ -140,6 +150,15 @@ protected:
 
 	/** 运行时构造输入资产（阶段一临时方案，见类注释） */
 	void CreateRuntimeInputAssets();
+
+	/**
+	 * 把 CharacterData（未指定则用默认数据）写入属性集、战斗组件、连招组件、受击字段、换人动画，
+	 * 并通过 ASC 分发给各技能实例。在 PostInitializeComponents（GAS 授予技能之后）调用。
+	 */
+	void ApplyCharacterData();
+
+	/** 解析实际使用的数据资产：优先 CharacterData，否则取 UZCCharacterDataAsset 的类默认对象 */
+	const UZCCharacterDataAsset* ResolveCharacterData() const;
 
 	/** 把默认映射上下文挂到本地玩家输入子系统 */
 	void AddDefaultMappingContext();

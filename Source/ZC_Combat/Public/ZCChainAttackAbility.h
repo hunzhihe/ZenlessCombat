@@ -8,6 +8,8 @@
 
 class UAnimSequenceBase;
 class UAnimMontage;
+class UZCCharacterDataAsset;
+struct FZCChainAttackConfig;
 
 /**
  * 连携技（阶段四：重击失衡敌人 → QTE 窗口 → 按攻击键释放）。
@@ -34,7 +36,13 @@ class ZC_COMBAT_API UZCChainAttackAbility : public UZCGameplayAbility
 public:
 	UZCChainAttackAbility();
 
+	/** 应用角色数据资产中的连携技配置段（动画、数值、时序、混合） */
+	virtual void ApplyCharacterData(const UZCCharacterDataAsset& Data) override;
+
 protected:
+	/** 把一份连携技配置写入技能字段（构造时用默认配置，运行时用数据资产） */
+	void ApplyConfig(const FZCChainAttackConfig& Config);
+
 	virtual void ActivateAbility(
 		const FGameplayAbilitySpecHandle Handle,
 		const FGameplayAbilityActorInfo* ActorInfo,

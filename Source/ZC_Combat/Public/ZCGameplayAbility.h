@@ -6,6 +6,7 @@
 #include "Abilities/GameplayAbility.h"
 #include "ZCGameplayAbility.generated.h"
 
+class UZCCharacterDataAsset;
 class UZCCombatComponent;
 
 /**
@@ -35,4 +36,11 @@ public:
 	/** 取 Avatar 上的战斗组件，攻击类技能统一通过它做判定与结算 */
 	UFUNCTION(BlueprintPure, Category = "ZC|Ability")
 	UZCCombatComponent* GetAvatarCombatComponent() const;
+
+	/**
+	 * 由角色数据资产下发配置（统一配置入口）。
+	 * 各技能重写并读取自己的配置段（动画引用 / 时序 / 数值）；默认空实现。
+	 * 由 UZCAbilitySystemComponent::ApplyCharacterDataToAbilities 在角色初始化时逐个调用。
+	 */
+	virtual void ApplyCharacterData(const UZCCharacterDataAsset& Data) {}
 };

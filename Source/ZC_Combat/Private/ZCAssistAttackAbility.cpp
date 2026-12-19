@@ -11,6 +11,8 @@
 #include "GameFramework/Character.h"
 #include "TimerManager.h"
 #include "ZCAbilitySystemComponent.h"
+#include "ZCAbilityConfigs.h"
+#include "ZCCharacterDataAsset.h"
 #include "ZCCombatComponent.h"
 #include "ZCComboComponent.h"
 #include "ZCGameplayTags.h"
@@ -37,9 +39,26 @@ UZCAssistAttackAbility::UZCAssistAttackAbility()
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_Attacking);
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_AssistAttacking);
 
-	// 默认支援突击动画（Anbi_SwitchIn_Attack_Ex：2.90s）
-	AssistAttackAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
-		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi08_Anbi_SwitchIn_Attack_Ex.SK_Anbi08_Anbi_SwitchIn_Attack_Ex")));
+	// 默认配置：动画 / 倍率 / 时序（可由角色数据资产的 AssistAttack 配置段覆盖）
+	ApplyConfig(FZCAssistAttackConfig());
+}
+
+void UZCAssistAttackAbility::ApplyConfig(const FZCAssistAttackConfig& Config)
+{
+	AssistAttackAnimation = Config.AssistAttackAnimation;
+	DamageMultiplier = Config.DamageMultiplier;
+	DazeMultiplier = Config.DazeMultiplier;
+	HitDelay = Config.HitDelay;
+	ActiveDuration = Config.ActiveDuration;
+	FallbackDuration = Config.FallbackDuration;
+	BlendInTime = Config.BlendInTime;
+	BlendOutTime = Config.BlendOutTime;
+	bHeavyAttack = Config.bHeavyAttack;
+}
+
+void UZCAssistAttackAbility::ApplyCharacterData(const UZCCharacterDataAsset& Data)
+{
+	ApplyConfig(Data.AssistAttack);
 }
 
 void UZCAssistAttackAbility::ActivateAbility(

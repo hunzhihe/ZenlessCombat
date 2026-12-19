@@ -11,6 +11,8 @@
 #include "GameFramework/Character.h"
 #include "TimerManager.h"
 #include "ZCAbilitySystemComponent.h"
+#include "ZCAbilityConfigs.h"
+#include "ZCCharacterDataAsset.h"
 #include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 
@@ -31,10 +33,25 @@ UZCDodgeAbility::UZCDodgeAbility()
 	// 闪避期间持有 State.Dodging（动画实例据此暂停朝向跟随 / TurnBack 判定）
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_Dodging);
 
-	BackEvadeAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
-		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi05_Anbi_Evade_Back.SK_Anbi05_Anbi_Evade_Back")));
-	FrontEvadeAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
-		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi05_Anbi_Evade_Front.SK_Anbi05_Anbi_Evade_Front")));
+	// 默认配置：动画引用 / 时序 / 混合（可由角色数据资产的 Dodge 配置段覆盖）
+	ApplyConfig(FZCDodgeAbilityConfig());
+}
+
+void UZCDodgeAbility::ApplyConfig(const FZCDodgeAbilityConfig& Config)
+{
+	BackEvadeAnimation = Config.BackEvadeAnimation;
+	FrontEvadeAnimation = Config.FrontEvadeAnimation;
+	FrontDodgeDuration = Config.FrontDodgeDuration;
+	BackDodgeDuration = Config.BackDodgeDuration;
+	IFrameDuration = Config.IFrameDuration;
+	PerfectDodgeWindow = Config.PerfectDodgeWindow;
+	BlendInTime = Config.BlendInTime;
+	BlendOutTime = Config.BlendOutTime;
+}
+
+void UZCDodgeAbility::ApplyCharacterData(const UZCCharacterDataAsset& Data)
+{
+	ApplyConfig(Data.Dodge);
 }
 
 void UZCDodgeAbility::ActivateAbility(

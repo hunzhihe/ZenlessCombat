@@ -11,6 +11,8 @@
 #include "GameFramework/Character.h"
 #include "TimerManager.h"
 #include "ZCAbilitySystemComponent.h"
+#include "ZCAbilityConfigs.h"
+#include "ZCCharacterDataAsset.h"
 #include "ZCCombatComponent.h"
 #include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
@@ -35,9 +37,27 @@ UZCChainAttackAbility::UZCChainAttackAbility()
 	// 连携释放中持有：闪避 / 弹刀 / 连招的 ActivationBlockedTags 都包含它
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_ChainAttacking);
 
-	// 默认连携动画（Anbi_ChainAttack_00：1.60s，根运动前冲 +336cm）
-	ChainAttackAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
-		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi03_Anbi_ChainAttack_00_SwitchIn_Attack.SK_Anbi03_Anbi_ChainAttack_00_SwitchIn_Attack")));
+	// 默认配置：连携动画 / 倍率 / 奖励 / 时序（可由角色数据资产的 ChainAttack 配置段覆盖）
+	ApplyConfig(FZCChainAttackConfig());
+}
+
+void UZCChainAttackAbility::ApplyConfig(const FZCChainAttackConfig& Config)
+{
+	ChainAttackAnimation = Config.ChainAttackAnimation;
+	ChainDamageMultiplier = Config.ChainDamageMultiplier;
+	ChainDazeMultiplier = Config.ChainDazeMultiplier;
+	HitDelay = Config.HitDelay;
+	IFrameDuration = Config.IFrameDuration;
+	FallbackDuration = Config.FallbackDuration;
+	ChainDecibelGain = Config.ChainDecibelGain;
+	ChainSupportPointGain = Config.ChainSupportPointGain;
+	BlendInTime = Config.BlendInTime;
+	BlendOutTime = Config.BlendOutTime;
+}
+
+void UZCChainAttackAbility::ApplyCharacterData(const UZCCharacterDataAsset& Data)
+{
+	ApplyConfig(Data.ChainAttack);
 }
 
 void UZCChainAttackAbility::ActivateAbility(

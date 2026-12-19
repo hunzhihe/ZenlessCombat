@@ -8,6 +8,8 @@
 
 class UAnimSequenceBase;
 class UAnimMontage;
+class UZCCharacterDataAsset;
+struct FZCSpecialAttackConfig;
 
 /**
  * 特殊技 / 强化特殊技（阶段四扩展：E 键触发）。
@@ -37,7 +39,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ZC|Special")
 	bool IsEnhancedSpecial() const { return bEnhancedSpecial; }
 
+	/** 应用角色数据资产中的特殊技配置段（普通/强化动画、倍率、能耗、时序、混合） */
+	virtual void ApplyCharacterData(const UZCCharacterDataAsset& Data) override;
+
 protected:
+	/** 把一份特殊技配置写入技能字段（构造时用默认配置，运行时用数据资产） */
+	void ApplyConfig(const FZCSpecialAttackConfig& Config);
 	virtual void ActivateAbility(
 		const FGameplayAbilitySpecHandle Handle,
 		const FGameplayAbilityActorInfo* ActorInfo,

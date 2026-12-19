@@ -6,6 +6,8 @@
 #include "AbilitySystemComponent.h"
 #include "ZCAbilitySystemComponent.generated.h"
 
+class UZCCharacterDataAsset;
+
 /**
  * 项目专用 ASC。
  *
@@ -48,4 +50,11 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Ability")
 	void CancelAttackingAbilities(UGameplayAbility* IgnoreAbility = nullptr);
+
+	/**
+	 * 把角色数据资产下发给所有已授予的技能实例：
+	 * 逐个调用 UZCGameplayAbility::ApplyCharacterData，由各技能读取自己的动画/时序/数值配置段。
+	 * 只改 InstancedPerActor 实例，不动技能类 CDO（避免污染其他角色）。
+	 */
+	void ApplyCharacterDataToAbilities(const UZCCharacterDataAsset& Data);
 };

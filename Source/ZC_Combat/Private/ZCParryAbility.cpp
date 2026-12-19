@@ -11,6 +11,8 @@
 #include "GameFramework/Character.h"
 #include "TimerManager.h"
 #include "ZCAbilitySystemComponent.h"
+#include "ZCAbilityConfigs.h"
+#include "ZCCharacterDataAsset.h"
 #include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 
@@ -34,13 +36,22 @@ UZCParryAbility::UZCParryAbility()
 	// EndAbility 时自动移除，不会残留窗口
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_Parrying);
 
-	// 招架姿态：举刀戒备并保持（1.87s，窗口 0.3s 内会被我们主动混出）
-	ParryWindowAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
-		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi05_Anbi_ParryStart_01_Attack_Normal_03_End.SK_Anbi05_Anbi_ParryStart_01_Attack_Normal_03_End")));
+	// 默认配置：招架姿态 / 弹刀成功动作 / 时序（可由角色数据资产的 Parry 配置段覆盖）
+	ApplyConfig(FZCParryAbilityConfig());
+}
 
-	// 弹刀成功：前冲弹刀反击斩（0.70s，根位移 +162cm）
-	ParrySuccessAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
-		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi05_Anbi_Parry_L_00_Attack_Normal_01.SK_Anbi05_Anbi_Parry_L_00_Attack_Normal_01")));
+void UZCParryAbility::ApplyConfig(const FZCParryAbilityConfig& Config)
+{
+	ParryWindow = Config.ParryWindow;
+	ParryWindowAnimation = Config.ParryWindowAnimation;
+	ParrySuccessAnimation = Config.ParrySuccessAnimation;
+	BlendInTime = Config.BlendInTime;
+	BlendOutTime = Config.BlendOutTime;
+}
+
+void UZCParryAbility::ApplyCharacterData(const UZCCharacterDataAsset& Data)
+{
+	ApplyConfig(Data.Parry);
 }
 
 UAnimMontage* UZCParryAbility::PlaySlotSequence(UAnimSequenceBase* Sequence, float InBlendIn, float InBlendOut) const

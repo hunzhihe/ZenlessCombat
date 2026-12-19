@@ -8,6 +8,8 @@
 
 class UAnimSequenceBase;
 class UAnimMontage;
+class UZCCharacterDataAsset;
+struct FZCParryAbilityConfig;
 
 /**
  * 弹刀/招架技能（阶段三 T4-lite：单角色原地招架，不含换人）。
@@ -35,6 +37,9 @@ class ZC_COMBAT_API UZCParryAbility : public UZCGameplayAbility
 public:
 	UZCParryAbility();
 
+	/** 应用角色数据资产中的弹刀配置段（动画、时序、混合） */
+	virtual void ApplyCharacterData(const UZCCharacterDataAsset& Data) override;
+
 	/**
 	 * 弹刀成功时由受击方 CombatComponent 在取消本技能前调用：
 	 * 在 Slot 播一次弹刀成功动作（带根运动，RootMotionFromEverything 自动提取）。
@@ -42,6 +47,8 @@ public:
 	void PlayParrySuccessAnimation();
 
 protected:
+	/** 把一份弹刀配置写入技能字段（构造时用默认配置，运行时用数据资产） */
+	void ApplyConfig(const FZCParryAbilityConfig& Config);
 	virtual void ActivateAbility(
 		const FGameplayAbilitySpecHandle Handle,
 		const FGameplayAbilityActorInfo* ActorInfo,

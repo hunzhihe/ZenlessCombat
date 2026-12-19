@@ -11,7 +11,9 @@
 #include "GameFramework/Character.h"
 #include "TimerManager.h"
 #include "ZCAbilitySystemComponent.h"
+#include "ZCAbilityConfigs.h"
 #include "ZCAttributeSet.h"
+#include "ZCCharacterDataAsset.h"
 #include "ZCCombatComponent.h"
 #include "ZCComboComponent.h"
 #include "ZCGameplayTags.h"
@@ -39,12 +41,30 @@ UZCSpecialAttackAbility::UZCSpecialAttackAbility()
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_Attacking);
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_SpecialAttacking);
 
-	// 默认特殊技动画（Anbi_Skill_Normal_00：1.70s）
-	SpecialAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
-		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi04_Anbi_Skill_Normal_00_Attack_Branch_04.SK_Anbi04_Anbi_Skill_Normal_00_Attack_Branch_04")));
+	// 默认配置：普通/强化动画、倍率、能耗、时序（可由角色数据资产的 SpecialAttack 配置段覆盖）
+	ApplyConfig(FZCSpecialAttackConfig());
+}
 
-	// 安比暂无强化专用动画：与普通特殊技共用（后续角色可在蓝图子类里单独指定）
-	EnhancedSpecialAnimation = SpecialAnimation;
+void UZCSpecialAttackAbility::ApplyConfig(const FZCSpecialAttackConfig& Config)
+{
+	SpecialAnimation = Config.SpecialAnimation;
+	EnhancedSpecialAnimation = Config.EnhancedSpecialAnimation;
+	NormalDamageMultiplier = Config.NormalDamageMultiplier;
+	NormalDazeMultiplier = Config.NormalDazeMultiplier;
+	EnhancedDamageMultiplier = Config.EnhancedDamageMultiplier;
+	EnhancedDazeMultiplier = Config.EnhancedDazeMultiplier;
+	EnhancedEnergyCost = Config.EnhancedEnergyCost;
+	HitDelay = Config.HitDelay;
+	EnhancedIFrameDuration = Config.EnhancedIFrameDuration;
+	FallbackDuration = Config.FallbackDuration;
+	BlendInTime = Config.BlendInTime;
+	BlendOutTime = Config.BlendOutTime;
+	bEnhancedHeavyAttack = Config.bEnhancedHeavyAttack;
+}
+
+void UZCSpecialAttackAbility::ApplyCharacterData(const UZCCharacterDataAsset& Data)
+{
+	ApplyConfig(Data.SpecialAttack);
 }
 
 void UZCSpecialAttackAbility::ActivateAbility(

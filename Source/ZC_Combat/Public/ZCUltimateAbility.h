@@ -8,6 +8,8 @@
 
 class UAnimSequenceBase;
 class UAnimMontage;
+class UZCCharacterDataAsset;
+struct FZCUltimateConfig;
 
 /**
  * 终结技（阶段四扩展：R 键触发）。
@@ -41,7 +43,13 @@ public:
 		const FGameplayTagContainer* TargetTags = nullptr,
 		FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
 
+	/** 应用角色数据资产中的终结技配置段（动画、倍率、时序、无敌/重击开关） */
+	virtual void ApplyCharacterData(const UZCCharacterDataAsset& Data) override;
+
 protected:
+	/** 把一份终结技配置写入技能字段（构造时用默认配置，运行时用数据资产） */
+	void ApplyConfig(const FZCUltimateConfig& Config);
+
 	virtual void ActivateAbility(
 		const FGameplayAbilitySpecHandle Handle,
 		const FGameplayAbilityActorInfo* ActorInfo,

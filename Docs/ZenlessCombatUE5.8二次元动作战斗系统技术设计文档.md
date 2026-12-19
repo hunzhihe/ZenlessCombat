@@ -1810,6 +1810,19 @@ ThirdParty/
 
 
 
+**角色数据资产（统一配置入口，2026-12-19 已落地）：**
+
+- `UZCCharacterDataAsset`（`ZC_Combat`，`UPrimaryDataAsset`；与 `UZCComboDataAsset` 同放在战斗配置模块）：一个资产管完一名可操作角色的全部设置，策划在资产细节面板一处修改即可：
+  - `Attributes`：最大生命 / 攻击 / 防御 / 失衡强度（Impact）/ 最大能量 / 最大喧响 / 最大支援点 / 最大失衡值。
+  - `Combat`：判定（DefenseFactor / ForwardOffset / AttackRange / AttackRadius / 武器插槽前缀与手动列表 / 轨迹绘制）、失衡（StaggerDuration / 易伤 / bCanBeStaggered）、资源（bGainResourcesOnHit / EnergyGainPerHit / DecibelGainPerHit）、窗口（闪避反击 / 弹刀硬直 / 连携窗口与次数 / 支援追击窗口与开关）。
+  - `HitReaction`：受击蒙太奇 / 硬直时长 / 击退强度；`Combo`：ComboData(DA_Combo_Anbi) / ComboMontage(AMT_NormalAttack) / 4 段收招动画与混合 / 衔接方式；`Switch`：入场动画(SwitchIn_Normal) / 换人弹刀动画(Parry_H_00) 与混合。
+  - 6 个技能配置段（`ZCAbilityConfigs.h`）：`Dodge` / `Parry` / `ChainAttack` / `SpecialAttack` / `Ultimate` / `AssistAttack`，各含动画软引用、时序、混合、倍率与规则开关；技能构造时用默认配置初始化自身字段（默认值与旧硬编码一致）。
+- 下发链路：`AZCPlayerCharacter::CharacterData`（`EditDefaultsOnly`，留空回退 `GetDefault<UZCCharacterDataAsset>()`）→ `PostInitializeComponents`（GAS 授予技能后、BeginPlay 前）调用 `ApplyCharacterData()`：ASC `SetNumericAttributeBase` 写属性 → 写入 CombatComponent / ComboComponent / 受击字段 / 换人动画 → `UZCAbilitySystemComponent::ApplyCharacterDataToAbilities` 遍历已授予技能实例调用 `UZCGameplayAbility::ApplyCharacterData`（各技能重写并读取自己的配置段，只改实例不动 CDO）。
+- 蓝图用法：内容浏览器右键 → 杂项 → 数据资产 → `ZCCharacterDataAsset` 新建（如 `DA_Character_Anbi`），在 `BP_ZCPlayerCharacter` 的 `CharacterData` 里指定；未指定时内置默认数据与旧行为完全一致。
+- 测试：`ZCCharacterDataAutomationTests.cpp`（Defaults / ApplyToAbilities），全量 43 条通过。
+
+
+
 ## 阶段六：敌人和 Boss
 
 

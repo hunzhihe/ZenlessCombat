@@ -8,6 +8,8 @@
 
 class UAnimSequenceBase;
 class UAnimMontage;
+class UZCCharacterDataAsset;
+struct FZCDodgeAbilityConfig;
 
 /**
  * 闪避技能（阶段三 T2）。
@@ -33,6 +35,13 @@ class ZC_COMBAT_API UZCDodgeAbility : public UZCGameplayAbility
 
 public:
 	UZCDodgeAbility();
+
+	/** 应用角色数据资产中的闪避配置段（动画、时序、混合） */
+	virtual void ApplyCharacterData(const UZCCharacterDataAsset& Data) override;
+
+protected:
+	/** 把一份闪避配置写入技能字段（构造时用默认配置，运行时用数据资产） */
+	void ApplyConfig(const FZCDodgeAbilityConfig& Config);
 
 protected:
 	virtual void ActivateAbility(

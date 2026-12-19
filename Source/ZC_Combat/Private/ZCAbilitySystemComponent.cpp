@@ -5,6 +5,8 @@
 #include "AbilitySystemGlobals.h"
 #include "GameplayAbilitySpec.h"
 #include "GameplayTagContainer.h"
+#include "ZCCharacterDataAsset.h"
+#include "ZCGameplayAbility.h"
 #include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 
@@ -66,4 +68,26 @@ void UZCAbilitySystemComponent::CancelAttackingAbilities(UGameplayAbility* Ignor
 	FGameplayTagContainer Tags;
 	Tags.AddTag(ZCGameplayTags::State_Attacking);
 	CancelAbilities(&Tags, nullptr, IgnoreAbility);
+}
+
+void UZCAbilitySystemComponent::ApplyCharacterDataToAbilities(const UZCCharacterDataAsset& Data)
+{
+	int32 AppliedCount = 0;
+
+	for (FGameplayAbilitySpec& Spec : GetActivatableAbilities())
+	{
+		// 只改 InstancedPerActor 的实例：没有实例（未激活创建）时不碰 CDO，避免污染其他角色
+		UGameplayAbility* Instance = Spec.GetPrimaryInstance();
+		UZCGameplayAbility* ZCAbility = Cast<UZCGameplayAbility>(Instance);
+		if (!ZCAbility)
+		{
+			continue;
+		}
+
+		ZCAbility->ApplyCharacterData(Data);
+		++AppliedCount;
+	}
+
+	UE_LOG(LogZCCombat, Verbose, TEXT("[角色数据] 已向 %d 个技能实例下发数据配置（%s）"),
+		AppliedCount, *Data.GetName());
 }

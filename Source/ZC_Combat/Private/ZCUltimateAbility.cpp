@@ -11,6 +11,8 @@
 #include "GameFramework/Character.h"
 #include "TimerManager.h"
 #include "ZCAbilitySystemComponent.h"
+#include "ZCAbilityConfigs.h"
+#include "ZCCharacterDataAsset.h"
 #include "ZCCombatComponent.h"
 #include "ZCComboComponent.h"
 #include "ZCGameplayTags.h"
@@ -33,9 +35,26 @@ UZCUltimateAbility::UZCUltimateAbility()
 	// 终结技释放中：锁定动作（闪避/弹刀/连招/连携/特殊技的 BlockedTags 均含它）
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_Ultimating);
 
-	// 默认终结技动画（Anbi_Ultimate_00：2.90s）
-	UltimateAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
-		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi04_Anbi_Ultimate_00_SwitchIn_Attack_Ex.SK_Anbi04_Anbi_Ultimate_00_SwitchIn_Attack_Ex")));
+	// 默认配置：动画 / 倍率 / 时序 / 规则（可由角色数据资产的 Ultimate 配置段覆盖）
+	ApplyConfig(FZCUltimateConfig());
+}
+
+void UZCUltimateAbility::ApplyConfig(const FZCUltimateConfig& Config)
+{
+	UltimateAnimation = Config.UltimateAnimation;
+	UltimateDamageMultiplier = Config.UltimateDamageMultiplier;
+	UltimateDazeMultiplier = Config.UltimateDazeMultiplier;
+	HitDelay = Config.HitDelay;
+	FallbackDuration = Config.FallbackDuration;
+	BlendInTime = Config.BlendInTime;
+	BlendOutTime = Config.BlendOutTime;
+	bInvincibleDuringUltimate = Config.bInvincibleDuringUltimate;
+	bHeavyAttack = Config.bHeavyAttack;
+}
+
+void UZCUltimateAbility::ApplyCharacterData(const UZCCharacterDataAsset& Data)
+{
+	ApplyConfig(Data.Ultimate);
 }
 
 bool UZCUltimateAbility::CanActivateAbility(

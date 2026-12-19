@@ -8,6 +8,8 @@
 
 class UAnimSequenceBase;
 class UAnimMontage;
+class UZCCharacterDataAsset;
+struct FZCAssistAttackConfig;
 
 /**
  * 支援突击（阶段五：换人弹刀成功 → 支援追击窗口 → 左键释放）。
@@ -30,7 +32,13 @@ class ZC_COMBAT_API UZCAssistAttackAbility : public UZCGameplayAbility
 public:
 	UZCAssistAttackAbility();
 
+	/** 应用角色数据资产中的支援突击配置段（动画、倍率、时序、混合） */
+	virtual void ApplyCharacterData(const UZCCharacterDataAsset& Data) override;
+
 protected:
+	/** 把一份支援突击配置写入技能字段（构造时用默认配置，运行时用数据资产） */
+	void ApplyConfig(const FZCAssistAttackConfig& Config);
+
 	virtual void ActivateAbility(
 		const FGameplayAbilitySpecHandle Handle,
 		const FGameplayAbilityActorInfo* ActorInfo,
