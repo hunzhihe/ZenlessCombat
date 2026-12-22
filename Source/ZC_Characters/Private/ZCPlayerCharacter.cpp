@@ -707,7 +707,7 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 	}
 
 	// 新普攻连段（GA_Anbi_NormalAttack，单 GA 内含 L1~L4）：已有连段 GA 激活时，左键交给它做输入缓存/段数推进
-	// （窗口内按键 → 缓存；到攻击序列末尾混合切下一段，跳过当前段收招）
+	// （窗口内按键 → 缓存；到攻击序列末尾混合切下一段；收招序列中按键 → 立即切回第 1 段重新开始）
 	if (UGA_Anbi_NormalAttack* ActiveAttack = UGA_Anbi_NormalAttack::FindActiveAttack(this))
 	{
 		LastAttackInputSlot = EZCAttackInputSlot::NormalAttack;
@@ -715,7 +715,7 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 		const bool bAccepted = ActiveAttack->NotifyAttackInput();
 		UE_LOG(LogZCCharacter, Log, TEXT("[输入] 左键 -> 连段输入（%s 第 %d 段）：%s"),
 			*ActiveAttack->GetName(), ActiveAttack->GetCurrentSegmentIndex() + 1,
-			bAccepted ? TEXT("已缓存/衔接下一段") : TEXT("未缓存（不在缓存区间）"));
+			bAccepted ? TEXT("已缓存/衔接下一段/收招切换到第 1 段") : TEXT("未缓存（不在缓存区间）"));
 		return;
 	}
 

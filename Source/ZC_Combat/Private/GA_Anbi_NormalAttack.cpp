@@ -193,6 +193,12 @@ bool UGA_Anbi_NormalAttack::ShouldSkipRecoveryByMoveInput(bool bHasMoveInput, bo
 	return bHasMoveInput && !bHasBufferedAttackInput;
 }
 
+bool UGA_Anbi_NormalAttack::IsInRecoveryPhase(float CurrentPosition, float AttackPhaseDuration, bool bRecoveryPhaseFlag)
+{
+	// 收招阶段标记由攻击段结束计时器置位（可能比位置越界早一帧），或位置已超出攻击序列时长
+	return bRecoveryPhaseFlag || CurrentPosition > FMath::Max(AttackPhaseDuration, 0.0f);
+}
+
 // ---------------------------------------------------------------------------
 // 技能流程
 // ---------------------------------------------------------------------------
@@ -337,6 +343,14 @@ bool UGA_Anbi_NormalAttack::NotifyAttackInput()
 		return false;
 	}
 
+	// 非攻击序列（收招序列）中按攻击键：立即忽略剩余收招，切换到第 1 段（L1）重新开始新一轮普攻
+	const float Position = GetCurrentMontagePosition();
+	if (IsInRecoveryPhase(Position, ActiveAttackPhaseDuration, bRecoveryPhase))
+	{
+		RestartFromFirstSegment(Position);
+		return true;
+	}
+
 	// 找不到下一段（配置异常/越界）时忽略输入
 	if (GetNextSegmentIndex(CurrentSegmentIndex, Segments.Num()) == INDEX_NONE)
 	{
@@ -345,7 +359,6 @@ bool UGA_Anbi_NormalAttack::NotifyAttackInput()
 		return false;
 	}
 
-	const float Position = GetCurrentMontagePosition();
 	const FZCComboBufferTiming Timing = ComputeBufferTiming(
 		ActiveAttackPhaseDuration, Segment->BufferWindowStartRatio, Segment->BufferWindowEndRatio, ComboTransitionBlendTime);
 
@@ -554,7 +567,7 @@ void UGA_Anbi_NormalAttack::HandleMoveInputPoll()
 	}
 
 	// 已进入收招序列（攻击段已播完）：移动输入立即取消收招，结束连段把控制权交还给移动
-	if (bRecoveryPhase || GetCurrentMontagePosition() >= ActiveAttackPhaseDuration)
+	if (IsInRecoveryPhase(GetCurrentMontagePosition(), ActiveAttackPhaseDuration, bRecoveryPhase))
 	{
 		bEndedByMoveInput = true;
 		UE_LOG(LogZCCombat, Log, TEXT("[Anbi连段] %s 第 %d 段 收招期间检测到移动输入：立即取消收招并结束连段"),
@@ -599,6 +612,38 @@ void UGA_Anbi_NormalAttack::AdvanceToNextSegment()
 	if (!BeginSegment(NextIndex))
 	{
 		// 下一段资源缺失/无 AnimInstance：直接结束，避免卡在空状态
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+	}
+}
+
+void UGA_Anbi_NormalAttack::RestartFromFirstSegment(float CurrentPosition)
+{
+	if (!IsActive() || bIsAdvancing || !ActiveMontage)
+	{
+		return;
+	}
+
+	bIsAdvancing = true;
+
+	UE_LOG(LogZCCombat, Log,
+		TEXT("[Anbi连段] %s 第 %d 段 收招序列中按下攻击键（位置 %.2fs / 攻击段 %.2fs）：忽略剩余收招，立即切换到第 1 段开始新一轮普攻"),
+		*GetName(), CurrentSegmentIndex + 1, CurrentPosition, ActiveAttackPhaseDuration);
+
+	// 清掉本段计时器；当前段蒙太奇以衔接混合时长混出，第 1 段以同样时长混入
+	if (UWorld* World = GetWorld())
+	{
+		FTimerManager& TimerManager = World->GetTimerManager();
+		TimerManager.ClearTimer(TransitionTimerHandle);
+		TimerManager.ClearTimer(AttackEndTimerHandle);
+		TimerManager.ClearTimer(EndTimerHandle);
+		TimerManager.ClearTimer(MoveInputPollTimerHandle);
+	}
+	StopActiveMontage(ComboTransitionBlendTime);
+	ActiveMontage = nullptr;
+
+	// 从第 1 段（索引 0）重新开始：BeginSegment 会重置缓存/倍率/移动标记并重启计时器
+	if (!BeginSegment(0))
+	{
 		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 	}
 }

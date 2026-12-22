@@ -192,6 +192,16 @@ bool FZCAnbiComboBufferRulesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("无移动输入 → 不忽略收招"),
 		UGA_Anbi_NormalAttack::ShouldSkipRecoveryByMoveInput(false, false));
 
+	// ---------- 非攻击序列（收招）判定：收招中按攻击键 → 立即切换到第 1 段 ----------
+	TestFalse(TEXT("攻击序列内（0.50s / 0.70s）不属于收招"),
+		UGA_Anbi_NormalAttack::IsInRecoveryPhase(0.5f, 0.7f, false));
+	TestFalse(TEXT("攻击序列末端边界（0.70s）仍按攻击序列处理"),
+		UGA_Anbi_NormalAttack::IsInRecoveryPhase(0.7f, 0.7f, false));
+	TestTrue(TEXT("超过攻击序列时长（0.71s）属于收招"),
+		UGA_Anbi_NormalAttack::IsInRecoveryPhase(0.71f, 0.7f, false));
+	TestTrue(TEXT("收招阶段标记已置位（计时器略早）按收招处理"),
+		UGA_Anbi_NormalAttack::IsInRecoveryPhase(0.69f, 0.7f, true));
+
 	// ---------- 默认窗口 0~1：整个攻击序列都可缓存 ----------
 	const FZCComboBufferTiming FullWindow = UGA_Anbi_NormalAttack::ComputeBufferTiming(0.7f, 0.0f, 1.0f, 0.1f);
 	TestTrue(TEXT("攻击段时长 0.70s"), FMath::IsNearlyEqual(FullWindow.AttackPhaseDuration, 0.7f, 1e-4f));

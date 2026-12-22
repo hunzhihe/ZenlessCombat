@@ -60,13 +60,16 @@ struct ZC_COMBAT_API FZCComboBufferTiming
  *   4. 没有缓存输入 → 当前段蒙太奇完整播完（攻击 + 收招）后结束整个连段
  *   5. 末段（L4）同样接受缓存输入：衔接时刻到达后以混合时长切回第 1 段（L1），
  *      重新开始一个新的普攻循环（L1→L2→L3→L4→L1…）；末段不缓存则在 L4 完整播完攻击 + 收招后结束
- *   6. 第一段动画序列（攻击序列）播放倍率：每段可配 AttackPhasePlayRate（默认 1.2）；
+ *   6. 非攻击序列（收招序列）中按攻击键：立即跳过剩余收招，以 ComboTransitionBlendTime 混出并混入
+ *      第 1 段（L1），马上从普攻一段重新开始新一轮循环（任何段的收招都会回到 L1）；
+ *      本 GA 未激活（Idle/移动等非攻击状态）时按攻击键由角色输入层激活本 GA，同样从第 1 段开始
+ *   7. 第一段动画序列（攻击序列）播放倍率：每段可配 AttackPhasePlayRate（默认 1.2）；
  *      已缓存下一步攻击输入时按该倍率播放；没有缓存输入时按完整比例 1.0 播放；
  *      收招序列始终按 1.0 播放。倍率动态切换时重排衔接/结束计时器（真实时间按倍率折算）
- *   7. 移动输入忽略收招：攻击序列期间检测到移动输入（且未缓存下一段攻击）→ 攻击序列播完后
+ *   8. 移动输入忽略收招：攻击序列期间检测到移动输入（且未缓存下一段攻击）→ 攻击序列播完后
  *      不再播放收招序列，直接混出结束连段把控制权交还移动；若已在收招序列中检测到移动输入，
  *      立即结束连段（收招可被移动输入取消）。缓存攻击输入优先于移动输入
- *   8. 被受击/闪避/弹刀/特殊技/终结技等取消时（AssetTags 含 State.Attacking）→ 结束并混出蒙太奇
+ *   9. 被受击/闪避/弹刀/特殊技/终结技等取消时（AssetTags 含 State.Attacking）→ 结束并混出蒙太奇
  *
  * 配置来源：
  *   - 类默认值：本类属性（可在蓝图子类细节面板修改）
@@ -144,6 +147,12 @@ public:
 	 */
 	static bool ShouldSkipRecoveryByMoveInput(bool bHasMoveInput, bool bHasBufferedAttackInput);
 
+	/**
+	 * 当前位置是否处于收招序列（非攻击序列）：收招阶段标记已置位，或位置已超过攻击序列时长。
+	 * 位于收招序列时按攻击键 → 立即切换到第 1 段（L1）重新开始
+	 */
+	static bool IsInRecoveryPhase(float CurrentPosition, float AttackPhaseDuration, bool bRecoveryPhaseFlag);
+
 	// ---------------- 配置（类默认值；可被 UZCCharacterDataAsset::NormalAttack 覆盖） ----------------
 	/** L1~L4 各段配置：蒙太奇 + 输入缓存窗口（占攻击序列时长的比例） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Anbi|Combo")
@@ -179,6 +188,9 @@ protected:
 
 	/** 切到下一段：停掉当前段蒙太奇（衔接混合时长混出）→ 同一 GA 内开始下一段 */
 	void AdvanceToNextSegment();
+
+	/** 收招序列中按攻击键：跳过剩余收招，以衔接混合时长混出并混入第 1 段（L1）重新开始 */
+	void RestartFromFirstSegment(float CurrentPosition);
 
 	/** 衔接时刻计时器回调：有缓存输入则切下一段 */
 	void HandleTransitionTimeReached();
