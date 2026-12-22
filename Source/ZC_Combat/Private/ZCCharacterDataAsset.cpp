@@ -39,6 +39,22 @@ FZCComboAnimationData::FZCComboAnimationData()
 	}
 }
 
+FZCNormalAttackComboData::FZCNormalAttackComboData()
+{
+	// 默认 4 段普攻：AMT_NormalAttack_End_1 ~ End_4（每段蒙太奇内含攻击序列 + 收招序列）
+	Segments.Reset();
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		const FString AssetName = FString::Printf(TEXT("AMT_NormalAttack_End_%d"), Index + 1);
+		FZCNormalAttackSegmentData Segment;
+		Segment.Montage = TSoftObjectPtr<UAnimMontage>(FSoftObjectPath(
+			FString::Printf(TEXT("/Game/zzz/Character/Anbi/Animations/%s.%s"), *AssetName, *AssetName)));
+		Segment.BufferWindowStartRatio = 0.0f;
+		Segment.BufferWindowEndRatio = 1.0f;
+		Segments.Add(Segment);
+	}
+}
+
 FZCCharacterSwitchData::FZCCharacterSwitchData()
 {
 	SwitchInNormalAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(

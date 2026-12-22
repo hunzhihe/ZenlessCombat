@@ -255,6 +255,57 @@ struct ZC_COMBAT_API FZCCharacterSwitchData
 	float SwitchAnimBlendOut = 0.2f;
 };
 
+// ---------------- 普攻连段（GA_Anbi_L1~L4） ----------------
+/**
+ * 普攻单段配置（新规范：一段普攻 = 一个 GA + 一个蒙太奇）。
+ * 蒙太奇内部已包含「攻击序列 + 收招序列」两段（如 AMT_NormalAttack_End_1 = L1_00_Attack + L1_01_End）；
+ * 攻击序列结束时若已缓存下一次攻击输入，就不播收招序列，直接混合衔接到下一段 GA 的蒙太奇。
+ */
+USTRUCT(BlueprintType)
+struct ZC_COMBAT_API FZCNormalAttackSegmentData
+{
+	GENERATED_BODY()
+
+	/** 该段普攻蒙太奇（默认 AMT_NormalAttack_End_1~4） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画")
+	TSoftObjectPtr<UAnimMontage> Montage;
+
+	/**
+	 * 输入缓存窗口起点（占攻击序列时长的比例 0~1）。
+	 * 早于该时刻按攻击键视为"过早"，不缓存；0 表示攻击序列一开始就接受缓存。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "输入缓存", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float BufferWindowStartRatio = 0.0f;
+
+	/**
+	 * 输入缓存窗口终点（占攻击序列时长的比例 0~1）。
+	 * 窗口内按攻击键会缓存并在攻击序列末尾衔接到下一段；晚于该时刻（已进入收招）视为"过晚"，不缓存，完整播放收招后结束。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "输入缓存", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float BufferWindowEndRatio = 1.0f;
+};
+
+/** 普攻连段配置（L1~L4 依次衔接） */
+USTRUCT(BlueprintType)
+struct ZC_COMBAT_API FZCNormalAttackComboData
+{
+	GENERATED_BODY()
+
+	FZCNormalAttackComboData();
+
+	/** L1~L4 各段配置（按顺序，开局默认填好 4 段蒙太奇与缓存窗口） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "连段")
+	TArray<FZCNormalAttackSegmentData> Segments;
+
+	/** 衔接下一段时的交叉混合时长（秒）：本段蒙太奇混出与下一段蒙太奇混入共用 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "连段", meta = (ClampMin = "0.0"))
+	float ComboTransitionBlendTime = 0.10f;
+
+	/** 被外部取消（受击 / 闪避 / 特殊技 / 换人等）时本段蒙太奇混出时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "连段", meta = (ClampMin = "0.0"))
+	float CancelBlendOutTime = 0.10f;
+};
+
 /**
  * 玩家角色数据资产（统一配置入口，详见文件顶部说明）。
  */
@@ -276,13 +327,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|受击", meta = (ShowOnlyInnerProperties))
 	FZCHitReactionData HitReaction;
 
-	/** 连招与收招动画 */
+	/** 连招与收招动画（旧 UZCComboComponent 使用，保留兼容） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|连招动画", meta = (ShowOnlyInnerProperties))
 	FZCComboAnimationData Combo;
 
 	/** 换人动画 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|换人动画", meta = (ShowOnlyInnerProperties))
 	FZCCharacterSwitchData Switch;
+
+	/** 普攻连段（GA_Anbi_L1~L4：逐段蒙太奇与输入缓存区间） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|普攻连段", meta = (ShowOnlyInnerProperties))
+	FZCNormalAttackComboData NormalAttack;
 
 	/** 闪避技能配置 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))

@@ -32,9 +32,14 @@
 #include "ZCAssistAttackAbility.h"
 #include "ZCAttributeSet.h"
 #include "ZCAbilitySystemComponent.h"
+#include "ZCAnbiLightAttackAbility.h"
 #include "ZCChainAttackAbility.h"
 #include "ZCCharacterDataAsset.h"
 #include "ZCComboAttackAbility.h"
+#include "GA_Anbi_L1.h"
+#include "GA_Anbi_L2.h"
+#include "GA_Anbi_L3.h"
+#include "GA_Anbi_L4.h"
 #include "ZCDodgeAbility.h"
 #include "ZCParryAbility.h"
 #include "ZCSpecialAttackAbility.h"
@@ -71,8 +76,12 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	// 连招组件：驱动四段普攻的时间轴（前摇 / 判定 / 连招窗口 / 输入缓存）
 	ComboComponent = CreateDefaultSubobject<UZCComboComponent>(TEXT("ComboComponent"));
 
-	// 默认授予连招、闪避、弹刀、连携技、特殊技（含强化）、终结技、支援突击；阶段一的测试技能保留在工程里，但不再授予
-	DefaultAbilities.Add(UZCComboAttackAbility::StaticClass());
+	// 默认授予：普攻连段 GA_Anbi_L1~L4（新规范，每段一个 GA + 蒙太奇）、闪避、弹刀、连携技、特殊技（含强化）、终结技、支援突击；
+	// 旧 UZCComboAttackAbility / 阶段一测试技能保留在工程里，但不再授予
+	DefaultAbilities.Add(UGA_Anbi_L1::StaticClass());
+	DefaultAbilities.Add(UGA_Anbi_L2::StaticClass());
+	DefaultAbilities.Add(UGA_Anbi_L3::StaticClass());
+	DefaultAbilities.Add(UGA_Anbi_L4::StaticClass());
 	DefaultAbilities.Add(UZCDodgeAbility::StaticClass());
 	DefaultAbilities.Add(UZCParryAbility::StaticClass());
 	DefaultAbilities.Add(UZCChainAttackAbility::StaticClass());
@@ -704,7 +713,19 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 		return;
 	}
 
-	// 连招进行中：这次按键交给连招组件（窗口内立即衔接，窗口前缓存），槽位固定为普攻
+	// 新普攻连段（GA_Anbi_L1~L4）：已有连段 GA 激活时，左键交给它做输入缓存/段数推进
+	// （窗口内按键 → 缓存；到攻击序列末尾混合衔接下一段，跳过当前段收招）
+	if (UZCAnbiLightAttackAbility* ActiveAttack = UZCAnbiLightAttackAbility::FindActiveAttack(this))
+	{
+		LastAttackInputSlot = EZCAttackInputSlot::NormalAttack;
+
+		const bool bAccepted = ActiveAttack->NotifyAttackInput();
+		UE_LOG(LogZCCharacter, Log, TEXT("[输入] 左键 -> 连段输入（%s）：%s"),
+			*ActiveAttack->GetName(), bAccepted ? TEXT("已缓存/衔接下一段") : TEXT("未缓存（不在缓存区间或已是末段）"));
+		return;
+	}
+
+	// （旧）连招组件进行中：这次按键交给连招组件（窗口内立即衔接，窗口前缓存），槽位固定为普攻
 	if (ComboComponent && ComboComponent->RequestNextAttack())
 	{
 		LastAttackInputSlot = EZCAttackInputSlot::NormalAttack;
@@ -739,8 +760,8 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 		return;
 	}
 
-	// 阶段四：普攻与闪避反击都复用连招技能（反击在技能起手时消耗反击窗口）
-	ASC->TryActivateAbilityByClassSafe(UZCComboAttackAbility::StaticClass());
+	// 普攻连段第 1 段：激活 GA_Anbi_L1（后续 L2~L4 由连段 GA 在缓存窗口内自动衔接）
+	ASC->TryActivateAbilityByClassSafe(UGA_Anbi_L1::StaticClass());
 }
 
 void AZCPlayerCharacter::Input_DodgeStarted(const FInputActionValue& Value)

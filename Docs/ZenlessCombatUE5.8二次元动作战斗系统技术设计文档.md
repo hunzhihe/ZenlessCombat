@@ -1823,6 +1823,19 @@ ThirdParty/
 
 
 
+**角色技能重构第一步：Anbi 普攻连段 GA（GA_Anbi_L1~L4，2026-12-22 已落地）：**
+
+背景：为规范新角色制作，连段普攻从旧 `UZCComboComponent` 状态机改为「一段普攻 = 一个 GA + 一个蒙太奇」。Anbi 新建蒙太奇 `AMT_NormalAttack_End_1~4`，每段内部为 `[攻击序列 | 收招序列]`（如 End_1 = `SK_Anbi04_Anbi_L1_00_Attack_Normal_01` 0.70s + `SK_Anbi04_Anbi_L1_01_Attack_Normal_01_End` 2.27s，总 2.97s）。
+
+- `UZCAnbiLightAttackAbility`（`ZC_Combat`，Abstract Blueprintable 基类）：子类 `UGA_Anbi_L1~L4`（`GetComboSegmentIndex()` 0~3，构造时设默认蒙太奇 + `NextComboAbility` 链：L1→L2→L3→L4→空）。AssetTags 含 `Ability.Combo.Attack` + `State.Attacking`（可被闪避/弹刀/特殊技/终结技/受击的 `CancelAttackingAbilities` 取消），OwnedTags 含 `State.Attacking`，BlockedTags：Dead/ChainAttacking/Ultimating/SpecialAttacking/AssistAttacking/State.Attacking。
+- 流程：激活播放本段蒙太奇（`Montage_PlayWithBlendSettings`，混入 `ComboTransitionBlendTime=0.10s`，`bStopAllMontages=false` 让上一段淡出形成交叉混合）→ 攻击序列时长 `ComputeAttackPhaseDuration` 取蒙太奇轨道第一段动画结束时间 → 计时器在衔接时刻 `TransitionTime = 攻击序列时长 − 混合时长` 检查缓存输入 → 有缓存则结束本段（混出同混合时长）并立即激活下一段，不播收招序列；无缓存则播完整个蒙太奇（攻击+收招）后结束。
+- 输入缓存：`BufferWindowStartRatio / BufferWindowEndRatio`（占攻击序列时长比例，默认 0~1，可在编辑器/GAS 默认值或 `UZCCharacterDataAsset::NormalAttack.Segments[i]` 调整）；`NotifyAttackInput()` 在窗口内缓存输入，过早/过晚（已进入收招）忽略并打日志，输入到达时已过衔接点则立即衔接；末段 L4 不接受缓存输入。纯逻辑 `ComputeBufferTiming / IsPositionInBufferWindow` 有自动化测试。
+- 接入：`UZCCharacterDataAsset` 新增 `NormalAttack`（`FZCNormalAttackComboData`：4 段 `FZCNormalAttackSegmentData`（Montage + 缓存起止比例）+ `ComboTransitionBlendTime` + `CancelBlendOutTime`，默认指向 `AMT_NormalAttack_End_1~4`）；玩家 `DefaultAbilities` 移除旧 `UZCComboAttackAbility`，加入 `GA_Anbi_L1~L4`；`Input_AttackStarted`：有激活中的连段 GA 时把左键交给 `NotifyAttackInput()`，否则激活 `GA_Anbi_L1`；旧连招组件/技能类保留兼容与既有测试。
+- 暂未接入命中判定（攻击伤害/失衡/重击等后续接入）。
+- 测试：`ZCAnbiComboAutomationTests.cpp`（`ZC.AnbiCombo.Defaults / BufferRules / DataAssetApply`），全量 46 条通过。
+
+
+
 ## 阶段六：敌人和 Boss
 
 
