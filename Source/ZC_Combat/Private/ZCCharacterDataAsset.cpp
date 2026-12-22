@@ -51,6 +51,7 @@ FZCNormalAttackComboData::FZCNormalAttackComboData()
 			FString::Printf(TEXT("/Game/zzz/Character/Anbi/Animations/%s.%s"), *AssetName, *AssetName)));
 		Segment.BufferWindowStartRatio = 0.0f;
 		Segment.BufferWindowEndRatio = 1.0f;
+		Segment.AttackPhasePlayRate = 1.2f;
 		Segments.Add(Segment);
 	}
 }

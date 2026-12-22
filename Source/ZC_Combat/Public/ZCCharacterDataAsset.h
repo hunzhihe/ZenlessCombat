@@ -283,6 +283,13 @@ struct ZC_COMBAT_API FZCNormalAttackSegmentData
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "输入缓存", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float BufferWindowEndRatio = 1.0f;
+
+	/**
+	 * 有下一步操作输入（本段攻击输入已缓存）时，本段蒙太奇「第一段动画序列（攻击序列）」的播放倍率。
+	 * 没有缓存下一步输入时攻击序列按完整比例 1.0 播放；进入收招序列后始终按 1.0 播放（收招不受此倍率影响）。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画", meta = (ClampMin = "0.1", ClampMax = "4.0"))
+	float AttackPhasePlayRate = 1.2f;
 };
 
 /** 普攻连段配置（L1~L4 依次衔接） */

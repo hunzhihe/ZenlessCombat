@@ -17,6 +17,13 @@
 #include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 
+namespace
+{
+	/** 播放倍率合法区间 */
+	constexpr float ZCMinAttackPlayRate = 0.1f;
+	constexpr float ZCMaxAttackPlayRate = 4.0f;
+}
+
 UGA_Anbi_NormalAttack::UGA_Anbi_NormalAttack()
 {
 	// AssetTags 含 State.Attacking：供闪避/弹刀/特殊技/终结技/受击的 CancelAttackingAbilities 取消本技能
@@ -145,6 +152,38 @@ int32 UGA_Anbi_NormalAttack::GetNextSegmentIndex(int32 InCurrentIndex, int32 InS
 	return (InCurrentIndex + 1) % InSegmentCount;
 }
 
+float UGA_Anbi_NormalAttack::ResolveAttackPlayRate(bool bHasNextStepInput, float ConfiguredPlayRate, bool bInAttackPhase)
+{
+	// 没有下一步输入或已进入收招序列：完整比例 1.0
+	if (!bInAttackPhase || !bHasNextStepInput)
+	{
+		return 1.0f;
+	}
+
+	return FMath::Clamp(ConfiguredPlayRate, ZCMinAttackPlayRate, ZCMaxAttackPlayRate);
+}
+
+float UGA_Anbi_NormalAttack::ComputeRealTimeRemaining(float CurrentPosition, float TargetPosition, float PlayRate)
+{
+	const float Delta = FMath::Max(TargetPosition - CurrentPosition, 0.0f);
+	return Delta / FMath::Max(PlayRate, ZCMinAttackPlayRate);
+}
+
+float UGA_Anbi_NormalAttack::ComputeRealTimeToMontageEnd(float CurrentPosition, float AttackPhaseDuration, float MontageLength, float AttackPlayRate)
+{
+	const float AttackEnd = FMath::Max(AttackPhaseDuration, 0.0f);
+	const float TotalLength = FMath::Max(MontageLength, AttackEnd);
+	if (CurrentPosition >= AttackEnd)
+	{
+		// 收招序列固定按 1.0 倍率播放
+		return FMath::Max(TotalLength - CurrentPosition, 0.0f);
+	}
+
+	// 剩余攻击序列按 AttackPlayRate 折算 + 收招序列按 1.0 折算
+	const float AttackRemaining = ComputeRealTimeRemaining(CurrentPosition, AttackEnd, AttackPlayRate);
+	return AttackRemaining + FMath::Max(TotalLength - AttackEnd, 0.0f);
+}
+
 // ---------------------------------------------------------------------------
 // 技能流程
 // ---------------------------------------------------------------------------
@@ -223,17 +262,21 @@ bool UGA_Anbi_NormalAttack::BeginSegment(int32 SegmentIndex)
 	bIsAdvancing = false;
 
 	ActiveAttackPhaseDuration = ComputeAttackPhaseDuration(Montage);
-	const float MontageLength = FMath::Max3(Montage->GetPlayLength(), ActiveAttackPhaseDuration, 0.05f);
+	ActiveMontageLength = FMath::Max3(Montage->GetPlayLength(), ActiveAttackPhaseDuration, 0.05f);
+	bRecoveryPhase = false;
 	const FZCComboBufferTiming Timing = ComputeBufferTiming(
 		ActiveAttackPhaseDuration, Segment.BufferWindowStartRatio, Segment.BufferWindowEndRatio, ComboTransitionBlendTime);
 	TransitionTime = Timing.TransitionTime;
+
+	// 初始按完整比例 1.0 播放：尚未缓存下一步攻击输入
+	ActivePlayRate = 1.0f;
 
 	// 播放本段蒙太奇（攻击序列 + 收招序列一整条）：
 	// 用 ComboTransitionBlendTime 作为混入；bStopAllMontages=false 让上一段正在混出的蒙太奇自然淡出，形成交叉混合
 	AnimInstance->Montage_PlayWithBlendSettings(
 		Montage,
 		FMontageBlendSettings(FMath::Max(ComboTransitionBlendTime, 0.0f)),
-		1.0f,
+		ActivePlayRate,
 		EMontagePlayReturnType::MontageLength,
 		0.0f,
 		/*bStopAllMontages=*/false);
@@ -242,33 +285,23 @@ bool UGA_Anbi_NormalAttack::BeginSegment(int32 SegmentIndex)
 	{
 		StartTimeSeconds = World->GetTimeSeconds();
 
-		// 衔接时刻：若缓存了攻击输入 → 跳过收招，混合切到下一段
-		World->GetTimerManager().SetTimer(
-			TransitionTimerHandle,
-			FTimerDelegate::CreateUObject(this, &UGA_Anbi_NormalAttack::HandleTransitionTimeReached),
-			FMath::Max(TransitionTime, 0.01f),
-			false);
-
-		// 整段（含收招）播完：结束整个连段
-		World->GetTimerManager().SetTimer(
-			EndTimerHandle,
-			FTimerDelegate::CreateUObject(this, &UGA_Anbi_NormalAttack::HandleMontageFinished),
-			MontageLength,
-			false);
+		// 衔接时刻 / 攻击段结束 / 整段结束：计时器按当前播放倍率折算真实时间
+		SchedulePhaseTimers(0.0f);
 	}
 
 	UE_LOG(LogZCCombat, Log,
-		TEXT("[Anbi连段] %s 第 %d/%d 段 播放 %s（攻击段 %.2fs / 总长 %.2fs，缓存窗口 %.2fs~%.2fs，衔接点 %.2fs，混合 %.2fs）"),
+		TEXT("[Anbi连段] %s 第 %d/%d 段 播放 %s（攻击段 %.2fs / 总长 %.2fs，缓存窗口 %.2fs~%.2fs，衔接点 %.2fs，混合 %.2fs，下一步输入时攻击倍率 %.2f）"),
 		*GetName(),
 		SegmentIndex + 1,
 		Segments.Num(),
 		*Montage->GetName(),
 		ActiveAttackPhaseDuration,
-		MontageLength,
+		ActiveMontageLength,
 		Timing.BufferStartTime,
 		Timing.BufferEndTime,
 		Timing.TransitionTime,
-		ComboTransitionBlendTime);
+		ComboTransitionBlendTime,
+		Segment.AttackPhasePlayRate);
 
 	return true;
 }
@@ -314,7 +347,11 @@ bool UGA_Anbi_NormalAttack::NotifyAttackInput()
 	if (Position >= Timing.TransitionTime)
 	{
 		AdvanceToNextSegment();
+		return true;
 	}
+
+	// 已缓存下一步攻击输入：第一段动画序列立即按配置倍率加速播放，并重排计时器
+	RefreshPlayRate();
 	return true;
 }
 
@@ -329,6 +366,132 @@ void UGA_Anbi_NormalAttack::HandleTransitionTimeReached()
 	if (bBufferedAttackInput)
 	{
 		AdvanceToNextSegment();
+	}
+}
+
+float UGA_Anbi_NormalAttack::ComputeDesiredPlayRate(float CurrentPosition) const
+{
+	const FZCNormalAttackSegmentData* Segment = GetCurrentSegmentConfig();
+	if (!Segment)
+	{
+		return 1.0f;
+	}
+
+	const bool bInAttackPhase = !bRecoveryPhase && CurrentPosition < ActiveAttackPhaseDuration;
+	return ResolveAttackPlayRate(bBufferedAttackInput, Segment->AttackPhasePlayRate, bInAttackPhase);
+}
+
+void UGA_Anbi_NormalAttack::RefreshPlayRate()
+{
+	if (!IsActive() || bIsAdvancing || !ActiveMontage)
+	{
+		return;
+	}
+
+	const float Position = GetCurrentMontagePosition();
+	const float DesiredRate = ComputeDesiredPlayRate(Position);
+	if (FMath::IsNearlyEqual(DesiredRate, ActivePlayRate, KINDA_SMALL_NUMBER))
+	{
+		return;
+	}
+
+	ApplyActivePlayRate(DesiredRate);
+
+	// 倍率变了：按新倍率重排衔接 / 攻击段结束 / 整段结束计时器
+	SchedulePhaseTimers(Position);
+
+	UE_LOG(LogZCCombat, Log, TEXT("[Anbi连段] %s 第 %d 段 播放倍率 → %.2f（位置 %.2fs，%s）"),
+		*GetName(), CurrentSegmentIndex + 1, ActivePlayRate, Position,
+		bBufferedAttackInput ? TEXT("已缓存下一步攻击输入") : TEXT("无下一步攻击输入"));
+}
+
+void UGA_Anbi_NormalAttack::ApplyActivePlayRate(float NewRate)
+{
+	const float ClampedRate = FMath::Clamp(NewRate, ZCMinAttackPlayRate, ZCMaxAttackPlayRate);
+	if (FMath::IsNearlyEqual(ActivePlayRate, ClampedRate, KINDA_SMALL_NUMBER))
+	{
+		ActivePlayRate = ClampedRate;
+		return;
+	}
+
+	ActivePlayRate = ClampedRate;
+
+	if (ActiveMontage)
+	{
+		if (ACharacter* Avatar = GetAvatarCharacter())
+		{
+			if (USkeletalMeshComponent* Mesh = Avatar->GetMesh())
+			{
+				if (UAnimInstance* AnimInstance = Mesh->GetAnimInstance())
+				{
+					if (AnimInstance->Montage_IsPlaying(ActiveMontage))
+					{
+						AnimInstance->Montage_SetPlayRate(ActiveMontage, ActivePlayRate);
+					}
+				}
+			}
+		}
+	}
+}
+
+void UGA_Anbi_NormalAttack::SchedulePhaseTimers(float CurrentPosition)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	FTimerManager& TimerManager = World->GetTimerManager();
+	TimerManager.ClearTimer(TransitionTimerHandle);
+	TimerManager.ClearTimer(AttackEndTimerHandle);
+	TimerManager.ClearTimer(EndTimerHandle);
+
+	const float Rate = FMath::Max(ActivePlayRate, ZCMinAttackPlayRate);
+
+	// 衔接时刻：若缓存了攻击输入 → 跳过收招，混合切到下一段
+	if (CurrentPosition < TransitionTime)
+	{
+		const float Delay = ComputeRealTimeRemaining(CurrentPosition, TransitionTime, Rate);
+		TimerManager.SetTimer(
+			TransitionTimerHandle,
+			FTimerDelegate::CreateUObject(this, &UGA_Anbi_NormalAttack::HandleTransitionTimeReached),
+			FMath::Max(Delay, 0.01f),
+			false);
+	}
+
+	// 攻击序列结束（进入收招）：收招固定 1.0 倍率，到点后恢复倍率
+	if (CurrentPosition < ActiveAttackPhaseDuration)
+	{
+		const float Delay = ComputeRealTimeRemaining(CurrentPosition, ActiveAttackPhaseDuration, Rate);
+		TimerManager.SetTimer(
+			AttackEndTimerHandle,
+			FTimerDelegate::CreateUObject(this, &UGA_Anbi_NormalAttack::HandleAttackPhaseEnded),
+			FMath::Max(Delay, 0.01f),
+			false);
+	}
+
+	// 整段（攻击 + 收招）播完：结束整个连段
+	const float EndDelay = ComputeRealTimeToMontageEnd(CurrentPosition, ActiveAttackPhaseDuration, ActiveMontageLength, Rate);
+	TimerManager.SetTimer(
+		EndTimerHandle,
+		FTimerDelegate::CreateUObject(this, &UGA_Anbi_NormalAttack::HandleMontageFinished),
+		FMath::Max(EndDelay, 0.01f),
+		false);
+}
+
+void UGA_Anbi_NormalAttack::HandleAttackPhaseEnded()
+{
+	if (!IsActive() || bIsAdvancing || !ActiveMontage)
+	{
+		return;
+	}
+
+	// 进入收招序列：不受下一步输入影响，恢复完整比例 1.0 播放
+	bRecoveryPhase = true;
+	if (!FMath::IsNearlyEqual(ActivePlayRate, 1.0f, KINDA_SMALL_NUMBER))
+	{
+		ApplyActivePlayRate(1.0f);
 	}
 }
 
@@ -356,8 +519,10 @@ void UGA_Anbi_NormalAttack::AdvanceToNextSegment()
 	// 清掉本段计时器；本段蒙太奇以衔接混合时长混出，紧接着下一段以同样的混入时长接上，形成交叉混合
 	if (UWorld* World = GetWorld())
 	{
-		World->GetTimerManager().ClearTimer(TransitionTimerHandle);
-		World->GetTimerManager().ClearTimer(EndTimerHandle);
+		FTimerManager& TimerManager = World->GetTimerManager();
+		TimerManager.ClearTimer(TransitionTimerHandle);
+		TimerManager.ClearTimer(AttackEndTimerHandle);
+		TimerManager.ClearTimer(EndTimerHandle);
 	}
 	StopActiveMontage(ComboTransitionBlendTime);
 	ActiveMontage = nullptr;
@@ -444,8 +609,10 @@ void UGA_Anbi_NormalAttack::EndAbility(
 {
 	if (UWorld* World = GetWorld())
 	{
-		World->GetTimerManager().ClearTimer(TransitionTimerHandle);
-		World->GetTimerManager().ClearTimer(EndTimerHandle);
+		FTimerManager& TimerManager = World->GetTimerManager();
+		TimerManager.ClearTimer(TransitionTimerHandle);
+		TimerManager.ClearTimer(AttackEndTimerHandle);
+		TimerManager.ClearTimer(EndTimerHandle);
 	}
 
 	// 被取消（受击/闪避/弹刀/特殊技等）或异常结束时，把当前段蒙太奇按取消混合时长混出；
@@ -463,6 +630,9 @@ void UGA_Anbi_NormalAttack::EndAbility(
 	ActiveMontage = nullptr;
 	CurrentSegmentIndex = INDEX_NONE;
 	ActiveAttackPhaseDuration = 0.0f;
+	ActiveMontageLength = 0.0f;
+	ActivePlayRate = 1.0f;
+	bRecoveryPhase = false;
 	TransitionTime = 0.0f;
 	StartTimeSeconds = -1.0;
 

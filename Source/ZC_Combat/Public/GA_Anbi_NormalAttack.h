@@ -60,7 +60,10 @@ struct ZC_COMBAT_API FZCComboBufferTiming
  *   4. 没有缓存输入 → 当前段蒙太奇完整播完（攻击 + 收招）后结束整个连段
  *   5. 末段（L4）同样接受缓存输入：衔接时刻到达后以混合时长切回第 1 段（L1），
  *      重新开始一个新的普攻循环（L1→L2→L3→L4→L1…）；末段不缓存则在 L4 完整播完攻击 + 收招后结束
- *   6. 被受击/闪避/弹刀/特殊技/终结技等取消时（AssetTags 含 State.Attacking）→ 结束并混出蒙太奇
+ *   6. 第一段动画序列（攻击序列）播放倍率：每段可配 AttackPhasePlayRate（默认 1.2）；
+ *      已缓存下一步攻击输入时按该倍率播放；没有缓存输入时按完整比例 1.0 播放；
+ *      收招序列始终按 1.0 播放。倍率动态切换时重排衔接/结束计时器（真实时间按倍率折算）
+ *   7. 被受击/闪避/弹刀/特殊技/终结技等取消时（AssetTags 含 State.Attacking）→ 结束并混出蒙太奇
  *
  * 配置来源：
  *   - 类默认值：本类属性（可在蓝图子类细节面板修改）
@@ -117,6 +120,21 @@ public:
 	 */
 	static int32 GetNextSegmentIndex(int32 InCurrentIndex, int32 InSegmentCount);
 
+	/**
+	 * 解析播放倍率：攻击序列内且已缓存下一步攻击输入（bHasNextStepInput）→ 配置倍率（夹到 [0.1, 4.0]）；
+	 * 未缓存输入或已进入收招序列 → 1.0（完整比例）
+	 */
+	static float ResolveAttackPlayRate(bool bHasNextStepInput, float ConfiguredPlayRate, bool bInAttackPhase);
+
+	/** 从 CurrentPosition 按 PlayRate 播到 TargetPosition 所需的真实时间（秒）；目标已过则返回 0 */
+	static float ComputeRealTimeRemaining(float CurrentPosition, float TargetPosition, float PlayRate);
+
+	/**
+	 * 从 CurrentPosition 播到整段蒙太奇（攻击 + 收招）结束所需真实时间（秒）：
+	 * 剩余攻击序列按 AttackPlayRate 折算，收招序列固定 1.0 倍率
+	 */
+	static float ComputeRealTimeToMontageEnd(float CurrentPosition, float AttackPhaseDuration, float MontageLength, float AttackPlayRate);
+
 	// ---------------- 配置（类默认值；可被 UZCCharacterDataAsset::NormalAttack 覆盖） ----------------
 	/** L1~L4 各段配置：蒙太奇 + 输入缓存窗口（占攻击序列时长的比例） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Anbi|Combo")
@@ -159,6 +177,21 @@ protected:
 	/** 当前段整段蒙太奇（含收招）播完：结束连段 */
 	void HandleMontageFinished();
 
+	/** 按当前位置计算应使用的播放倍率（攻击序列内已缓存下一步输入 → 配置倍率；否则 1.0） */
+	float ComputeDesiredPlayRate(float CurrentPosition) const;
+
+	/** 按当前位置刷新蒙太奇播放倍率；倍率变化时更新蒙太奇并重排计时器 */
+	void RefreshPlayRate();
+
+	/** 设置当前生效的蒙太奇播放倍率（不重排计时器） */
+	void ApplyActivePlayRate(float NewRate);
+
+	/** 按当前倍率从当前位置重排 衔接 / 攻击段结束 / 整段结束 三个计时器 */
+	void SchedulePhaseTimers(float CurrentPosition);
+
+	/** 攻击序列播完进入收招：恢复 1.0 倍率播放收招序列 */
+	void HandleAttackPhaseEnded();
+
 	/** 当前蒙太奇播放位置（秒）：优先读 AnimInstance，读不到时退回本段激活后经过的世界时间 */
 	float GetCurrentMontagePosition() const;
 
@@ -185,6 +218,15 @@ private:
 	/** 当前段攻击序列时长（秒） */
 	float ActiveAttackPhaseDuration = 0.0f;
 
+	/** 当前段整段蒙太奇时长（攻击 + 收招，秒） */
+	float ActiveMontageLength = 0.0f;
+
+	/** 当前生效的蒙太奇播放倍率（攻击序列内随下一步输入切换；收招阶段为 1.0） */
+	float ActivePlayRate = 1.0f;
+
+	/** 是否已进入收招阶段（攻击序列结束计时器触发后置位，防止边界处倍率来回抖动） */
+	bool bRecoveryPhase = false;
+
 	/** 当前段的衔接时刻（秒，蒙太奇时间） */
 	float TransitionTime = 0.0f;
 
@@ -193,6 +235,9 @@ private:
 
 	/** 衔接时刻计时器 */
 	FTimerHandle TransitionTimerHandle;
+
+	/** 攻击序列结束（进入收招）计时器 */
+	FTimerHandle AttackEndTimerHandle;
 
 	/** 整段播完计时器 */
 	FTimerHandle EndTimerHandle;
