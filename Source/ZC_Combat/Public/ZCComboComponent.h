@@ -32,7 +32,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FZCComboEndedSignature);
  * 刻意不做的：
  *   - 不播动画（阶段二后半段由 Animation 模块订阅事件播放蒙太奇）
  *   - 不处理输入采集（由角色把输入转发进来）
- *   - 不判断能不能攻击（技能与状态 Tag 负责
+ *   - 不判断能不能攻击（技能与状态 Tag 负责）
  */
 UCLASS(BlueprintType, ClassGroup = (ZC), meta = (BlueprintSpawnableComponent))
 class ZC_COMBAT_API UZCComboComponent : public UActorComponent
