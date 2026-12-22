@@ -715,7 +715,7 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 		const bool bAccepted = ActiveAttack->NotifyAttackInput();
 		UE_LOG(LogZCCharacter, Log, TEXT("[输入] 左键 -> 连段输入（%s 第 %d 段）：%s"),
 			*ActiveAttack->GetName(), ActiveAttack->GetCurrentSegmentIndex() + 1,
-			bAccepted ? TEXT("已缓存/衔接下一段") : TEXT("未缓存（不在缓存区间或已是末段）"));
+			bAccepted ? TEXT("已缓存/衔接下一段") : TEXT("未缓存（不在缓存区间）"));
 		return;
 	}
 

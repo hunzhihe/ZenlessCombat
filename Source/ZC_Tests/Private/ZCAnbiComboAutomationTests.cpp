@@ -147,14 +147,16 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCAnbiComboBufferRulesTest,
 
 bool FZCAnbiComboBufferRulesTest::RunTest(const FString& Parameters)
 {
-	// ---------- 段推进规则：4 段时 0→1→2→3→无（末段不缓存） ----------
+	// ---------- 段推进规则：4 段循环 0→1→2→3→0（末段缓存后回第 1 段开启新循环） ----------
 	TestEqual(TEXT("第 1 段(0) 下一段为 1"), UGA_Anbi_NormalAttack::GetNextSegmentIndex(0, 4), 1);
 	TestEqual(TEXT("第 2 段(1) 下一段为 2"), UGA_Anbi_NormalAttack::GetNextSegmentIndex(1, 4), 2);
 	TestEqual(TEXT("第 3 段(2) 下一段为 3"), UGA_Anbi_NormalAttack::GetNextSegmentIndex(2, 4), 3);
-	TestEqual(TEXT("第 4 段(3) 为末段，无下一段"), UGA_Anbi_NormalAttack::GetNextSegmentIndex(3, 4), INDEX_NONE);
+	TestEqual(TEXT("第 4 段(3) 末段循环回第 1 段(0)"), UGA_Anbi_NormalAttack::GetNextSegmentIndex(3, 4), 0);
 	TestEqual(TEXT("越界索引无下一段"), UGA_Anbi_NormalAttack::GetNextSegmentIndex(4, 4), INDEX_NONE);
 	TestEqual(TEXT("负数索引无下一段"), UGA_Anbi_NormalAttack::GetNextSegmentIndex(-1, 4), INDEX_NONE);
 	TestEqual(TEXT("段数为 0 时无下一段"), UGA_Anbi_NormalAttack::GetNextSegmentIndex(0, 0), INDEX_NONE);
+	TestEqual(TEXT("单段配置循环回自身"), UGA_Anbi_NormalAttack::GetNextSegmentIndex(0, 1), 0);
+	TestEqual(TEXT("3 段配置末段循环回 0"), UGA_Anbi_NormalAttack::GetNextSegmentIndex(2, 3), 0);
 
 	// ---------- 默认窗口 0~1：整个攻击序列都可缓存 ----------
 	const FZCComboBufferTiming FullWindow = UGA_Anbi_NormalAttack::ComputeBufferTiming(0.7f, 0.0f, 1.0f, 0.1f);

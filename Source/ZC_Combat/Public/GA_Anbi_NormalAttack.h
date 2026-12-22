@@ -58,7 +58,8 @@ struct ZC_COMBAT_API FZCComboBufferTiming
  *   3. 有缓存输入且到达衔接时刻 → 停掉当前段蒙太奇（以 ComboTransitionBlendTime 混出），
  *      立刻在同一 GA 内开始下一段（下一段以同样的混合时长混入）→ 跳过本段的收招序列
  *   4. 没有缓存输入 → 当前段蒙太奇完整播完（攻击 + 收招）后结束整个连段
- *   5. 末段（L4）没有下一段：不接受缓存输入，完整播完攻击 + 收招后结束
+ *   5. 末段（L4）同样接受缓存输入：衔接时刻到达后以混合时长切回第 1 段（L1），
+ *      重新开始一个新的普攻循环（L1→L2→L3→L4→L1…）；末段不缓存则在 L4 完整播完攻击 + 收招后结束
  *   6. 被受击/闪避/弹刀/特殊技/终结技等取消时（AssetTags 含 State.Attacking）→ 结束并混出蒙太奇
  *
  * 配置来源：
@@ -110,7 +111,10 @@ public:
 	/** 取蒙太奇中攻击序列（第一段动画）的结束时间；没有轨道时退回蒙太奇总长 */
 	static float ComputeAttackPhaseDuration(const UAnimMontage* Montage);
 
-	/** 下一段序号：当前段已是末段/索引非法时返回 INDEX_NONE（末段不接受缓存输入） */
+	/**
+	 * 下一段序号（循环连段）：末段之后回到第 0 段（L1），开始新一轮普攻循环；
+	 * 索引非法（负数/越界）或段数 <= 0 时返回 INDEX_NONE
+	 */
 	static int32 GetNextSegmentIndex(int32 InCurrentIndex, int32 InSegmentCount);
 
 	// ---------------- 配置（类默认值；可被 UZCCharacterDataAsset::NormalAttack 覆盖） ----------------

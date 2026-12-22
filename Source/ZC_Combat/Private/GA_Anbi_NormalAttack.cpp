@@ -136,13 +136,13 @@ float UGA_Anbi_NormalAttack::ComputeAttackPhaseDuration(const UAnimMontage* Mont
 
 int32 UGA_Anbi_NormalAttack::GetNextSegmentIndex(int32 InCurrentIndex, int32 InSegmentCount)
 {
-	if (InSegmentCount <= 0 || InCurrentIndex < 0)
+	if (InSegmentCount <= 0 || InCurrentIndex < 0 || InCurrentIndex >= InSegmentCount)
 	{
 		return INDEX_NONE;
 	}
 
-	const int32 NextIndex = InCurrentIndex + 1;
-	return NextIndex < InSegmentCount ? NextIndex : INDEX_NONE;
+	// 循环连段：末段（L4）之后回到第 1 段（L1），重新开始一个新的普攻循环
+	return (InCurrentIndex + 1) % InSegmentCount;
 }
 
 // ---------------------------------------------------------------------------
@@ -286,10 +286,10 @@ bool UGA_Anbi_NormalAttack::NotifyAttackInput()
 		return false;
 	}
 
-	// 末段（L4）没有下一段：不接受缓存输入，完整播完攻击 + 收招后结束
+	// 找不到下一段（配置异常/越界）时忽略输入
 	if (GetNextSegmentIndex(CurrentSegmentIndex, Segments.Num()) == INDEX_NONE)
 	{
-		UE_LOG(LogZCCombat, Verbose, TEXT("[Anbi连段] %s 第 %d 段已是末段，忽略攻击输入"),
+		UE_LOG(LogZCCombat, Verbose, TEXT("[Anbi连段] %s 第 %d 段无有效下一段，忽略攻击输入"),
 			*GetName(), CurrentSegmentIndex + 1);
 		return false;
 	}
@@ -349,8 +349,9 @@ void UGA_Anbi_NormalAttack::AdvanceToNextSegment()
 
 	const float Position = GetCurrentMontagePosition();
 	UE_LOG(LogZCCombat, Log,
-		TEXT("[Anbi连段] %s 第 %d 段 → 第 %d 段：攻击序列末尾（位置 %.2fs / 攻击段 %.2fs）以 %.2fs 混合衔接，跳过收招"),
-		*GetName(), CurrentSegmentIndex + 1, NextIndex + 1, Position, ActiveAttackPhaseDuration, ComboTransitionBlendTime);
+		TEXT("[Anbi连段] %s 第 %d 段 → 第 %d 段：攻击序列末尾（位置 %.2fs / 攻击段 %.2fs）以 %.2fs 混合衔接，跳过收招%s"),
+		*GetName(), CurrentSegmentIndex + 1, NextIndex + 1, Position, ActiveAttackPhaseDuration, ComboTransitionBlendTime,
+		NextIndex == 0 ? TEXT("（末段回环，开始新一轮普攻循环）") : TEXT(""));
 
 	// 清掉本段计时器；本段蒙太奇以衔接混合时长混出，紧接着下一段以同样的混入时长接上，形成交叉混合
 	if (UWorld* World = GetWorld())
