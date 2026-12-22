@@ -32,14 +32,10 @@
 #include "ZCAssistAttackAbility.h"
 #include "ZCAttributeSet.h"
 #include "ZCAbilitySystemComponent.h"
-#include "ZCAnbiLightAttackAbility.h"
 #include "ZCChainAttackAbility.h"
 #include "ZCCharacterDataAsset.h"
 #include "ZCComboAttackAbility.h"
-#include "GA_Anbi_L1.h"
-#include "GA_Anbi_L2.h"
-#include "GA_Anbi_L3.h"
-#include "GA_Anbi_L4.h"
+#include "GA_Anbi_NormalAttack.h"
 #include "ZCDodgeAbility.h"
 #include "ZCParryAbility.h"
 #include "ZCSpecialAttackAbility.h"
@@ -76,12 +72,9 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	// 连招组件：驱动四段普攻的时间轴（前摇 / 判定 / 连招窗口 / 输入缓存）
 	ComboComponent = CreateDefaultSubobject<UZCComboComponent>(TEXT("ComboComponent"));
 
-	// 默认授予：普攻连段 GA_Anbi_L1~L4（新规范，每段一个 GA + 蒙太奇）、闪避、弹刀、连携技、特殊技（含强化）、终结技、支援突击；
+	// 默认授予：普攻连段 GA_Anbi_NormalAttack（整个 L1~L4 连段在一个 GA 内完成）、闪避、弹刀、连携技、特殊技（含强化）、终结技、支援突击；
 	// 旧 UZCComboAttackAbility / 阶段一测试技能保留在工程里，但不再授予
-	DefaultAbilities.Add(UGA_Anbi_L1::StaticClass());
-	DefaultAbilities.Add(UGA_Anbi_L2::StaticClass());
-	DefaultAbilities.Add(UGA_Anbi_L3::StaticClass());
-	DefaultAbilities.Add(UGA_Anbi_L4::StaticClass());
+	DefaultAbilities.Add(UGA_Anbi_NormalAttack::StaticClass());
 	DefaultAbilities.Add(UZCDodgeAbility::StaticClass());
 	DefaultAbilities.Add(UZCParryAbility::StaticClass());
 	DefaultAbilities.Add(UZCChainAttackAbility::StaticClass());
@@ -713,15 +706,16 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 		return;
 	}
 
-	// 新普攻连段（GA_Anbi_L1~L4）：已有连段 GA 激活时，左键交给它做输入缓存/段数推进
-	// （窗口内按键 → 缓存；到攻击序列末尾混合衔接下一段，跳过当前段收招）
-	if (UZCAnbiLightAttackAbility* ActiveAttack = UZCAnbiLightAttackAbility::FindActiveAttack(this))
+	// 新普攻连段（GA_Anbi_NormalAttack，单 GA 内含 L1~L4）：已有连段 GA 激活时，左键交给它做输入缓存/段数推进
+	// （窗口内按键 → 缓存；到攻击序列末尾混合切下一段，跳过当前段收招）
+	if (UGA_Anbi_NormalAttack* ActiveAttack = UGA_Anbi_NormalAttack::FindActiveAttack(this))
 	{
 		LastAttackInputSlot = EZCAttackInputSlot::NormalAttack;
 
 		const bool bAccepted = ActiveAttack->NotifyAttackInput();
-		UE_LOG(LogZCCharacter, Log, TEXT("[输入] 左键 -> 连段输入（%s）：%s"),
-			*ActiveAttack->GetName(), bAccepted ? TEXT("已缓存/衔接下一段") : TEXT("未缓存（不在缓存区间或已是末段）"));
+		UE_LOG(LogZCCharacter, Log, TEXT("[输入] 左键 -> 连段输入（%s 第 %d 段）：%s"),
+			*ActiveAttack->GetName(), ActiveAttack->GetCurrentSegmentIndex() + 1,
+			bAccepted ? TEXT("已缓存/衔接下一段") : TEXT("未缓存（不在缓存区间或已是末段）"));
 		return;
 	}
 
@@ -760,8 +754,8 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 		return;
 	}
 
-	// 普攻连段第 1 段：激活 GA_Anbi_L1（后续 L2~L4 由连段 GA 在缓存窗口内自动衔接）
-	ASC->TryActivateAbilityByClassSafe(UGA_Anbi_L1::StaticClass());
+	// 普攻连段：激活 GA_Anbi_NormalAttack（整个 L1~L4 连段在该 GA 内由输入缓存推进）
+	ASC->TryActivateAbilityByClassSafe(UGA_Anbi_NormalAttack::StaticClass());
 }
 
 void AZCPlayerCharacter::Input_DodgeStarted(const FInputActionValue& Value)

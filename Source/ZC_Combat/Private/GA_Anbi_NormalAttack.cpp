@@ -1,6 +1,6 @@
 // Copyright (c) ZenlessCombat. All Rights Reserved.
 
-#include "ZCAnbiLightAttackAbility.h"
+#include "GA_Anbi_NormalAttack.h"
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
@@ -14,19 +14,18 @@
 #include "TimerManager.h"
 #include "ZCAbilitySystemComponent.h"
 #include "ZCCharacterDataAsset.h"
-#include "ZCCombatTypes.h"
 #include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 
-UZCAnbiLightAttackAbility::UZCAnbiLightAttackAbility()
+UGA_Anbi_NormalAttack::UGA_Anbi_NormalAttack()
 {
-	// 与旧连招技能一致：AssetTags 含 State.Attacking 供闪避/弹刀/特殊技/受击的 CancelAttackingAbilities 取消本技能
+	// AssetTags 含 State.Attacking：供闪避/弹刀/特殊技/终结技/受击的 CancelAttackingAbilities 取消本技能
 	FGameplayTagContainer AssetTags;
 	AssetTags.AddTag(ZCGameplayTags::Ability_Combo_Attack);
 	AssetTags.AddTag(ZCGameplayTags::State_Attacking);
 	SetAssetTags(AssetTags);
 
-	// 死亡 / 连携 / 终结技 / 特殊技 / 支援突击 / 已有攻击技能（含连段上一段未结束时）不可起手
+	// 死亡 / 连携 / 终结技 / 特殊技 / 支援突击 / 已有攻击技能（含本连段未结束时）不可起手
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Dead);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_ChainAttacking);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Ultimating);
@@ -36,27 +35,25 @@ UZCAnbiLightAttackAbility::UZCAnbiLightAttackAbility()
 
 	// 激活期间持有 State.Attacking：可被受击/闪避/弹刀/特殊技/终结技打断
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_Attacking);
+
+	// 默认 4 段连段：AMT_NormalAttack_End_1~4 + 默认缓存窗口（与 UZCCharacterDataAsset::NormalAttack 默认一致）
+	const FZCNormalAttackComboData Defaults;
+	ApplyComboConfig(Defaults);
 }
 
-void UZCAnbiLightAttackAbility::ApplyCharacterData(const UZCCharacterDataAsset& Data)
+void UGA_Anbi_NormalAttack::ApplyCharacterData(const UZCCharacterDataAsset& Data)
 {
-	const int32 SegmentIndex = GetComboSegmentIndex();
-	if (Data.NormalAttack.Segments.IsValidIndex(SegmentIndex))
-	{
-		ApplySegmentConfig(Data.NormalAttack.Segments[SegmentIndex], Data.NormalAttack);
-	}
+	ApplyComboConfig(Data.NormalAttack);
 }
 
-void UZCAnbiLightAttackAbility::ApplySegmentConfig(const FZCNormalAttackSegmentData& Segment, const FZCNormalAttackComboData& Combo)
+void UGA_Anbi_NormalAttack::ApplyComboConfig(const FZCNormalAttackComboData& Combo)
 {
-	AttackMontage = Segment.Montage;
-	BufferWindowStartRatio = Segment.BufferWindowStartRatio;
-	BufferWindowEndRatio = Segment.BufferWindowEndRatio;
+	Segments = Combo.Segments;
 	ComboTransitionBlendTime = FMath::Max(Combo.ComboTransitionBlendTime, 0.0f);
 	CancelBlendOutTime = FMath::Max(Combo.CancelBlendOutTime, 0.0f);
 }
 
-UZCAnbiLightAttackAbility* UZCAnbiLightAttackAbility::FindActiveAttack(const AActor* Owner)
+UGA_Anbi_NormalAttack* UGA_Anbi_NormalAttack::FindActiveAttack(const AActor* Owner)
 {
 	if (!Owner)
 	{
@@ -79,7 +76,7 @@ UZCAnbiLightAttackAbility* UZCAnbiLightAttackAbility::FindActiveAttack(const AAc
 			continue;
 		}
 
-		UZCAnbiLightAttackAbility* Ability = Cast<UZCAnbiLightAttackAbility>(Spec.GetPrimaryInstance());
+		UGA_Anbi_NormalAttack* Ability = Cast<UGA_Anbi_NormalAttack>(Spec.GetPrimaryInstance());
 		if (Ability && Ability->IsActive())
 		{
 			return Ability;
@@ -92,7 +89,7 @@ UZCAnbiLightAttackAbility* UZCAnbiLightAttackAbility::FindActiveAttack(const AAc
 // 纯逻辑
 // ---------------------------------------------------------------------------
 
-FZCComboBufferTiming UZCAnbiLightAttackAbility::ComputeBufferTiming(float AttackPhaseDuration, float BufferStartRatio, float BufferEndRatio, float TransitionBlendTime)
+FZCComboBufferTiming UGA_Anbi_NormalAttack::ComputeBufferTiming(float AttackPhaseDuration, float BufferStartRatio, float BufferEndRatio, float TransitionBlendTime)
 {
 	FZCComboBufferTiming Timing;
 	Timing.AttackPhaseDuration = FMath::Max(AttackPhaseDuration, 0.0f);
@@ -108,12 +105,12 @@ FZCComboBufferTiming UZCAnbiLightAttackAbility::ComputeBufferTiming(float Attack
 	return Timing;
 }
 
-bool UZCAnbiLightAttackAbility::IsPositionInBufferWindow(float Position, const FZCComboBufferTiming& Timing)
+bool UGA_Anbi_NormalAttack::IsPositionInBufferWindow(float Position, const FZCComboBufferTiming& Timing)
 {
 	return Position >= Timing.BufferStartTime && Position <= Timing.BufferEndTime;
 }
 
-float UZCAnbiLightAttackAbility::ComputeAttackPhaseDuration(const UAnimMontage* Montage)
+float UGA_Anbi_NormalAttack::ComputeAttackPhaseDuration(const UAnimMontage* Montage)
 {
 	if (!Montage)
 	{
@@ -137,11 +134,22 @@ float UZCAnbiLightAttackAbility::ComputeAttackPhaseDuration(const UAnimMontage* 
 	return Montage->GetPlayLength();
 }
 
+int32 UGA_Anbi_NormalAttack::GetNextSegmentIndex(int32 InCurrentIndex, int32 InSegmentCount)
+{
+	if (InSegmentCount <= 0 || InCurrentIndex < 0)
+	{
+		return INDEX_NONE;
+	}
+
+	const int32 NextIndex = InCurrentIndex + 1;
+	return NextIndex < InSegmentCount ? NextIndex : INDEX_NONE;
+}
+
 // ---------------------------------------------------------------------------
 // 技能流程
 // ---------------------------------------------------------------------------
 
-void UZCAnbiLightAttackAbility::ActivateAbility(
+void UGA_Anbi_NormalAttack::ActivateAbility(
 	const FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo,
 	const FGameplayAbilityActivationInfo ActivationInfo,
@@ -166,31 +174,58 @@ void UZCAnbiLightAttackAbility::ActivateAbility(
 	// 防叠加：取消其他"攻击中"的技能（排除自己，AssetTags 里的 State.Attacking 会匹配到自己）
 	ASC->CancelAttackingAbilities(this);
 
-	UAnimMontage* Montage = AttackMontage.LoadSynchronous();
-	if (!Montage)
+	CurrentSegmentIndex = INDEX_NONE;
+	bBufferedAttackInput = false;
+	bIsAdvancing = false;
+
+	if (Segments.Num() == 0)
 	{
-		UE_LOG(LogZCCombat, Warning, TEXT("[Anbi连段] %s 未配置或找不到蒙太奇（AttackMontage），无法播放"), *GetName());
+		UE_LOG(LogZCCombat, Warning, TEXT("[Anbi连段] %s 未配置任何连段段（Segments 为空），无法释放"), *GetName());
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
 
-	USkeletalMeshComponent* Mesh = Avatar->GetMesh();
+	// 从第 1 段（L1）起手；后续段由输入缓存 + 衔接时刻在同一 GA 内推进
+	if (!BeginSegment(0))
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+	}
+}
+
+bool UGA_Anbi_NormalAttack::BeginSegment(int32 SegmentIndex)
+{
+	if (!Segments.IsValidIndex(SegmentIndex))
+	{
+		return false;
+	}
+
+	ACharacter* Avatar = GetAvatarCharacter();
+	USkeletalMeshComponent* Mesh = Avatar ? Avatar->GetMesh() : nullptr;
 	UAnimInstance* AnimInstance = Mesh ? Mesh->GetAnimInstance() : nullptr;
 	if (!AnimInstance)
 	{
-		UE_LOG(LogZCCombat, Warning, TEXT("[Anbi连段] %s 角色没有可用的 AnimInstance，无法播放蒙太奇"), *GetName());
-		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
-		return;
+		UE_LOG(LogZCCombat, Warning, TEXT("[Anbi连段] %s 角色没有可用的 AnimInstance，无法播放第 %d 段"), *GetName(), SegmentIndex + 1);
+		return false;
+	}
+
+	const FZCNormalAttackSegmentData& Segment = Segments[SegmentIndex];
+	UAnimMontage* Montage = Segment.Montage.LoadSynchronous();
+	if (!Montage)
+	{
+		UE_LOG(LogZCCombat, Warning, TEXT("[Anbi连段] %s 第 %d 段未配置或找不到蒙太奇（Segments[%d].Montage）"),
+			*GetName(), SegmentIndex + 1, SegmentIndex);
+		return false;
 	}
 
 	ActiveMontage = Montage;
+	CurrentSegmentIndex = SegmentIndex;
 	bBufferedAttackInput = false;
-	bHandedOff = false;
+	bIsAdvancing = false;
 
 	ActiveAttackPhaseDuration = ComputeAttackPhaseDuration(Montage);
 	const float MontageLength = FMath::Max3(Montage->GetPlayLength(), ActiveAttackPhaseDuration, 0.05f);
 	const FZCComboBufferTiming Timing = ComputeBufferTiming(
-		ActiveAttackPhaseDuration, BufferWindowStartRatio, BufferWindowEndRatio, ComboTransitionBlendTime);
+		ActiveAttackPhaseDuration, Segment.BufferWindowStartRatio, Segment.BufferWindowEndRatio, ComboTransitionBlendTime);
 	TransitionTime = Timing.TransitionTime;
 
 	// 播放本段蒙太奇（攻击序列 + 收招序列一整条）：
@@ -207,75 +242,85 @@ void UZCAnbiLightAttackAbility::ActivateAbility(
 	{
 		StartTimeSeconds = World->GetTimeSeconds();
 
-		// 衔接时刻：若缓存了攻击输入 → 跳过收招，混合到下一段
+		// 衔接时刻：若缓存了攻击输入 → 跳过收招，混合切到下一段
 		World->GetTimerManager().SetTimer(
 			TransitionTimerHandle,
-			FTimerDelegate::CreateUObject(this, &UZCAnbiLightAttackAbility::HandleTransitionTimeReached),
+			FTimerDelegate::CreateUObject(this, &UGA_Anbi_NormalAttack::HandleTransitionTimeReached),
 			FMath::Max(TransitionTime, 0.01f),
 			false);
 
-		// 整段（含收招）播完：自然结束
+		// 整段（含收招）播完：结束整个连段
 		World->GetTimerManager().SetTimer(
 			EndTimerHandle,
-			FTimerDelegate::CreateUObject(this, &UZCAnbiLightAttackAbility::HandleMontageFinished),
+			FTimerDelegate::CreateUObject(this, &UGA_Anbi_NormalAttack::HandleMontageFinished),
 			MontageLength,
 			false);
 	}
 
 	UE_LOG(LogZCCombat, Log,
-		TEXT("[Anbi连段] %s 播放 %s（攻击段 %.2fs / 总长 %.2fs，缓存窗口 %.2fs~%.2fs，衔接点 %.2fs，混合 %.2fs，下一段=%s）"),
+		TEXT("[Anbi连段] %s 第 %d/%d 段 播放 %s（攻击段 %.2fs / 总长 %.2fs，缓存窗口 %.2fs~%.2fs，衔接点 %.2fs，混合 %.2fs）"),
 		*GetName(),
+		SegmentIndex + 1,
+		Segments.Num(),
 		*Montage->GetName(),
 		ActiveAttackPhaseDuration,
 		MontageLength,
 		Timing.BufferStartTime,
 		Timing.BufferEndTime,
 		Timing.TransitionTime,
-		ComboTransitionBlendTime,
-		NextComboAbility ? *NextComboAbility->GetName() : TEXT("无（末段）"));
+		ComboTransitionBlendTime);
+
+	return true;
 }
 
-bool UZCAnbiLightAttackAbility::NotifyAttackInput()
+bool UGA_Anbi_NormalAttack::NotifyAttackInput()
 {
-	if (!IsActive() || bHandedOff || !ActiveMontage)
+	if (!IsActive() || bIsAdvancing || !ActiveMontage)
 	{
 		return false;
 	}
 
-	// 末段没有下一段：不接受缓存输入，完整播完攻击 + 收招
-	if (!NextComboAbility)
+	const FZCNormalAttackSegmentData* Segment = GetCurrentSegmentConfig();
+	if (!Segment)
 	{
-		UE_LOG(LogZCCombat, Verbose, TEXT("[Anbi连段] %s 已是末段，忽略攻击输入"), *GetName());
+		return false;
+	}
+
+	// 末段（L4）没有下一段：不接受缓存输入，完整播完攻击 + 收招后结束
+	if (GetNextSegmentIndex(CurrentSegmentIndex, Segments.Num()) == INDEX_NONE)
+	{
+		UE_LOG(LogZCCombat, Verbose, TEXT("[Anbi连段] %s 第 %d 段已是末段，忽略攻击输入"),
+			*GetName(), CurrentSegmentIndex + 1);
 		return false;
 	}
 
 	const float Position = GetCurrentMontagePosition();
 	const FZCComboBufferTiming Timing = ComputeBufferTiming(
-		ActiveAttackPhaseDuration, BufferWindowStartRatio, BufferWindowEndRatio, ComboTransitionBlendTime);
+		ActiveAttackPhaseDuration, Segment->BufferWindowStartRatio, Segment->BufferWindowEndRatio, ComboTransitionBlendTime);
 
 	if (!IsPositionInBufferWindow(Position, Timing))
 	{
-		UE_LOG(LogZCCombat, Log, TEXT("[Anbi连段] %s 忽略攻击输入：位置 %.2fs 不在缓存窗口 [%.2fs, %.2fs]（%s）"),
-			*GetName(), Position, Timing.BufferStartTime, Timing.BufferEndTime,
+		UE_LOG(LogZCCombat, Log, TEXT("[Anbi连段] %s 第 %d 段 忽略攻击输入：位置 %.2fs 不在缓存窗口 [%.2fs, %.2fs]（%s）"),
+			*GetName(), CurrentSegmentIndex + 1, Position, Timing.BufferStartTime, Timing.BufferEndTime,
 			Position < Timing.BufferStartTime ? TEXT("过早") : TEXT("过晚/已进入收招"));
 		return false;
 	}
 
 	bBufferedAttackInput = true;
-	UE_LOG(LogZCCombat, Log, TEXT("[Anbi连段] %s 缓存攻击输入（位置 %.2fs，缓存窗口 %.2fs~%.2fs，衔接点 %.2fs）"),
-		*GetName(), Position, Timing.BufferStartTime, Timing.BufferEndTime, Timing.TransitionTime);
+	UE_LOG(LogZCCombat, Log, TEXT("[Anbi连段] %s 第 %d 段 缓存攻击输入（位置 %.2fs，缓存窗口 %.2fs~%.2fs，衔接点 %.2fs）"),
+		*GetName(), CurrentSegmentIndex + 1, Position, Timing.BufferStartTime, Timing.BufferEndTime, Timing.TransitionTime);
 
-	// 输入到达时已到/过了衔接点（例如窗口末端才按）：立即衔接，不等计时器
+	// 输入到达时已到/过了衔接点（例如窗口末端才按）：立即切下一段，不等计时器
 	if (Position >= Timing.TransitionTime)
 	{
-		AdvanceToNextCombo();
+		AdvanceToNextSegment();
 	}
 	return true;
 }
 
-void UZCAnbiLightAttackAbility::HandleTransitionTimeReached()
+void UGA_Anbi_NormalAttack::HandleTransitionTimeReached()
 {
-	if (!IsActive() || bHandedOff)
+	if (!IsActive() || bIsAdvancing)
 	{
 		return;
 	}
@@ -283,55 +328,56 @@ void UZCAnbiLightAttackAbility::HandleTransitionTimeReached()
 	// 只有缓存了攻击输入才跳过收招；没有输入则继续播完攻击序列 → 收招，等整段结束计时器
 	if (bBufferedAttackInput)
 	{
-		AdvanceToNextCombo();
+		AdvanceToNextSegment();
 	}
 }
 
-void UZCAnbiLightAttackAbility::AdvanceToNextCombo()
+void UGA_Anbi_NormalAttack::AdvanceToNextSegment()
 {
-	if (bHandedOff || !IsActive())
+	if (!IsActive() || bIsAdvancing)
 	{
 		return;
 	}
 
-	const TSubclassOf<UZCAnbiLightAttackAbility> NextClass = NextComboAbility;
-	if (!NextClass)
+	const int32 NextIndex = GetNextSegmentIndex(CurrentSegmentIndex, Segments.Num());
+	if (NextIndex == INDEX_NONE)
 	{
 		return;
 	}
-	bHandedOff = true;
 
-	UZCAbilitySystemComponent* ASC = CurrentActorInfo
-		? Cast<UZCAbilitySystemComponent>(CurrentActorInfo->AbilitySystemComponent.Get())
-		: nullptr;
+	bIsAdvancing = true;
+
 	const float Position = GetCurrentMontagePosition();
+	UE_LOG(LogZCCombat, Log,
+		TEXT("[Anbi连段] %s 第 %d 段 → 第 %d 段：攻击序列末尾（位置 %.2fs / 攻击段 %.2fs）以 %.2fs 混合衔接，跳过收招"),
+		*GetName(), CurrentSegmentIndex + 1, NextIndex + 1, Position, ActiveAttackPhaseDuration, ComboTransitionBlendTime);
 
-	UE_LOG(LogZCCombat, Log, TEXT("[Anbi连段] %s → %s：攻击序列末尾（位置 %.2fs / 攻击段 %.2fs）以 %.2fs 混合衔接，跳过收招"),
-		*GetName(), *NextClass->GetName(), Position, ActiveAttackPhaseDuration, ComboTransitionBlendTime);
-
-	// 结束本段：EndAbility 里按 bHandedOff 用衔接混合时长混出本段蒙太奇
-	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
-
-	// 激活下一段：下一段 ActivateAbility 用同样的混合时长混入，与上一段的混出形成交叉混合
-	if (ASC)
+	// 清掉本段计时器；本段蒙太奇以衔接混合时长混出，紧接着下一段以同样的混入时长接上，形成交叉混合
+	if (UWorld* World = GetWorld())
 	{
-		if (!ASC->TryActivateAbilityByClass(NextClass))
-		{
-			UE_LOG(LogZCCombat, Warning, TEXT("[Anbi连段] 衔接到下一段 %s 激活失败（可能被状态阻挡）"), *NextClass->GetName());
-		}
+		World->GetTimerManager().ClearTimer(TransitionTimerHandle);
+		World->GetTimerManager().ClearTimer(EndTimerHandle);
 	}
-}
+	StopActiveMontage(ComboTransitionBlendTime);
+	ActiveMontage = nullptr;
 
-void UZCAnbiLightAttackAbility::HandleMontageFinished()
-{
-	if (IsActive() && !bHandedOff)
+	if (!BeginSegment(NextIndex))
 	{
-		// 攻击 + 收招完整播完：正常结束
+		// 下一段资源缺失/无 AnimInstance：直接结束，避免卡在空状态
 		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 	}
 }
 
-float UZCAnbiLightAttackAbility::GetCurrentMontagePosition() const
+void UGA_Anbi_NormalAttack::HandleMontageFinished()
+{
+	if (IsActive() && !bIsAdvancing)
+	{
+		// 当前段（含收招）完整播完：结束整个连段
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+	}
+}
+
+float UGA_Anbi_NormalAttack::GetCurrentMontagePosition() const
 {
 	if (ActiveMontage)
 	{
@@ -350,7 +396,7 @@ float UZCAnbiLightAttackAbility::GetCurrentMontagePosition() const
 		}
 	}
 
-	// 兜底：读不到 AnimInstance / 蒙太奇时，用激活后经过的世界时间估算
+	// 兜底：读不到 AnimInstance / 蒙太奇时，用本段开始后经过的世界时间估算
 	if (const UWorld* World = GetWorld())
 	{
 		if (StartTimeSeconds >= 0.0)
@@ -361,7 +407,12 @@ float UZCAnbiLightAttackAbility::GetCurrentMontagePosition() const
 	return 0.0f;
 }
 
-void UZCAnbiLightAttackAbility::StopActiveMontage(float BlendOutTime)
+const FZCNormalAttackSegmentData* UGA_Anbi_NormalAttack::GetCurrentSegmentConfig() const
+{
+	return Segments.IsValidIndex(CurrentSegmentIndex) ? &Segments[CurrentSegmentIndex] : nullptr;
+}
+
+void UGA_Anbi_NormalAttack::StopActiveMontage(float BlendOutTime)
 {
 	if (!ActiveMontage)
 	{
@@ -383,7 +434,7 @@ void UZCAnbiLightAttackAbility::StopActiveMontage(float BlendOutTime)
 	}
 }
 
-void UZCAnbiLightAttackAbility::EndAbility(
+void UGA_Anbi_NormalAttack::EndAbility(
 	const FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo,
 	const FGameplayAbilityActivationInfo ActivationInfo,
@@ -396,19 +447,20 @@ void UZCAnbiLightAttackAbility::EndAbility(
 		World->GetTimerManager().ClearTimer(EndTimerHandle);
 	}
 
-	const bool bWasHandoff = bHandedOff;
+	// 被取消（受击/闪避/弹刀/特殊技等）或异常结束时，把当前段蒙太奇按取消混合时长混出；
+	// 自然播完时蒙太奇通常已结束，调用无副作用
+	StopActiveMontage(CancelBlendOutTime);
 
-	// 衔接下一段：用衔接混合时长混出（与下一段的混入交叉）；
-	// 被取消/自然播完：用取消混合时长（自然播完时蒙太奇通常已结束，无副作用）
-	StopActiveMontage(bWasHandoff ? ComboTransitionBlendTime : CancelBlendOutTime);
-
-	UE_LOG(LogZCCombat, Log, TEXT("[Anbi连段] %s 结束（%s）"),
+	UE_LOG(LogZCCombat, Log, TEXT("[Anbi连段] %s 结束于第 %d/%d 段（%s）"),
 		*GetName(),
-		bWasHandoff ? TEXT("衔接到下一段/跳过收招") : (bWasCancelled ? TEXT("被取消") : TEXT("攻击+收招播完")));
+		CurrentSegmentIndex >= 0 ? CurrentSegmentIndex + 1 : 0,
+		Segments.Num(),
+		bWasCancelled ? TEXT("被取消") : TEXT("攻击+收招播完"));
 
-	bHandedOff = false;
+	bIsAdvancing = false;
 	bBufferedAttackInput = false;
 	ActiveMontage = nullptr;
+	CurrentSegmentIndex = INDEX_NONE;
 	ActiveAttackPhaseDuration = 0.0f;
 	TransitionTime = 0.0f;
 	StartTimeSeconds = -1.0;
