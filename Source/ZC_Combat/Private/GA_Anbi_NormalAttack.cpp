@@ -22,6 +22,9 @@ namespace
 	/** 播放倍率合法区间 */
 	constexpr float ZCMinAttackPlayRate = 0.1f;
 	constexpr float ZCMaxAttackPlayRate = 4.0f;
+
+	/** 轮询移动输入的间隔（秒） */
+	constexpr float ZCMoveInputPollInterval = 0.02f;
 }
 
 UGA_Anbi_NormalAttack::UGA_Anbi_NormalAttack()
@@ -184,6 +187,12 @@ float UGA_Anbi_NormalAttack::ComputeRealTimeToMontageEnd(float CurrentPosition, 
 	return AttackRemaining + FMath::Max(TotalLength - AttackEnd, 0.0f);
 }
 
+bool UGA_Anbi_NormalAttack::ShouldSkipRecoveryByMoveInput(bool bHasMoveInput, bool bHasBufferedAttackInput)
+{
+	// 已缓存攻击输入时优先衔接下一段；只有“下一步是移动输入”才忽略收招
+	return bHasMoveInput && !bHasBufferedAttackInput;
+}
+
 // ---------------------------------------------------------------------------
 // 技能流程
 // ---------------------------------------------------------------------------
@@ -260,6 +269,8 @@ bool UGA_Anbi_NormalAttack::BeginSegment(int32 SegmentIndex)
 	CurrentSegmentIndex = SegmentIndex;
 	bBufferedAttackInput = false;
 	bIsAdvancing = false;
+	bMoveInputDetected = false;
+	bEndedByMoveInput = false;
 
 	ActiveAttackPhaseDuration = ComputeAttackPhaseDuration(Montage);
 	ActiveMontageLength = FMath::Max3(Montage->GetPlayLength(), ActiveAttackPhaseDuration, 0.05f);
@@ -287,6 +298,13 @@ bool UGA_Anbi_NormalAttack::BeginSegment(int32 SegmentIndex)
 
 		// 衔接时刻 / 攻击段结束 / 整段结束：计时器按当前播放倍率折算真实时间
 		SchedulePhaseTimers(0.0f);
+
+		// 轮询移动输入：攻击序列期间检测到移动输入 → 攻击序列结束后忽略收招（收招期间检测到则立即结束连段）
+		World->GetTimerManager().SetTimer(
+			MoveInputPollTimerHandle,
+			FTimerDelegate::CreateUObject(this, &UGA_Anbi_NormalAttack::HandleMoveInputPoll),
+			ZCMoveInputPollInterval,
+			true);
 	}
 
 	UE_LOG(LogZCCombat, Log,
@@ -487,11 +505,61 @@ void UGA_Anbi_NormalAttack::HandleAttackPhaseEnded()
 		return;
 	}
 
+	// 攻击序列播完：若检测到移动输入（且没有缓存下一段攻击，缓存会在衔接点提前切段并清掉本计时器），
+	// 忽略收招序列并直接混出结束连段，把控制权交还给移动
+	if (ShouldSkipRecoveryByMoveInput(bMoveInputDetected || HasMoveInput(), bBufferedAttackInput))
+	{
+		bEndedByMoveInput = true;
+		UE_LOG(LogZCCombat, Log, TEXT("[Anbi连段] %s 第 %d 段 攻击序列结束：检测到移动输入，忽略收招并结束连段"),
+			*GetName(), CurrentSegmentIndex + 1);
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+		return;
+	}
+
 	// 进入收招序列：不受下一步输入影响，恢复完整比例 1.0 播放
 	bRecoveryPhase = true;
 	if (!FMath::IsNearlyEqual(ActivePlayRate, 1.0f, KINDA_SMALL_NUMBER))
 	{
 		ApplyActivePlayRate(1.0f);
+	}
+}
+
+bool UGA_Anbi_NormalAttack::HasMoveInput() const
+{
+	if (const ACharacter* Avatar = GetAvatarCharacter())
+	{
+		// 与动画实例同源：最近一帧移动输入非零即视为存在移动输入
+		return !Avatar->GetLastMovementInputVector().IsNearlyZero(0.1f);
+	}
+	return false;
+}
+
+void UGA_Anbi_NormalAttack::HandleMoveInputPoll()
+{
+	if (!IsActive() || bIsAdvancing || !ActiveMontage)
+	{
+		return;
+	}
+
+	if (!HasMoveInput())
+	{
+		return;
+	}
+
+	if (!bMoveInputDetected)
+	{
+		bMoveInputDetected = true;
+		UE_LOG(LogZCCombat, Log, TEXT("[Anbi连段] %s 第 %d 段 检测到移动输入：攻击序列结束后将忽略收招"),
+			*GetName(), CurrentSegmentIndex + 1);
+	}
+
+	// 已进入收招序列（攻击段已播完）：移动输入立即取消收招，结束连段把控制权交还给移动
+	if (bRecoveryPhase || GetCurrentMontagePosition() >= ActiveAttackPhaseDuration)
+	{
+		bEndedByMoveInput = true;
+		UE_LOG(LogZCCombat, Log, TEXT("[Anbi连段] %s 第 %d 段 收招期间检测到移动输入：立即取消收招并结束连段"),
+			*GetName(), CurrentSegmentIndex + 1);
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 	}
 }
 
@@ -523,6 +591,7 @@ void UGA_Anbi_NormalAttack::AdvanceToNextSegment()
 		TimerManager.ClearTimer(TransitionTimerHandle);
 		TimerManager.ClearTimer(AttackEndTimerHandle);
 		TimerManager.ClearTimer(EndTimerHandle);
+		TimerManager.ClearTimer(MoveInputPollTimerHandle);
 	}
 	StopActiveMontage(ComboTransitionBlendTime);
 	ActiveMontage = nullptr;
@@ -613,20 +682,26 @@ void UGA_Anbi_NormalAttack::EndAbility(
 		TimerManager.ClearTimer(TransitionTimerHandle);
 		TimerManager.ClearTimer(AttackEndTimerHandle);
 		TimerManager.ClearTimer(EndTimerHandle);
+		TimerManager.ClearTimer(MoveInputPollTimerHandle);
 	}
 
 	// 被取消（受击/闪避/弹刀/特殊技等）或异常结束时，把当前段蒙太奇按取消混合时长混出；
-	// 自然播完时蒙太奇通常已结束，调用无副作用
+	// 自然播完时蒙太奇通常已结束，调用无副作用；移动输入忽略收招时也在这里以混出收尾
 	StopActiveMontage(CancelBlendOutTime);
 
+	const TCHAR* EndReason = bWasCancelled
+		? TEXT("被取消")
+		: (bEndedByMoveInput ? TEXT("移动输入忽略收招") : TEXT("攻击+收招播完"));
 	UE_LOG(LogZCCombat, Log, TEXT("[Anbi连段] %s 结束于第 %d/%d 段（%s）"),
 		*GetName(),
 		CurrentSegmentIndex >= 0 ? CurrentSegmentIndex + 1 : 0,
 		Segments.Num(),
-		bWasCancelled ? TEXT("被取消") : TEXT("攻击+收招播完"));
+		EndReason);
 
 	bIsAdvancing = false;
 	bBufferedAttackInput = false;
+	bMoveInputDetected = false;
+	bEndedByMoveInput = false;
 	ActiveMontage = nullptr;
 	CurrentSegmentIndex = INDEX_NONE;
 	ActiveAttackPhaseDuration = 0.0f;

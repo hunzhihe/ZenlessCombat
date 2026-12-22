@@ -63,7 +63,10 @@ struct ZC_COMBAT_API FZCComboBufferTiming
  *   6. 第一段动画序列（攻击序列）播放倍率：每段可配 AttackPhasePlayRate（默认 1.2）；
  *      已缓存下一步攻击输入时按该倍率播放；没有缓存输入时按完整比例 1.0 播放；
  *      收招序列始终按 1.0 播放。倍率动态切换时重排衔接/结束计时器（真实时间按倍率折算）
- *   7. 被受击/闪避/弹刀/特殊技/终结技等取消时（AssetTags 含 State.Attacking）→ 结束并混出蒙太奇
+ *   7. 移动输入忽略收招：攻击序列期间检测到移动输入（且未缓存下一段攻击）→ 攻击序列播完后
+ *      不再播放收招序列，直接混出结束连段把控制权交还移动；若已在收招序列中检测到移动输入，
+ *      立即结束连段（收招可被移动输入取消）。缓存攻击输入优先于移动输入
+ *   8. 被受击/闪避/弹刀/特殊技/终结技等取消时（AssetTags 含 State.Attacking）→ 结束并混出蒙太奇
  *
  * 配置来源：
  *   - 类默认值：本类属性（可在蓝图子类细节面板修改）
@@ -135,6 +138,12 @@ public:
 	 */
 	static float ComputeRealTimeToMontageEnd(float CurrentPosition, float AttackPhaseDuration, float MontageLength, float AttackPlayRate);
 
+	/**
+	 * 攻击序列播完时是否因移动输入忽略收招：有移动输入且没有缓存下一段攻击输入。
+	 * 已缓存攻击输入时优先衔接下一段（返回 false）
+	 */
+	static bool ShouldSkipRecoveryByMoveInput(bool bHasMoveInput, bool bHasBufferedAttackInput);
+
 	// ---------------- 配置（类默认值；可被 UZCCharacterDataAsset::NormalAttack 覆盖） ----------------
 	/** L1~L4 各段配置：蒙太奇 + 输入缓存窗口（占攻击序列时长的比例） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Anbi|Combo")
@@ -189,8 +198,14 @@ protected:
 	/** 按当前倍率从当前位置重排 衔接 / 攻击段结束 / 整段结束 三个计时器 */
 	void SchedulePhaseTimers(float CurrentPosition);
 
-	/** 攻击序列播完进入收招：恢复 1.0 倍率播放收招序列 */
+	/** 攻击序列播完进入收招：恢复 1.0 倍率播放收招序列；若有移动输入则忽略收招直接结束连段 */
 	void HandleAttackPhaseEnded();
+
+	/** 当前是否有移动输入（最近一帧移动输入非零） */
+	bool HasMoveInput() const;
+
+	/** 轮询移动输入：标记“跳过收招”；已进入收招序列时立即结束连段 */
+	void HandleMoveInputPoll();
 
 	/** 当前蒙太奇播放位置（秒）：优先读 AnimInstance，读不到时退回本段激活后经过的世界时间 */
 	float GetCurrentMontagePosition() const;
@@ -227,6 +242,12 @@ private:
 	/** 是否已进入收招阶段（攻击序列结束计时器触发后置位，防止边界处倍率来回抖动） */
 	bool bRecoveryPhase = false;
 
+	/** 当前段攻击序列期间是否检测到移动输入（攻击序列结束时据此忽略收招） */
+	bool bMoveInputDetected = false;
+
+	/** 本次结束是否由移动输入触发（用于 EndAbility 日志区分“移动忽略收招”） */
+	bool bEndedByMoveInput = false;
+
 	/** 当前段的衔接时刻（秒，蒙太奇时间） */
 	float TransitionTime = 0.0f;
 
@@ -241,4 +262,7 @@ private:
 
 	/** 整段播完计时器 */
 	FTimerHandle EndTimerHandle;
+
+	/** 移动输入轮询计时器 */
+	FTimerHandle MoveInputPollTimerHandle;
 };

@@ -184,6 +184,14 @@ bool FZCAnbiComboBufferRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("收招阶段整段剩余时间按 1.0 计算"),
 		FMath::IsNearlyEqual(UGA_Anbi_NormalAttack::ComputeRealTimeToMontageEnd(1.0f, 0.7f, 2.97f, 1.2f), 1.97f, 1e-4f));
 
+	// ---------- 移动输入忽略收招：有移动输入且未缓存下一段攻击输入 ----------
+	TestTrue(TEXT("有移动输入 + 无缓存攻击 → 忽略收招"),
+		UGA_Anbi_NormalAttack::ShouldSkipRecoveryByMoveInput(true, false));
+	TestFalse(TEXT("有移动输入 + 已缓存攻击 → 优先衔接下一段，不忽略收招"),
+		UGA_Anbi_NormalAttack::ShouldSkipRecoveryByMoveInput(true, true));
+	TestFalse(TEXT("无移动输入 → 不忽略收招"),
+		UGA_Anbi_NormalAttack::ShouldSkipRecoveryByMoveInput(false, false));
+
 	// ---------- 默认窗口 0~1：整个攻击序列都可缓存 ----------
 	const FZCComboBufferTiming FullWindow = UGA_Anbi_NormalAttack::ComputeBufferTiming(0.7f, 0.0f, 1.0f, 0.1f);
 	TestTrue(TEXT("攻击段时长 0.70s"), FMath::IsNearlyEqual(FullWindow.AttackPhaseDuration, 0.7f, 1e-4f));
