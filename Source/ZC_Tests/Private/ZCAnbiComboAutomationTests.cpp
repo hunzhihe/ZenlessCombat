@@ -81,6 +81,10 @@ bool FZCAnbiComboDefaultsTest::RunTest(const FString& Parameters)
 			GA->Segments[Index].BufferWindowEndRatio, 1.0f);
 		TestTrue(FString::Printf(TEXT("第 %d 段默认缓存输入时攻击序列倍率 1.2"), Index + 1),
 			FMath::IsNearlyEqual(GA->Segments[Index].AttackPhasePlayRate, 1.2f, 1e-4f));
+		TestEqual(FString::Printf(TEXT("第 %d 段默认攻击片段起始时间 0（蒙太奇开头）"), Index + 1),
+			GA->Segments[Index].AttackPhaseStartTime, 0.0f);
+		TestEqual(FString::Printf(TEXT("第 %d 段默认攻击片段终止时间 0（自动取第一段动画结束）"), Index + 1),
+			GA->Segments[Index].AttackPhaseEndTime, 0.0f);
 	}
 
 	// ---------- 缓存窗口/混合时长（暴露给编辑器） ----------
@@ -125,6 +129,10 @@ bool FZCAnbiComboDefaultsTest::RunTest(const FString& Parameters)
 				Data->NormalAttack.Segments[Index].BufferWindowEndRatio, GA->Segments[Index].BufferWindowEndRatio);
 			TestEqual(FString::Printf(TEXT("第 %d 段缓存输入攻击倍率一致"), Index + 1),
 				Data->NormalAttack.Segments[Index].AttackPhasePlayRate, GA->Segments[Index].AttackPhasePlayRate);
+			TestEqual(FString::Printf(TEXT("第 %d 段攻击片段起始时间一致"), Index + 1),
+				Data->NormalAttack.Segments[Index].AttackPhaseStartTime, GA->Segments[Index].AttackPhaseStartTime);
+			TestEqual(FString::Printf(TEXT("第 %d 段攻击片段终止时间一致"), Index + 1),
+				Data->NormalAttack.Segments[Index].AttackPhaseEndTime, GA->Segments[Index].AttackPhaseEndTime);
 		}
 		TestEqual(TEXT("数据资产与 GA 默认衔接混合时长一致"), Data->NormalAttack.ComboTransitionBlendTime, GA->ComboTransitionBlendTime);
 		TestEqual(TEXT("数据资产与 GA 默认取消混出时长一致"), Data->NormalAttack.CancelBlendOutTime, GA->CancelBlendOutTime);
@@ -201,6 +209,48 @@ bool FZCAnbiComboBufferRulesTest::RunTest(const FString& Parameters)
 		UGA_Anbi_NormalAttack::IsInRecoveryPhase(0.71f, 0.7f, false));
 	TestTrue(TEXT("收招阶段标记已置位（计时器略早）按收招处理"),
 		UGA_Anbi_NormalAttack::IsInRecoveryPhase(0.69f, 0.7f, true));
+
+	// ---------- 攻击片段起止时间解析：配置起始/终止；终止 0 = 自动取第一段动画结束 ----------
+	const FZCComboAttackPhaseRange AutoRange = UGA_Anbi_NormalAttack::ResolveAttackPhaseRange(2.97f, 0.70f, 0.0f, 0.0f);
+	TestTrue(TEXT("默认起止：起点 0"), FMath::IsNearlyEqual(AutoRange.StartTime, 0.0f, 1e-4f));
+	TestTrue(TEXT("默认起止：终点自动取第一段动画结束 0.70s"), FMath::IsNearlyEqual(AutoRange.EndTime, 0.70f, 1e-4f));
+	TestTrue(TEXT("默认起止：有效时长 0.70s"), FMath::IsNearlyEqual(AutoRange.Duration, 0.70f, 1e-4f));
+
+	const FZCComboAttackPhaseRange Trimmed = UGA_Anbi_NormalAttack::ResolveAttackPhaseRange(2.97f, 0.70f, 0.20f, 0.90f);
+	TestTrue(TEXT("配置起止：起点 0.20s"), FMath::IsNearlyEqual(Trimmed.StartTime, 0.20f, 1e-4f));
+	TestTrue(TEXT("配置起止：终点 0.90s"), FMath::IsNearlyEqual(Trimmed.EndTime, 0.90f, 1e-4f));
+	TestTrue(TEXT("配置起止：有效时长 0.70s"), FMath::IsNearlyEqual(Trimmed.Duration, 0.70f, 1e-4f));
+
+	const FZCComboAttackPhaseRange LateStartAutoEnd = UGA_Anbi_NormalAttack::ResolveAttackPhaseRange(2.97f, 0.70f, 0.30f, 0.0f);
+	TestTrue(TEXT("只配起点 + 终止自动：起点 0.30s"), FMath::IsNearlyEqual(LateStartAutoEnd.StartTime, 0.30f, 1e-4f));
+	TestTrue(TEXT("只配起点 + 终止自动：终点 0.70s"), FMath::IsNearlyEqual(LateStartAutoEnd.EndTime, 0.70f, 1e-4f));
+	TestTrue(TEXT("只配起点 + 终止自动：有效时长 0.40s"), FMath::IsNearlyEqual(LateStartAutoEnd.Duration, 0.40f, 1e-4f));
+
+	const FZCComboAttackPhaseRange ClampEnd = UGA_Anbi_NormalAttack::ResolveAttackPhaseRange(2.97f, 0.70f, 0.0f, 9.0f);
+	TestTrue(TEXT("终止超过蒙太奇总长：夹到 2.97s"), FMath::IsNearlyEqual(ClampEnd.EndTime, 2.97f, 1e-4f));
+
+	const FZCComboAttackPhaseRange Fallback = UGA_Anbi_NormalAttack::ResolveAttackPhaseRange(2.97f, 0.70f, 0.80f, 0.0f);
+	TestTrue(TEXT("起点越过自动终点（非法区间）：回退为播完剩余整段 [0.80, 2.97]"),
+		FMath::IsNearlyEqual(Fallback.StartTime, 0.80f, 1e-4f) && FMath::IsNearlyEqual(Fallback.EndTime, 2.97f, 1e-4f));
+	const FZCComboAttackPhaseRange FallbackClamped = UGA_Anbi_NormalAttack::ResolveAttackPhaseRange(2.97f, 0.70f, 9.0f, 0.0f);
+	TestTrue(TEXT("起点超总长且退化：回退整段 [0, 2.97]"),
+		FMath::IsNearlyEqual(FallbackClamped.StartTime, 0.0f, 1e-4f) && FMath::IsNearlyEqual(FallbackClamped.EndTime, 2.97f, 1e-4f));
+
+	// 带起始偏移的缓存窗口/衔接点：Start=0.20、时长 0.70、窗口 0~1、混合 0.10
+	const FZCComboBufferTiming OffsetTiming = UGA_Anbi_NormalAttack::ComputeBufferTiming(0.70f, 0.0f, 1.0f, 0.10f, 0.20f);
+	TestTrue(TEXT("偏移时间轴：起始时间 0.20"), FMath::IsNearlyEqual(OffsetTiming.AttackPhaseStartTime, 0.20f, 1e-4f));
+	TestTrue(TEXT("偏移时间轴：有效时长 0.70"), FMath::IsNearlyEqual(OffsetTiming.AttackPhaseDuration, 0.70f, 1e-4f));
+	TestTrue(TEXT("偏移时间轴：缓存起点 = 0.20"), FMath::IsNearlyEqual(OffsetTiming.BufferStartTime, 0.20f, 1e-4f));
+	TestTrue(TEXT("偏移时间轴：缓存终点 = 0.90"), FMath::IsNearlyEqual(OffsetTiming.BufferEndTime, 0.90f, 1e-4f));
+	TestTrue(TEXT("偏移时间轴：衔接点 = 0.80"), FMath::IsNearlyEqual(OffsetTiming.TransitionTime, 0.80f, 1e-4f));
+	TestTrue(TEXT("偏移时间轴：窗口内 0.55s 有效"), UGA_Anbi_NormalAttack::IsPositionInBufferWindow(0.55f, OffsetTiming));
+	TestFalse(TEXT("偏移时间轴：起点前 0.10s 无效"), UGA_Anbi_NormalAttack::IsPositionInBufferWindow(0.10f, OffsetTiming));
+
+	// 带终止偏移的收招判定与真实时间折算（攻击片段 0.50~1.00，蒙太奇 3.00）
+	TestFalse(TEXT("终止 1.00s 前（0.90s）未进入收招"), UGA_Anbi_NormalAttack::IsInRecoveryPhase(0.90f, 1.00f, false));
+	TestTrue(TEXT("超过终止 1.00s（1.01s）进入收招"), UGA_Anbi_NormalAttack::IsInRecoveryPhase(1.01f, 1.00f, false));
+	TestTrue(TEXT("终止偏移整段剩余时间：(1.0-0.5)/1.5 + 收招 2.0"),
+		FMath::IsNearlyEqual(UGA_Anbi_NormalAttack::ComputeRealTimeToMontageEnd(0.5f, 1.0f, 3.0f, 1.5f), 0.5f / 1.5f + 2.0f, 1e-4f));
 
 	// ---------- 默认窗口 0~1：整个攻击序列都可缓存 ----------
 	const FZCComboBufferTiming FullWindow = UGA_Anbi_NormalAttack::ComputeBufferTiming(0.7f, 0.0f, 1.0f, 0.1f);
@@ -304,6 +354,8 @@ bool FZCAnbiComboDataAssetApplyTest::RunTest(const FString& Parameters)
 		Custom->NormalAttack.Segments[1].BufferWindowStartRatio = 0.42f;
 		Custom->NormalAttack.Segments[1].BufferWindowEndRatio = 0.88f;
 		Custom->NormalAttack.Segments[1].AttackPhasePlayRate = 1.35f;
+		Custom->NormalAttack.Segments[1].AttackPhaseStartTime = 0.15f;
+		Custom->NormalAttack.Segments[1].AttackPhaseEndTime = 0.68f;
 		Custom->NormalAttack.ComboTransitionBlendTime = 0.2f;
 		Custom->NormalAttack.CancelBlendOutTime = 0.15f;
 	}
@@ -314,6 +366,8 @@ bool FZCAnbiComboDataAssetApplyTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("第 2 段缓存起点已更新为 0.42"), FMath::IsNearlyEqual(Instance->Segments[1].BufferWindowStartRatio, 0.42f, 1e-4f));
 	TestTrue(TEXT("第 2 段缓存终点已更新为 0.88"), FMath::IsNearlyEqual(Instance->Segments[1].BufferWindowEndRatio, 0.88f, 1e-4f));
 	TestTrue(TEXT("第 2 段缓存输入攻击倍率已更新为 1.35"), FMath::IsNearlyEqual(Instance->Segments[1].AttackPhasePlayRate, 1.35f, 1e-4f));
+	TestTrue(TEXT("第 2 段攻击片段起始时间已更新为 0.15"), FMath::IsNearlyEqual(Instance->Segments[1].AttackPhaseStartTime, 0.15f, 1e-4f));
+	TestTrue(TEXT("第 2 段攻击片段终止时间已更新为 0.68"), FMath::IsNearlyEqual(Instance->Segments[1].AttackPhaseEndTime, 0.68f, 1e-4f));
 	TestTrue(TEXT("衔接混合时长已更新为 0.20"), FMath::IsNearlyEqual(Instance->ComboTransitionBlendTime, 0.2f, 1e-4f));
 	TestTrue(TEXT("取消混出时长已更新为 0.15"), FMath::IsNearlyEqual(Instance->CancelBlendOutTime, 0.15f, 1e-4f));
 	TestTrue(TEXT("第 3 段蒙太奇保持默认 End_3"), Instance->Segments[2].Montage.ToString().Contains(TEXT("AMT_NormalAttack_End_3")));
@@ -322,6 +376,8 @@ bool FZCAnbiComboDataAssetApplyTest::RunTest(const FString& Parameters)
 	Instance->ApplyCharacterData(*GetDefault<UZCCharacterDataAsset>());
 	TestEqual(TEXT("默认数据恢复第 2 段缓存起点 0"), Instance->Segments[1].BufferWindowStartRatio, 0.0f);
 	TestTrue(TEXT("默认数据恢复第 2 段缓存输入攻击倍率 1.2"), FMath::IsNearlyEqual(Instance->Segments[1].AttackPhasePlayRate, 1.2f, 1e-4f));
+	TestEqual(TEXT("默认数据恢复第 2 段攻击片段起始时间 0"), Instance->Segments[1].AttackPhaseStartTime, 0.0f);
+	TestEqual(TEXT("默认数据恢复第 2 段攻击片段终止时间 0（自动）"), Instance->Segments[1].AttackPhaseEndTime, 0.0f);
 	TestTrue(TEXT("默认数据恢复第 2 段蒙太奇 End_2"), Instance->Segments[1].Montage.ToString().Contains(TEXT("AMT_NormalAttack_End_2")));
 
 	return true;

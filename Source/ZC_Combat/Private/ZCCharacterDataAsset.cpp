@@ -49,6 +49,8 @@ FZCNormalAttackComboData::FZCNormalAttackComboData()
 		FZCNormalAttackSegmentData Segment;
 		Segment.Montage = TSoftObjectPtr<UAnimMontage>(FSoftObjectPath(
 			FString::Printf(TEXT("/Game/zzz/Character/Anbi/Animations/%s.%s"), *AssetName, *AssetName)));
+		Segment.AttackPhaseStartTime = 0.0f;
+		Segment.AttackPhaseEndTime = 0.0f;
 		Segment.BufferWindowStartRatio = 0.0f;
 		Segment.BufferWindowEndRatio = 1.0f;
 		Segment.AttackPhasePlayRate = 1.2f;

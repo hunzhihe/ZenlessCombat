@@ -12,20 +12,24 @@ class UAnimMontage;
 /**
  * 普攻连段时间参数（纯逻辑计算结果，便于测试与日志）。
  *
- * 时间轴（以蒙太奇时间为准；蒙太奇 = [攻击序列 | 收招序列]）：
+ * 时间轴（以蒙太奇时间为准；蒙太奇 = [攻击片段 | 收招序列]，攻击片段可配置起始/终止点）：
  *
- *   0 ─── BufferStart ─── (可缓存输入区间) ─── BufferEnd ─── TransitionTime ─── AttackPhaseDuration ─── 蒙太奇结束
- *   |                        缓存区间（窗口内按键 → 缓存）        | 开始混合到下一段 | 攻击序列结束（收招开始） |
+ *   Start ─── BufferStart ─── (可缓存输入区间) ─── BufferEnd ─── TransitionTime ─── End ─── 蒙太奇结束
+ *   |                           缓存区间（窗口内按键 → 缓存）        | 开始混合到下一段 | 攻击片段结束（收招开始） |
  *
- *   - BufferStart/End = 攻击序列时长 × 比例（编辑器可调）
- *   - TransitionTime  = 攻击序列时长 − 衔接混合时长（缓存到输入后，在此刻混合到下一段，跳过收招）
+ *   - BufferStart/End = Start + 有效攻击时长 × 比例（编辑器可调；有效时长 = End − Start）
+ *   - TransitionTime  = End − 衔接混合时长（不低于 Start；缓存输入后在此刻混合到下一段，跳过收招）
  */
 USTRUCT(BlueprintType)
 struct ZC_COMBAT_API FZCComboBufferTiming
 {
 	GENERATED_BODY()
 
-	/** 攻击序列（蒙太奇第一段动画）时长（秒） */
+	/** 攻击片段起始时间（秒，蒙太奇时间） */
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Anbi|Combo")
+	float AttackPhaseStartTime = 0.0f;
+
+	/** 有效攻击时长（秒）= 攻击片段终止 − 起始 */
 	UPROPERTY(BlueprintReadOnly, Category = "ZC|Anbi|Combo")
 	float AttackPhaseDuration = 0.0f;
 
@@ -40,6 +44,27 @@ struct ZC_COMBAT_API FZCComboBufferTiming
 	/** 衔接时刻（秒，蒙太奇时间）：缓存到输入后在此刻混合到下一段蒙太奇 */
 	UPROPERTY(BlueprintReadOnly, Category = "ZC|Anbi|Combo")
 	float TransitionTime = 0.0f;
+};
+
+/**
+ * 攻击片段起止范围（解析后的有效播放区间，秒，蒙太奇时间）。
+ */
+USTRUCT(BlueprintType)
+struct ZC_COMBAT_API FZCComboAttackPhaseRange
+{
+	GENERATED_BODY()
+
+	/** 攻击片段播放起始时间（秒，蒙太奇时间；也是蒙太奇开始播放的位置） */
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Anbi|Combo")
+	float StartTime = 0.0f;
+
+	/** 攻击片段终止时间（秒，蒙太奇时间；到达后视为进入收招序列） */
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Anbi|Combo")
+	float EndTime = 0.0f;
+
+	/** 有效攻击时长（秒）= EndTime − StartTime */
+	UPROPERTY(BlueprintReadOnly, Category = "ZC|Anbi|Combo")
+	float Duration = 0.0f;
 };
 
 /**
@@ -63,13 +88,17 @@ struct ZC_COMBAT_API FZCComboBufferTiming
  *   6. 非攻击序列（收招序列）中按攻击键：立即跳过剩余收招，以 ComboTransitionBlendTime 混出并混入
  *      第 1 段（L1），马上从普攻一段重新开始新一轮循环（任何段的收招都会回到 L1）；
  *      本 GA 未激活（Idle/移动等非攻击状态）时按攻击键由角色输入层激活本 GA，同样从第 1 段开始
- *   7. 第一段动画序列（攻击序列）播放倍率：每段可配 AttackPhasePlayRate（默认 1.2）；
+ *   7. 攻击片段起止时间：每段可配 AttackPhaseStartTime（默认 0，蒙太奇播放起点）与
+ *      AttackPhaseEndTime（默认 0 = 自动取蒙太奇第一段动画结束时间）；蒙太奇以起始时间为
+ *      InTimeToStartMontageAt 开始播放，以终止时间作为攻击序列结束/收招开始时刻；
+ *      缓存窗口比例、衔接时刻、播放倍率、移动跳过收招、收招判定均按 [Start, End] 有效区间计算
+ *   8. 第一段动画序列（攻击序列）播放倍率：每段可配 AttackPhasePlayRate（默认 1.2）；
  *      已缓存下一步攻击输入时按该倍率播放；没有缓存输入时按完整比例 1.0 播放；
  *      收招序列始终按 1.0 播放。倍率动态切换时重排衔接/结束计时器（真实时间按倍率折算）
- *   8. 移动输入忽略收招：攻击序列期间检测到移动输入（且未缓存下一段攻击）→ 攻击序列播完后
+ *   9. 移动输入忽略收招：攻击序列期间检测到移动输入（且未缓存下一段攻击）→ 攻击序列播完后
  *      不再播放收招序列，直接混出结束连段把控制权交还移动；若已在收招序列中检测到移动输入，
  *      立即结束连段（收招可被移动输入取消）。缓存攻击输入优先于移动输入
- *   9. 被受击/闪避/弹刀/特殊技/终结技等取消时（AssetTags 含 State.Attacking）→ 结束并混出蒙太奇
+ *   10. 被受击/闪避/弹刀/特殊技/终结技等取消时（AssetTags 含 State.Attacking）→ 结束并混出蒙太奇
  *
  * 配置来源：
  *   - 类默认值：本类属性（可在蓝图子类细节面板修改）
@@ -111,13 +140,24 @@ public:
 	bool HasBufferedAttackInput() const { return bBufferedAttackInput; }
 
 	// ---------------- 纯逻辑（自动化测试/日志用） ----------------
-	/** 计算普攻连段的时间参数（比例会被钳制到 0~1，起止顺序颠倒时自动交换） */
-	static FZCComboBufferTiming ComputeBufferTiming(float AttackPhaseDuration, float BufferStartRatio, float BufferEndRatio, float TransitionBlendTime);
+	/**
+	 * 解析攻击片段的实际起止范围（秒，蒙太奇时间）：
+	 *   - 起始夹到 [0, MontageLength]
+	 *   - 配置终止 > 0 用配置值，否则（0 = 自动）用 AutoAttackEndTime（第一段动画结束时间）
+	 *   - 终止夹到 [0, MontageLength]；非法区间（终止 <= 起始）回退为播完剩余整段蒙太奇
+	 */
+	static FZCComboAttackPhaseRange ResolveAttackPhaseRange(float MontageLength, float AutoAttackEndTime, float ConfigStartTime, float ConfigEndTime);
+
+	/**
+	 * 计算普攻连段的时间参数（比例会被钳制到 0~1，起止顺序颠倒时自动交换）。
+	 * AttackPhaseStartTime 为攻击片段起始偏移（秒，蒙太奇时间），默认 0 兼容旧调用。
+	 */
+	static FZCComboBufferTiming ComputeBufferTiming(float AttackPhaseDuration, float BufferStartRatio, float BufferEndRatio, float TransitionBlendTime, float AttackPhaseStartTime = 0.0f);
 
 	/** 输入位置（秒，蒙太奇时间）是否落在输入缓存窗口内（闭区间） */
 	static bool IsPositionInBufferWindow(float Position, const FZCComboBufferTiming& Timing);
 
-	/** 取蒙太奇中攻击序列（第一段动画）的结束时间；没有轨道时退回蒙太奇总长 */
+	/** 取蒙太奇中攻击序列（第一段动画）的自动结束时间；没有轨道时退回蒙太奇总长 */
 	static float ComputeAttackPhaseDuration(const UAnimMontage* Montage);
 
 	/**
@@ -137,9 +177,9 @@ public:
 
 	/**
 	 * 从 CurrentPosition 播到整段蒙太奇（攻击 + 收招）结束所需真实时间（秒）：
-	 * 剩余攻击序列按 AttackPlayRate 折算，收招序列固定 1.0 倍率
+	 * 到 AttackPhaseEndTime 之前按 AttackPlayRate 折算，之后收招序列固定 1.0 倍率
 	 */
-	static float ComputeRealTimeToMontageEnd(float CurrentPosition, float AttackPhaseDuration, float MontageLength, float AttackPlayRate);
+	static float ComputeRealTimeToMontageEnd(float CurrentPosition, float AttackPhaseEndTime, float MontageLength, float AttackPlayRate);
 
 	/**
 	 * 攻击序列播完时是否因移动输入忽略收招：有移动输入且没有缓存下一段攻击输入。
@@ -148,10 +188,10 @@ public:
 	static bool ShouldSkipRecoveryByMoveInput(bool bHasMoveInput, bool bHasBufferedAttackInput);
 
 	/**
-	 * 当前位置是否处于收招序列（非攻击序列）：收招阶段标记已置位，或位置已超过攻击序列时长。
+	 * 当前位置是否处于收招序列（非攻击序列）：收招阶段标记已置位，或位置已超过攻击片段终止时间。
 	 * 位于收招序列时按攻击键 → 立即切换到第 1 段（L1）重新开始
 	 */
-	static bool IsInRecoveryPhase(float CurrentPosition, float AttackPhaseDuration, bool bRecoveryPhaseFlag);
+	static bool IsInRecoveryPhase(float CurrentPosition, float AttackPhaseEndTime, bool bRecoveryPhaseFlag);
 
 	// ---------------- 配置（类默认值；可被 UZCCharacterDataAsset::NormalAttack 覆盖） ----------------
 	/** L1~L4 各段配置：蒙太奇 + 输入缓存窗口（占攻击序列时长的比例） */
@@ -242,7 +282,13 @@ private:
 	/** 是否正在执行切段（防重入） */
 	bool bIsAdvancing = false;
 
-	/** 当前段攻击序列时长（秒） */
+	/** 当前段攻击片段起始时间（秒，蒙太奇时间） */
+	float ActiveAttackPhaseStartTime = 0.0f;
+
+	/** 当前段攻击片段终止时间（秒，蒙太奇时间）：到达后进入收招序列 */
+	float ActiveAttackPhaseEndTime = 0.0f;
+
+	/** 当前段有效攻击时长（秒）= 终止 − 起始 */
 	float ActiveAttackPhaseDuration = 0.0f;
 
 	/** 当前段整段蒙太奇时长（攻击 + 收招，秒） */

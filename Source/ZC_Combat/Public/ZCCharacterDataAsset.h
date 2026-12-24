@@ -271,15 +271,30 @@ struct ZC_COMBAT_API FZCNormalAttackSegmentData
 	TSoftObjectPtr<UAnimMontage> Montage;
 
 	/**
-	 * 输入缓存窗口起点（占攻击序列时长的比例 0~1）。
-	 * 早于该时刻按攻击键视为"过早"，不缓存；0 表示攻击序列一开始就接受缓存。
+	 * 攻击片段播放起始时间点（秒，蒙太奇时间轴）：蒙太奇从此处开始播放（InTimeToStartMontageAt）。
+	 * 默认 0 = 从蒙太奇开头播放；用于跳过蒙太奇开头不需要的部分。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画", meta = (ClampMin = "0.0"))
+	float AttackPhaseStartTime = 0.0f;
+
+	/**
+	 * 攻击片段播放终止时间点（秒，蒙太奇时间轴）：到达该时刻视为攻击序列结束、进入收招序列。
+	 * 默认 0 = 自动取蒙太奇第一段动画序列结束时间（与旧行为一致）；
+	 * 填 > 0 的秒数则使用该值（夹到蒙太奇总长），可提前/延后结束攻击片段。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画", meta = (ClampMin = "0.0"))
+	float AttackPhaseEndTime = 0.0f;
+
+	/**
+	 * 输入缓存窗口起点（占有效攻击片段时长的比例 0~1；有效时长 = 终止 − 起始）。
+	 * 早于该时刻按攻击键视为"过早"，不缓存；0 表示攻击片段一开始就接受缓存。
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "输入缓存", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float BufferWindowStartRatio = 0.0f;
 
 	/**
-	 * 输入缓存窗口终点（占攻击序列时长的比例 0~1）。
-	 * 窗口内按攻击键会缓存并在攻击序列末尾衔接到下一段；晚于该时刻（已进入收招）视为"过晚"，不缓存，完整播放收招后结束。
+	 * 输入缓存窗口终点（占有效攻击片段时长的比例 0~1；有效时长 = 终止 − 起始）。
+	 * 窗口内按攻击键会缓存并在攻击片段末尾衔接到下一段；晚于该时刻（已进入收招）视为"过晚"，不缓存，完整播放收招后结束。
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "输入缓存", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float BufferWindowEndRatio = 1.0f;
