@@ -123,9 +123,10 @@ public:
 	/**
 	 * 玩家按下攻击键：在缓存窗口内则缓存本次输入；
 	 * 若当前位置已到/超过衔接时刻则立即切到下一段。返回是否接受（缓存或已切段）。
+	 * 完美变招（L3_Perfect）可重写本函数加入完美输入窗口判定。
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Anbi|Combo")
-	bool NotifyAttackInput();
+	virtual bool NotifyAttackInput();
 
 	/** 当前正在播放的连段段序号（0=L1 … 3=L4；未激活返回 INDEX_NONE） */
 	UFUNCTION(BlueprintPure, Category = "ZC|Anbi|Combo")
@@ -206,6 +207,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Anbi|Combo", meta = (ClampMin = "0.0"))
 	float CancelBlendOutTime = 0.10f;
 
+	/**
+	 * 连段推进到第 3 段（L3，索引 2）时接管的完美变招技能类（默认 GA_Anbi_L3_Perfect）。
+	 * 仅当角色已授予该技能时才执行跨 GA 切换；留空或未授予则继续播放内部 L3 段（兼容旧行为）
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Anbi|Combo")
+	TSubclassOf<UGA_Anbi_NormalAttack> L3PerfectAbilityClass;
+
 protected:
 	virtual void ActivateAbility(
 		const FGameplayAbilitySpecHandle Handle,
@@ -223,14 +231,29 @@ protected:
 	/** 把一份普攻连段配置写入本技能字段（构造时用默认配置，运行时用数据资产） */
 	void ApplyComboConfig(const FZCNormalAttackComboData& Combo);
 
-	/** 开始播放指定段（设置当前段、混入播放蒙太奇、布置衔接/结束计时器） */
-	bool BeginSegment(int32 SegmentIndex);
+	/** 把完美变招段配置映射为单段普攻配置（Segments 重置为 1 段；供 L3_Perfect / L4_Perfect 复用） */
+	void ApplyPerfectSegmentConfig(const FZCPerfectAttackSegmentData& PerfectSegment);
 
-	/** 切到下一段：停掉当前段蒙太奇（衔接混合时长混出）→ 同一 GA 内开始下一段 */
-	void AdvanceToNextSegment();
+	/**
+	 * 将当前段蒙太奇按衔接混合时长混出并结束本 GA，下一帧在角色上激活目标技能并指定起始段。
+	 * 用于正常连段与完美变招 GA 之间的跨技能切换（如 L3_Perfect → L4_Perfect、L3_Perfect → 正常 L4）
+	 */
+	void HandOffToAbility(TSubclassOf<UGA_Anbi_NormalAttack> AbilityClass, int32 StartSegmentIndex);
 
-	/** 收招序列中按攻击键：跳过剩余收招，以衔接混合时长混出并混入第 1 段（L1）重新开始 */
-	void RestartFromFirstSegment(float CurrentPosition);
+	/** 下一帧在 Owner 的技能实例上写入起始段并尝试激活目标技能类 */
+	static void RequestActivateAbilityAtSegment(AActor* Owner, TSubclassOf<UGA_Anbi_NormalAttack> AbilityClass, int32 StartSegmentIndex);
+
+	/** Owner 的 ASC 是否已授予目标技能类（用于安全判断能否跨 GA 切换） */
+	static bool IsAbilityGranted(const AActor* Owner, TSubclassOf<UGA_Anbi_NormalAttack> AbilityClass);
+
+	/** 开始播放指定段（设置当前段、混入播放蒙太奇、布置衔接/结束计时器；子类可重写重置自身状态） */
+	virtual bool BeginSegment(int32 SegmentIndex);
+
+	/** 切到下一段：停掉当前段蒙太奇（衔接混合时长混出）→ 同一 GA 内开始下一段（子类可重写为跨 GA 切换） */
+	virtual void AdvanceToNextSegment();
+
+	/** 收招序列中按攻击键：跳过剩余收招，以衔接混合时长混出并混入第 1 段（L1）重新开始（子类可重写） */
+	virtual void RestartFromFirstSegment(float CurrentPosition);
 
 	/** 衔接时刻计时器回调：有缓存输入则切下一段 */
 	void HandleTransitionTimeReached();
@@ -269,6 +292,13 @@ protected:
 	void StopActiveMontage(float BlendOutTime);
 
 private:
+	/** 跨 GA 切换时由 RequestActivateAbilityAtSegment 写入的起始段索引（激活时消费并清零） */
+	int32 PendingStartSegmentIndex = 0;
+
+	/** 是否正在跨 GA 切换（用于 EndAbility 日志区分“衔接变招”） */
+	bool bHandoffTransition = false;
+
+protected:
 	/** 当前段正在播放/混出的蒙太奇 */
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> ActiveMontage;

@@ -1838,6 +1838,13 @@ ThirdParty/
 - 接入：`UZCCharacterDataAsset` 新增 `NormalAttack`（`FZCNormalAttackComboData`：4 段 `FZCNormalAttackSegmentData`（Montage + 缓存起止比例 + 攻击序列播放倍率）+ `ComboTransitionBlendTime` + `CancelBlendOutTime`，默认指向 `AMT_NormalAttack_End_1~4`），`ApplyCharacterData` 整段覆盖 GA 的 `Segments`/混合时长；玩家 `DefaultAbilities` 移除旧 `UZCComboAttackAbility`，加入 `GA_Anbi_NormalAttack`；`Input_AttackStarted`：有激活中的连段 GA 时把左键交给 `NotifyAttackInput()`，否则激活 `GA_Anbi_NormalAttack`；旧连招组件/技能类保留兼容与既有测试。
 - 暂未接入命中判定（攻击伤害/失衡/重击等后续接入）。
 - 测试：`ZCAnbiComboAutomationTests.cpp`（`ZC.AnbiCombo.Defaults / BufferRules / DataAssetApply`），全量 46 条通过。
+- **完美普攻变招（2026-12-24）**：新增两个继承 `UGA_Anbi_NormalAttack` 的单段 GA：
+  - `UGA_Anbi_L3_Perfect`：默认播放 `AMT_NormalAttack_End_3`；`PerfectInputWindow=0.5s`（GA 属性 + `UZCCharacterDataAsset::NormalAttack.PerfectInputWindow` 均可调）。攻击序列最后 `PerfectInputWindow` 秒内（`IsInPerfectInputWindow` 纯逻辑，带浮点容差）按攻击键 → 不触发正常普攻 L4，走 `AdvanceToNextSegment` 覆盖 `HandOffToAbility(GA_Anbi_L4_Perfect, 0)`；未到衔接点先缓存完美输入（`bBufferedPerfectInput`）。非完美窗口内按普通缓存窗口输入 → `HandOffToAbility(GA_Anbi_NormalAttack, 3)` 接正常 L4；收招期按攻击键 → `HandOffToAbility(GA_Anbi_NormalAttack, 0)` 回 L1。
+  - `UGA_Anbi_L4_Perfect`：默认播放 `AMT_NormalAttack_End_Perfect_4`；缓存窗口内输入 / 收招输入 → `HandOffToAbility(GA_Anbi_NormalAttack, 0)` 接回普攻 L1；无输入完整播完结束。
+  - 数据资产：`FZCNormalAttackComboData` 新增 `TArray<FZCPerfectAttackSegmentData> PerfectSegments`（[0]=L3_Perfect 默认 `AMT_NormalAttack_End_3`，[1]=L4_Perfect 默认 `AMT_NormalAttack_End_Perfect_4`；字段包含蒙太奇/攻击片段起止/缓存窗口比例/攻击倍率，含义同普攻段）与 `PerfectInputWindow=0.5`；用户草稿中重复的 `Segments` 字段、`Prefect` 拼写及缺失的 `GENERATED_BODY()` 已修正。
+  - 接入：`UGA_Anbi_NormalAttack` 推进到 L3（下一段索引 2）时若 `L3PerfectAbilityClass`（默认 `GA_Anbi_L3_Perfect`）已授予 → 结束当前 GA 并下一帧在目标实例写入 `PendingStartSegmentIndex` 激活（`HandOffToAbility / RequestActivateAbilityAtSegment`，等 `State.Attacking` 等 OwnedTags 移除后激活；未授予则回退内部 L3 段）。`AZCPlayerCharacter::DefaultAbilities` 新增授予两完美 GA；`FindActiveAttack` 对子类同样生效，输入仍由角色层转发。
+  - GA 跨切：`StopActiveMontage(ComboTransitionBlendTime)` 混出 → `EndAbility`（日志“衔接变招切换”）→ 下一帧目标 GA 以同混合时长混入；`BeginSegment` 已虚拟化，`AdvanceToNextSegment / RestartFromFirstSegment` 虚拟供子类覆盖。
+  - 测试新增 `ZCAnbiPerfectComboAutomationTests.cpp`（`ZC.AnbiPerfectCombo.Defaults / WindowRules / DataAssetApply`），全量 49 条通过。
 
 
 

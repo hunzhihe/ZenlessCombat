@@ -56,6 +56,31 @@ FZCNormalAttackComboData::FZCNormalAttackComboData()
 		Segment.AttackPhasePlayRate = 1.2f;
 		Segments.Add(Segment);
 	}
+
+	// 完美变招普攻默认 2 段：[0]=L3_Perfect（复用普攻 L3 蒙太奇），[1]=L4_Perfect（AMT_NormalAttack_End_Perfect_4）
+	PerfectSegments.Reset();
+	{
+		FZCPerfectAttackSegmentData L3Perfect;
+		L3Perfect.PerfectAttackMontage = TSoftObjectPtr<UAnimMontage>(FSoftObjectPath(
+			TEXT("/Game/zzz/Character/Anbi/Animations/AMT_NormalAttack_End_3.AMT_NormalAttack_End_3")));
+		L3Perfect.AttackStartTime = 0.0f;
+		L3Perfect.AttackEndTime = 0.0f;
+		L3Perfect.BufferWindowStartRatio = 0.0f;
+		L3Perfect.BufferWindowEndRatio = 1.0f;
+		L3Perfect.AttackPhasePlayRate = 1.2f;
+		PerfectSegments.Add(L3Perfect);
+
+		FZCPerfectAttackSegmentData L4Perfect;
+		L4Perfect.PerfectAttackMontage = TSoftObjectPtr<UAnimMontage>(FSoftObjectPath(
+			TEXT("/Game/zzz/Character/Anbi/Animations/AMT_NormalAttack_End_Perfect_4.AMT_NormalAttack_End_Perfect_4")));
+		L4Perfect.AttackStartTime = 0.0f;
+		L4Perfect.AttackEndTime = 0.0f;
+		L4Perfect.BufferWindowStartRatio = 0.0f;
+		L4Perfect.BufferWindowEndRatio = 1.0f;
+		L4Perfect.AttackPhasePlayRate = 1.2f;
+		PerfectSegments.Add(L4Perfect);
+	}
+	PerfectInputWindow = 0.5f;
 }
 
 FZCCharacterSwitchData::FZCCharacterSwitchData()

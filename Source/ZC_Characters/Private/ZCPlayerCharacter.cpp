@@ -36,6 +36,8 @@
 #include "ZCCharacterDataAsset.h"
 #include "ZCComboAttackAbility.h"
 #include "GA_Anbi_NormalAttack.h"
+#include "GA_Anbi_L3_Perfect.h"
+#include "GA_Anbi_L4_Perfect.h"
 #include "ZCDodgeAbility.h"
 #include "ZCParryAbility.h"
 #include "ZCSpecialAttackAbility.h"
@@ -72,9 +74,12 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	// 连招组件：驱动四段普攻的时间轴（前摇 / 判定 / 连招窗口 / 输入缓存）
 	ComboComponent = CreateDefaultSubobject<UZCComboComponent>(TEXT("ComboComponent"));
 
-	// 默认授予：普攻连段 GA_Anbi_NormalAttack（整个 L1~L4 连段在一个 GA 内完成）、闪避、弹刀、连携技、特殊技（含强化）、终结技、支援突击；
+	// 默认授予：普攻连段 GA_Anbi_NormalAttack（L1~L4 单 GA）、完美变招 GA_Anbi_L3_Perfect / GA_Anbi_L4_Perfect、
+	// 闪避、弹刀、连携技、特殊技（含强化）、终结技、支援突击；
 	// 旧 UZCComboAttackAbility / 阶段一测试技能保留在工程里，但不再授予
 	DefaultAbilities.Add(UGA_Anbi_NormalAttack::StaticClass());
+	DefaultAbilities.Add(UGA_Anbi_L3_Perfect::StaticClass());
+	DefaultAbilities.Add(UGA_Anbi_L4_Perfect::StaticClass());
 	DefaultAbilities.Add(UZCDodgeAbility::StaticClass());
 	DefaultAbilities.Add(UZCParryAbility::StaticClass());
 	DefaultAbilities.Add(UZCChainAttackAbility::StaticClass());

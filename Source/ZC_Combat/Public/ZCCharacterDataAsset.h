@@ -306,6 +306,59 @@ struct ZC_COMBAT_API FZCNormalAttackSegmentData
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画", meta = (ClampMin = "0.1", ClampMax = "4.0"))
 	float AttackPhasePlayRate = 1.2f;
 };
+// ---------------- 完美普攻变招 ----------------
+/**
+ * 完美变招单段配置（参数含义参考普攻连段 FZCNormalAttackSegmentData）。
+ * 蒙太奇内部同样包含「攻击序列 + 收招序列」两段，例如：
+ *   [0] GA_Anbi_L3_Perfect：默认复用普攻 L3 蒙太奇 AMT_NormalAttack_End_3；
+ *   [1] GA_Anbi_L4_Perfect：默认播放 AMT_NormalAttack_End_Perfect_4。
+ * 触发：在普攻 L3 攻击序列最后 PerfectInputWindow 秒内按攻击键 → 不走正常 L4，改走完美变招链。
+ */
+USTRUCT(BlueprintType)
+struct ZC_COMBAT_API FZCPerfectAttackSegmentData
+{
+	GENERATED_BODY()
+
+	/** 该完美变招段蒙太奇（默认：L3_Perfect=AMT_NormalAttack_End_3；L4_Perfect=AMT_NormalAttack_End_Perfect_4） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画")
+	TSoftObjectPtr<UAnimMontage> PerfectAttackMontage;
+
+	/**
+	 * 攻击片段播放起始时间点（秒，蒙太奇时间轴）：蒙太奇从此处开始播放（InTimeToStartMontageAt）。
+	 * 默认 0 = 从蒙太奇开头播放；用于跳过蒙太奇开头不需要的部分。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画", meta = (ClampMin = "0.0"))
+	float AttackStartTime = 0.0f;
+
+	/**
+	 * 攻击片段播放终止时间点（秒，蒙太奇时间轴）：到达该时刻视为攻击序列结束、进入收招序列。
+	 * 默认 0 = 自动取蒙太奇第一段动画序列结束时间（与旧行为一致）；
+	 * 填 > 0 的秒数则使用该值（夹到蒙太奇总长），可提前/延后结束攻击片段。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画", meta = (ClampMin = "0.0"))
+	float AttackEndTime = 0.0f;
+
+	/**
+	 * 输入缓存窗口起点（占有效攻击片段时长的比例 0~1；有效时长 = 终止 − 起始）。
+	 * 早于该时刻按攻击键视为"过早"，不缓存；0 表示攻击片段一开始就接受缓存。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "输入缓存", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float BufferWindowStartRatio = 0.0f;
+
+	/**
+	 * 输入缓存窗口终点（占有效攻击片段时长的比例 0~1；有效时长 = 终止 − 起始）。
+	 * 窗口内按攻击键会缓存并在攻击片段末尾衔接到下一段；晚于该时刻（已进入收招）视为"过晚"，不缓存，完整播放收招后结束。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "输入缓存", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float BufferWindowEndRatio = 1.0f;
+
+	/**
+	 * 有下一步操作输入（本段攻击输入已缓存）时，本段蒙太奇「第一段动画序列（攻击序列）」的播放倍率。
+	 * 没有缓存下一步输入时攻击序列按完整比例 1.0 播放；进入收招序列后始终按 1.0 播放（收招不受此倍率影响）。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画", meta = (ClampMin = "0.1", ClampMax = "4.0"))
+	float AttackPhasePlayRate = 1.2f;
+};
 
 /** 普攻连段配置（L1~L4 依次衔接） */
 USTRUCT(BlueprintType)
@@ -326,6 +379,17 @@ struct ZC_COMBAT_API FZCNormalAttackComboData
 	/** 被外部取消（受击 / 闪避 / 特殊技 / 换人等）时本段蒙太奇混出时长（秒） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "连段", meta = (ClampMin = "0.0"))
 	float CancelBlendOutTime = 0.10f;
+
+	/** 完美变招普攻配置：[0]=L3_Perfect（普攻 L3 完美输入判定），[1]=L4_Perfect（完美普攻 L4） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "完美变招")
+	TArray<FZCPerfectAttackSegmentData> PerfectSegments;
+
+	/**
+	 * 完美普攻输入窗口（秒）：在普攻 L3 攻击序列最后该时长内按攻击键，
+	 * 不触发正常普攻 L4，而是触发 GA_Anbi_L4_Perfect（默认 0.5s）。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "完美变招", meta = (ClampMin = "0.0"))
+	float PerfectInputWindow = 0.5f;
 };
 
 /**

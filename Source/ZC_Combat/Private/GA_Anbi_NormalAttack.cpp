@@ -12,6 +12,7 @@
 #include "GameFramework/Character.h"
 #include "GameplayAbilitySpec.h"
 #include "TimerManager.h"
+#include "GA_Anbi_L3_Perfect.h"
 #include "ZCAbilitySystemComponent.h"
 #include "ZCCharacterDataAsset.h"
 #include "ZCGameplayTags.h"
@@ -49,6 +50,9 @@ UGA_Anbi_NormalAttack::UGA_Anbi_NormalAttack()
 	// 默认 4 段连段：AMT_NormalAttack_End_1~4 + 默认缓存窗口（与 UZCCharacterDataAsset::NormalAttack 默认一致）
 	const FZCNormalAttackComboData Defaults;
 	ApplyComboConfig(Defaults);
+
+	// 连段推进到 L3 时默认交给 GA_Anbi_L3_Perfect（角色未授予该技能时回退内部 L3 段）
+	L3PerfectAbilityClass = UGA_Anbi_L3_Perfect::StaticClass();
 }
 
 void UGA_Anbi_NormalAttack::ApplyCharacterData(const UZCCharacterDataAsset& Data)
@@ -61,6 +65,104 @@ void UGA_Anbi_NormalAttack::ApplyComboConfig(const FZCNormalAttackComboData& Com
 	Segments = Combo.Segments;
 	ComboTransitionBlendTime = FMath::Max(Combo.ComboTransitionBlendTime, 0.0f);
 	CancelBlendOutTime = FMath::Max(Combo.CancelBlendOutTime, 0.0f);
+}
+
+void UGA_Anbi_NormalAttack::ApplyPerfectSegmentConfig(const FZCPerfectAttackSegmentData& PerfectSegment)
+{
+	// 完美变招每段独立配置一个蒙太奇：映射为单段普攻配置，复用全部计时/缓存/倍率逻辑
+	FZCNormalAttackSegmentData Segment;
+	Segment.Montage = PerfectSegment.PerfectAttackMontage;
+	Segment.AttackPhaseStartTime = PerfectSegment.AttackStartTime;
+	Segment.AttackPhaseEndTime = PerfectSegment.AttackEndTime;
+	Segment.BufferWindowStartRatio = PerfectSegment.BufferWindowStartRatio;
+	Segment.BufferWindowEndRatio = PerfectSegment.BufferWindowEndRatio;
+	Segment.AttackPhasePlayRate = PerfectSegment.AttackPhasePlayRate;
+
+	Segments.Reset();
+	Segments.Add(Segment);
+}
+
+bool UGA_Anbi_NormalAttack::IsAbilityGranted(const AActor* Owner, TSubclassOf<UGA_Anbi_NormalAttack> AbilityClass)
+{
+	if (!Owner || !AbilityClass)
+	{
+		return false;
+	}
+
+	const IAbilitySystemInterface* AbilitySystemInterface = Cast<IAbilitySystemInterface>(Owner);
+	UZCAbilitySystemComponent* ASC = AbilitySystemInterface
+		? Cast<UZCAbilitySystemComponent>(AbilitySystemInterface->GetAbilitySystemComponent())
+		: nullptr;
+	return ASC && ASC->FindAbilitySpecFromClass(AbilityClass) != nullptr;
+}
+
+void UGA_Anbi_NormalAttack::RequestActivateAbilityAtSegment(AActor* Owner, TSubclassOf<UGA_Anbi_NormalAttack> AbilityClass, int32 StartSegmentIndex)
+{
+	if (!Owner || !AbilityClass)
+	{
+		return;
+	}
+
+	UWorld* World = Owner->GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	// 延迟到下一帧：等当前 GA 结束（State.Attacking 等 OwnedTags 移除）后再激活目标技能，避免被 ActivationBlockedTags 挡住
+	TWeakObjectPtr<AActor> WeakOwner(Owner);
+	World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(Owner, [WeakOwner, AbilityClass, StartSegmentIndex]()
+	{
+		AActor* Actor = WeakOwner.Get();
+		if (!Actor)
+		{
+			return;
+		}
+
+		const IAbilitySystemInterface* AbilitySystemInterface = Cast<IAbilitySystemInterface>(Actor);
+		UZCAbilitySystemComponent* ASC = AbilitySystemInterface
+			? Cast<UZCAbilitySystemComponent>(AbilitySystemInterface->GetAbilitySystemComponent())
+			: nullptr;
+		if (!ASC)
+		{
+			return;
+		}
+
+		FGameplayAbilitySpec* Spec = ASC->FindAbilitySpecFromClass(AbilityClass);
+		if (!Spec)
+		{
+			UE_LOG(LogZCCombat, Warning, TEXT("[Anbi连段] 切换目标技能 %s 未授予，取消切换"), *AbilityClass->GetName());
+			return;
+		}
+
+		if (UGA_Anbi_NormalAttack* TargetAbility = Cast<UGA_Anbi_NormalAttack>(Spec->GetPrimaryInstance()))
+		{
+			TargetAbility->PendingStartSegmentIndex = StartSegmentIndex;
+		}
+
+		if (!ASC->TryActivateAbilityByClassSafe(AbilityClass))
+		{
+			UE_LOG(LogZCCombat, Warning, TEXT("[Anbi连段] 切换目标技能 %s 激活失败（可能被状态 Tag 阻挡）"), *AbilityClass->GetName());
+		}
+	}));
+}
+
+void UGA_Anbi_NormalAttack::HandOffToAbility(TSubclassOf<UGA_Anbi_NormalAttack> AbilityClass, int32 StartSegmentIndex)
+{
+	AActor* OwnerActor = GetAvatarActorFromActorInfo();
+	if (!OwnerActor || !AbilityClass)
+	{
+		return;
+	}
+
+	// 标记本次结束为跨 GA 切换（日志区分），当前蒙太奇以衔接混合时长混出，目标 GA 下一帧以同样时长混入
+	bHandoffTransition = true;
+	bIsAdvancing = true;
+	StopActiveMontage(ComboTransitionBlendTime);
+	ActiveMontage = nullptr;
+
+	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+	RequestActivateAbilityAtSegment(OwnerActor, AbilityClass, StartSegmentIndex);
 }
 
 UGA_Anbi_NormalAttack* UGA_Anbi_NormalAttack::FindActiveAttack(const AActor* Owner)
@@ -272,8 +374,15 @@ void UGA_Anbi_NormalAttack::ActivateAbility(
 		return;
 	}
 
-	// 从第 1 段（L1）起手；后续段由输入缓存 + 衔接时刻在同一 GA 内推进
-	if (!BeginSegment(0))
+	// 起始段：默认从第 1 段（L1）起手；跨 GA 切换（如 L3_Perfect 普通输入衔接 L4）时使用外部指定段
+	int32 StartSegmentIndex = 0;
+	if (PendingStartSegmentIndex >= 0 && PendingStartSegmentIndex < Segments.Num())
+	{
+		StartSegmentIndex = PendingStartSegmentIndex;
+	}
+	PendingStartSegmentIndex = 0;
+
+	if (!BeginSegment(StartSegmentIndex))
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 	}
@@ -308,6 +417,7 @@ bool UGA_Anbi_NormalAttack::BeginSegment(int32 SegmentIndex)
 	CurrentSegmentIndex = SegmentIndex;
 	bBufferedAttackInput = false;
 	bIsAdvancing = false;
+	bHandoffTransition = false;
 	bMoveInputDetected = false;
 	bEndedByMoveInput = false;
 
@@ -633,6 +743,17 @@ void UGA_Anbi_NormalAttack::AdvanceToNextSegment()
 		return;
 	}
 
+	// 推进到第 3 段（索引 2 = L3）时，若 L3 完美变招 GA 已授予：交给它接管（在其内做“最后 0.5s 输入 → L4_Perfect”的判定）
+	if (NextIndex == 2 && L3PerfectAbilityClass && IsAbilityGranted(GetAvatarCharacter(), L3PerfectAbilityClass))
+	{
+		UE_LOG(LogZCCombat, Log,
+			TEXT("[Anbi连段] %s 第 %d 段 → 第 3 段：由完美变招 %s 接管（切换混合 %.2fs）"),
+			*GetName(), CurrentSegmentIndex + 1, *L3PerfectAbilityClass->GetName(), ComboTransitionBlendTime);
+		bIsAdvancing = true;
+		HandOffToAbility(L3PerfectAbilityClass, 0);
+		return;
+	}
+
 	bIsAdvancing = true;
 
 	const float Position = GetCurrentMontagePosition();
@@ -780,7 +901,9 @@ void UGA_Anbi_NormalAttack::EndAbility(
 
 	const TCHAR* EndReason = bWasCancelled
 		? TEXT("被取消")
-		: (bEndedByMoveInput ? TEXT("移动输入忽略收招") : TEXT("攻击+收招播完"));
+		: (bHandoffTransition
+			? TEXT("衔接变招切换")
+			: (bEndedByMoveInput ? TEXT("移动输入忽略收招") : TEXT("攻击+收招播完")));
 	UE_LOG(LogZCCombat, Log, TEXT("[Anbi连段] %s 结束于第 %d/%d 段（%s）"),
 		*GetName(),
 		CurrentSegmentIndex >= 0 ? CurrentSegmentIndex + 1 : 0,
@@ -788,6 +911,8 @@ void UGA_Anbi_NormalAttack::EndAbility(
 		EndReason);
 
 	bIsAdvancing = false;
+	bHandoffTransition = false;
+	PendingStartSegmentIndex = 0;
 	bBufferedAttackInput = false;
 	bMoveInputDetected = false;
 	bEndedByMoveInput = false;
