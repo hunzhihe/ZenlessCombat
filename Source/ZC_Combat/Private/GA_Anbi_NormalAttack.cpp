@@ -13,6 +13,7 @@
 #include "GameplayAbilitySpec.h"
 #include "TimerManager.h"
 #include "GA_Anbi_L3_Perfect.h"
+#include "GA_Anbi_L4_Skill.h"
 #include "ZCAbilitySystemComponent.h"
 #include "ZCCharacterDataAsset.h"
 #include "ZCGameplayTags.h"
@@ -116,6 +117,13 @@ bool UGA_Anbi_NormalAttack::RequestBranchSkill(AActor* Owner, TSubclassOf<UGA_An
 		const float Position = Active->GetCurrentMontagePosition();
 		const bool bInRecovery = IsInRecoveryPhase(Position, Active->ActiveAttackPhaseEndTime, Active->bRecoveryPhase);
 
+		// L3 阶段攻击序列内按右键：改走 L3 变招技能（L3 缓存窗口内记录请求，L3 攻击序列播完后切到 GA_Anbi_L4_Skill；
+		// 不在缓存窗口内则忽略）
+		if (Active->IsL3AttackStage() && !bInRecovery)
+		{
+			return Active->RequestL4SkillFromL3();
+		}
+
 		// 右键不进入输入缓存：普攻/分支技的攻击序列中按下无效（不排队、不缓存），必须等攻击序列结束后再按
 		if (!IsBranchSkillInputTimingValid(/*bNormalAttackActive=*/true, bInRecovery))
 		{
@@ -166,6 +174,55 @@ bool UGA_Anbi_NormalAttack::IsBranchSkillInputTimingValid(bool bNormalAttackActi
 	// 未处于普攻类 GA（待机/移动等）：随时有效；
 	// 普攻类 GA 激活时：只有收招序列（攻击序列已结束）才有效，攻击序列中无效
 	return !bNormalAttackActive || bInRecoveryPhase;
+}
+
+bool UGA_Anbi_NormalAttack::CanRequestL4Skill(bool bInL3Stage, bool bInRecoveryPhase, bool bInBufferWindow)
+{
+	// 右键请求 L4 变招技能必须：处于 L3 阶段、尚未进入收招、位置落在 L3 输入缓存窗口内
+	return bInL3Stage && !bInRecoveryPhase && bInBufferWindow;
+}
+
+bool UGA_Anbi_NormalAttack::RequestL4SkillFromL3()
+{
+	if (!IsActive() || bIsAdvancing || !ActiveMontage)
+	{
+		return false;
+	}
+
+	const FZCNormalAttackSegmentData* Segment = GetCurrentSegmentConfig();
+	if (!Segment)
+	{
+		return false;
+	}
+
+	const float Position = GetCurrentMontagePosition();
+	const bool bInRecovery = IsInRecoveryPhase(Position, ActiveAttackPhaseEndTime, bRecoveryPhase);
+	const FZCComboBufferTiming Timing = ComputeBufferTiming(
+		ActiveAttackPhaseDuration, Segment->BufferWindowStartRatio, Segment->BufferWindowEndRatio,
+		ComboTransitionBlendTime, ActiveAttackPhaseStartTime);
+	const bool bInBufferWindow = IsPositionInBufferWindow(Position, Timing);
+	const bool bInL3Stage = IsL3AttackStage();
+
+	if (!CanRequestL4Skill(bInL3Stage, bInRecovery, bInBufferWindow))
+	{
+		UE_LOG(LogZCCombat, Log,
+			TEXT("[L4技能] %s 第 %d 段 忽略右键：位置 %.2fs 不在 L3 输入缓存窗口 [%.2fs, %.2fs]（%s）"),
+			*GetName(), CurrentSegmentIndex + 1, Position, Timing.BufferStartTime, Timing.BufferEndTime,
+			!bInL3Stage ? TEXT("非 L3 阶段") : (bInRecovery ? TEXT("已进入收招") : TEXT("过早")));
+		return false;
+	}
+
+	bPendingL4SkillRequest = true;
+	UE_LOG(LogZCCombat, Log,
+		TEXT("[L4技能] %s 第 %d 段 L3 输入缓存窗口内按右键（位置 %.2fs，缓存窗口 %.2fs~%.2fs，衔接点 %.2fs）：L3 攻击序列播完后释放 GA_Anbi_L4_Skill（按当时能量选择 3toNormalSkill / 3toPerfectSkill）"),
+		*GetName(), CurrentSegmentIndex + 1, Position, Timing.BufferStartTime, Timing.BufferEndTime, Timing.TransitionTime);
+
+	// 输入到达时已到/过了衔接点：立即切换，不等计时器
+	if (Position >= Timing.TransitionTime)
+	{
+		AdvanceToNextSegment();
+	}
+	return true;
 }
 
 bool UGA_Anbi_NormalAttack::IsAbilityGranted(const AActor* Owner, TSubclassOf<UGA_Anbi_NormalAttack> AbilityClass)
@@ -504,6 +561,7 @@ bool UGA_Anbi_NormalAttack::BeginSegment(int32 SegmentIndex)
 	bBufferedAttackInput = false;
 	bIsAdvancing = false;
 	bHandoffTransition = false;
+	bPendingL4SkillRequest = false;
 	bMoveInputDetected = false;
 	bEndedByMoveInput = false;
 
@@ -633,8 +691,8 @@ void UGA_Anbi_NormalAttack::HandleTransitionTimeReached()
 		return;
 	}
 
-	// 只有缓存了攻击输入才跳过收招；没有输入则继续播完攻击序列 → 收招，等整段结束计时器
-	if (bBufferedAttackInput)
+	// 只有缓存了攻击输入（或 L3 阶段右键请求了 L4 变招技能）才跳过收招；没有输入则继续播完攻击序列 → 收招，等整段结束计时器
+	if (bBufferedAttackInput || bPendingL4SkillRequest)
 	{
 		AdvanceToNextSegment();
 	}
@@ -823,6 +881,18 @@ void UGA_Anbi_NormalAttack::AdvanceToNextSegment()
 		return;
 	}
 
+	// L3 阶段攻击序列期间右键请求过 L4 变招技能：L3 攻击序列播完 → 切到 GA_Anbi_L4_Skill
+	if (bPendingL4SkillRequest && IsL3AttackStage())
+	{
+		UE_LOG(LogZCCombat, Log,
+			TEXT("[L4技能] %s 第 %d 段 攻击序列播完（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：L3 右键请求生效 → 切换到 GA_Anbi_L4_Skill（%.2fs 混合，按当前能量选择 3toNormalSkill / 3toPerfectSkill）"),
+			*GetName(), CurrentSegmentIndex + 1, GetCurrentMontagePosition(), ActiveAttackPhaseStartTime, ActiveAttackPhaseEndTime,
+			ComboTransitionBlendTime);
+		bIsAdvancing = true;
+		HandOffToAbility(UGA_Anbi_L4_Skill::StaticClass(), 0);
+		return;
+	}
+
 	const int32 NextIndex = GetNextSegmentIndex(CurrentSegmentIndex, Segments.Num());
 	if (NextIndex == INDEX_NONE)
 	{
@@ -998,6 +1068,7 @@ void UGA_Anbi_NormalAttack::EndAbility(
 
 	bIsAdvancing = false;
 	bHandoffTransition = false;
+	bPendingL4SkillRequest = false;
 	PendingStartSegmentIndex = 0;
 	bBufferedAttackInput = false;
 	bMoveInputDetected = false;

@@ -420,6 +420,20 @@ struct ZC_COMBAT_API FZCSkillBranchData
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "完美技能", meta = (ShowOnlyInnerProperties))
 	FZCNormalAttackSegmentData PerfectSkillSegment;
 
+	/**
+	 * L3 变招技能（GA_Anbi_L4_Skill）普通形态：能量不足时播放。
+	 * 默认 AMT_NormalAttack_3toNormalSkill（攻击与收招合并在同一条动画序列：0~0.5s 为攻击片段、之后为收招）
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "L3变招技能", meta = (ShowOnlyInnerProperties))
+	FZCNormalAttackSegmentData L4SkillNormalSegment;
+
+	/**
+	 * L3 变招技能（GA_Anbi_L4_Skill）完美形态：能量足够时播放并消耗 EnergyCost。
+	 * 默认 AMT_NormalAttack_3toPerfectSkill（含独立攻击序列 + 收招序列；终止 0 = 自动取第一段动画序列结束）
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "L3变招技能", meta = (ShowOnlyInnerProperties))
+	FZCNormalAttackSegmentData L4SkillPerfectSegment;
+
 	/** 切到分支技 / 接回普攻 / 被打断时的混合时长（秒） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "混合", meta = (ClampMin = "0.0"))
 	float TransitionBlendTime = 0.10f;

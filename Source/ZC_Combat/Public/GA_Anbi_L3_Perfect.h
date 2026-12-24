@@ -38,6 +38,9 @@ public:
 	/** 攻击键输入：优先判定完美输入窗口（最后 PerfectInputWindow 秒），其余走普通缓存窗口 */
 	virtual bool NotifyAttackInput() override;
 
+	/** L3 阶段恒为 true（本 GA 承载普攻 L3）：L3 缓存窗口内右键请求 L4 变招技能在此生效 */
+	virtual bool IsL3AttackStage() const override { return true; }
+
 	/** 完美输入窗口（秒）：攻击序列最后该时长内按攻击键 → 触发 GA_Anbi_L4_Perfect 而非正常普攻 L4（默认 0.5s） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Anbi|Perfect", meta = (ClampMin = "0.0"))
 	float PerfectInputWindow = 0.5f;

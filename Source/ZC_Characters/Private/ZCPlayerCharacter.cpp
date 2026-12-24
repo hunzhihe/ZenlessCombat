@@ -40,6 +40,7 @@
 #include "GA_Anbi_L4_Perfect.h"
 #include "GA_Anbi_BranchSkillAbility.h"
 #include "GA_Anbi_Branch_Normal.h"
+#include "GA_Anbi_L4_Skill.h"
 #include "GA_Anbi_Skill.h"
 #include "ZCDodgeAbility.h"
 #include "ZCParryAbility.h"
@@ -86,6 +87,8 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	DefaultAbilities.Add(UGA_Anbi_L4_Perfect::StaticClass());
 	DefaultAbilities.Add(UGA_Anbi_Branch_Normal::StaticClass());
 	DefaultAbilities.Add(UGA_Anbi_Skill::StaticClass());
+	// L3 → L4 变招技能（L3 攻击序列缓存窗口内右键触发，按能量播放 3toNormalSkill / 3toPerfectSkill）
+	DefaultAbilities.Add(UGA_Anbi_L4_Skill::StaticClass());
 	DefaultAbilities.Add(UZCDodgeAbility::StaticClass());
 	DefaultAbilities.Add(UZCParryAbility::StaticClass());
 	DefaultAbilities.Add(UZCChainAttackAbility::StaticClass());
@@ -863,11 +866,12 @@ void AZCPlayerCharacter::Input_BranchSkillStarted(const FInputActionValue& Value
 		SkillClass = UGA_Anbi_Branch_Normal::StaticClass();
 	}
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 右键 -> 分支技（能量 %.0f / 门槛 %.0f → %s）"),
+	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 右键 -> 分支技/变招（能量 %.0f / 门槛 %.0f → %s）"),
 		Energy, EnergyCost,
 		bPerfect ? TEXT("GA_Anbi_Skill（AMT_Skill_Perfect）") : TEXT("GA_Anbi_Branch_Normal（AMT_Skill_Normal）"));
 
-	// 不打断普攻攻击序列（排队到攻击序列播完）；普攻收招中立即打断并释放；空闲直接释放
+	// L3 攻击序列缓存窗口内：由 RequestBranchSkill 转为请求 GA_Anbi_L4_Skill（L3 攻击序列播完后按能量选 3toNormalSkill / 3toPerfectSkill）；
+	// 其余情况：不打断普攻攻击序列，普攻收招中立即打断并释放，空闲直接释放
 	UGA_Anbi_NormalAttack::RequestBranchSkill(this, SkillClass);
 }
 

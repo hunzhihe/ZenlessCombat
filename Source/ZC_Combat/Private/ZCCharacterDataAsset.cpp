@@ -107,6 +107,27 @@ FZCSkillBranchData::FZCSkillBranchData()
 	PerfectSkillSegment.BufferWindowEndRatio = 1.0f;
 	PerfectSkillSegment.AttackPhasePlayRate = 1.2f;
 
+	// L3 变招技能 · 普通形态：AMT_NormalAttack_3toNormalSkill 把攻击与收招合并在一条动画序列里
+	// （0~0.5s 为攻击片段，之后为收招）
+	L4SkillNormalSegment = FZCNormalAttackSegmentData();
+	L4SkillNormalSegment.Montage = TSoftObjectPtr<UAnimMontage>(FSoftObjectPath(
+		TEXT("/Game/zzz/Character/Anbi/Animations/AMT_NormalAttack_3toNormalSkill.AMT_NormalAttack_3toNormalSkill")));
+	L4SkillNormalSegment.AttackPhaseStartTime = 0.0f;
+	L4SkillNormalSegment.AttackPhaseEndTime = 0.5f;
+	L4SkillNormalSegment.BufferWindowStartRatio = 0.0f;
+	L4SkillNormalSegment.BufferWindowEndRatio = 1.0f;
+	L4SkillNormalSegment.AttackPhasePlayRate = 1.2f;
+
+	// L3 变招技能 · 完美形态：AMT_NormalAttack_3toPerfectSkill 含独立攻击序列（1.333s）+ 收招序列（终止 0 = 自动取第一段动画结束）
+	L4SkillPerfectSegment = FZCNormalAttackSegmentData();
+	L4SkillPerfectSegment.Montage = TSoftObjectPtr<UAnimMontage>(FSoftObjectPath(
+		TEXT("/Game/zzz/Character/Anbi/Animations/AMT_NormalAttack_3toPerfectSkill.AMT_NormalAttack_3toPerfectSkill")));
+	L4SkillPerfectSegment.AttackPhaseStartTime = 0.0f;
+	L4SkillPerfectSegment.AttackPhaseEndTime = 0.0f;
+	L4SkillPerfectSegment.BufferWindowStartRatio = 0.0f;
+	L4SkillPerfectSegment.BufferWindowEndRatio = 1.0f;
+	L4SkillPerfectSegment.AttackPhasePlayRate = 1.2f;
+
 	TransitionBlendTime = 0.10f;
 	CancelBlendOutTime = 0.10f;
 }

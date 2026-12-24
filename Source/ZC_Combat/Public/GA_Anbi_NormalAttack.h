@@ -160,6 +160,28 @@ public:
 	 */
 	static bool IsBranchSkillInputTimingValid(bool bNormalAttackActive, bool bInRecoveryPhase);
 
+	/**
+	 * 当前是否处于普攻 L3 阶段（普通 GA 激活到索引 2；GA_Anbi_L3_Perfect 恒为 true）。
+	 * L3 攻击序列的输入缓存窗口内按右键 → 记录后，等 L3 攻击序列播完切到 GA_Anbi_L4_Skill。
+	 */
+	virtual bool IsL3AttackStage() const { return CurrentSegmentIndex == 2; }
+
+	/** 是否已记录“L3 缓存窗口内右键请求 L4 变招技能”（L3 攻击序列播完后执行） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Anbi|Combo")
+	bool HasPendingL4SkillRequest() const { return bPendingL4SkillRequest; }
+
+	/**
+	 * L3 阶段右键请求 L4 变招技能（GA_Anbi_L4_Skill）：
+	 *   - 仅在 L3 阶段的攻击序列输入缓存窗口内有效（过早/收招中无效）
+	 *   - 记录请求后，等 L3 攻击序列播完（衔接点）切换到 GA_Anbi_L4_Skill
+	 *     （由它按当时能量选择 AMT_NormalAttack_3toNormalSkill / AMT_NormalAttack_3toPerfectSkill）
+	 *   - 已到/超过衔接点时立即切换
+	 */
+	bool RequestL4SkillFromL3();
+
+	/** 纯逻辑：能否在 L3 阶段接受 L4 变招技能的右键请求（必须在 L3 阶段、攻击序列内、落在缓存窗口内） */
+	static bool CanRequestL4Skill(bool bInL3Stage, bool bInRecoveryPhase, bool bInBufferWindow);
+
 	// ---------------- 纯逻辑（自动化测试/日志用） ----------------
 	/**
 	 * 解析攻击片段的实际起止范围（秒，蒙太奇时间）：
@@ -325,6 +347,9 @@ protected:
 	/** 当前段正在播放/混出的蒙太奇 */
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> ActiveMontage;
+
+	/** 是否已记录 L3 缓存窗口内右键请求 L4 变招技能（L3 攻击序列播完后切到 GA_Anbi_L4_Skill） */
+	bool bPendingL4SkillRequest = false;
 
 	/** 当前段序号（0=L1 … 3=L4） */
 	int32 CurrentSegmentIndex = INDEX_NONE;

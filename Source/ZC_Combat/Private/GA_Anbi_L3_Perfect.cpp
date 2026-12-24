@@ -4,6 +4,7 @@
 
 #include "Animation/AnimMontage.h"
 #include "GA_Anbi_L4_Perfect.h"
+#include "GA_Anbi_L4_Skill.h"
 #include "ZCCharacterDataAsset.h"
 #include "ZCLogChannels.h"
 
@@ -141,6 +142,18 @@ void UGA_Anbi_L3_Perfect::AdvanceToNextSegment()
 {
 	if (!IsActive() || bIsAdvancing)
 	{
+		return;
+	}
+
+	// L3 缓存窗口内按过右键：优先切到 GA_Anbi_L4_Skill（L3 攻击序列播完按能量播放 3toNormalSkill / 3toPerfectSkill；
+	// 优先于缓存左键的完美/正常 L4）
+	if (bPendingL4SkillRequest)
+	{
+		UE_LOG(LogZCCombat, Log,
+			TEXT("[L4技能] %s 第 %d 段 攻击序列播完（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：L3 右键请求生效 → 切换到 GA_Anbi_L4_Skill（%.2fs 混合，按当前能量选择 3toNormalSkill / 3toPerfectSkill）"),
+			*GetName(), CurrentSegmentIndex + 1, GetCurrentMontagePosition(), ActiveAttackPhaseStartTime, ActiveAttackPhaseEndTime, ComboTransitionBlendTime);
+		bIsAdvancing = true;
+		HandOffToAbility(UGA_Anbi_L4_Skill::StaticClass(), 0);
 		return;
 	}
 

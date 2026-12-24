@@ -1852,6 +1852,12 @@ ThirdParty/
   - 释放时机：`UGA_Anbi_NormalAttack::RequestBranchSkill` 静态入口——右键不进入普攻输入缓存：当前有普攻类 GA 且仍处于攻击序列 → 忽略本次右键（`IsBranchSkillInputTimingValid(true, false)==false`，不排队不缓存，需等攻击序列结束后再按）；处于普攻收招（攻击序列已结束）→ `HandOffToAbility` 立即打断收招切换；未处于普攻类 GA（待机/移动等）→ `TryActivateAbilityByClassSafe` 直接释放；分支技进行中再次右键忽略。
   - 配置：`UZCCharacterDataAsset::BranchSkill`（`FZCSkillBranchData`：`EnergyCost=40`、`BranchNormalSegment`、`PerfectSkillSegment`、`TransitionBlendTime=0.10`、`CancelBlendOutTime=0.10`）；输入新增 `BranchSkillAction` 绑定鼠标右键 `Input_BranchSkillStarted`（按能量选形态调用 `RequestBranchSkill`）；玩家 `DefaultAbilities` 新增授予两分支技 GA。命中判定/伤害暂未接入。
   - 测试新增 `ZCAnbiBranchSkillAutomationTests.cpp`（`ZC.AnbiBranchSkill.Defaults / Rules / DataAssetApply`），全量 52 条通过。
+- **L3→L4 变招技能 GA_Anbi_L4_Skill（2026-12-24）**：分支技 GA 的变体（继承 `UGA_Anbi_BranchSkillAbility`，右键触发但只在 L3 阶段生效）：
+  - 触发：普攻 L3 阶段（`GA_Anbi_L3_Perfect` 的 `IsL3AttackStage()` 恒 true，或普通 GA 内部索引 2）攻击序列的输入缓存窗口内按右键 → `UGA_Anbi_NormalAttack::RequestL4SkillFromL3()` 记录 `bPendingL4SkillRequest`（不打断 L3 攻击序列；过早/窗口外忽略；`CanRequestL4Skill` 纯逻辑）；到 L3 衔接点（`AdvanceToNextSegment`，含 L3_Perfect 重写；`HandleTransitionTimeReached` 有请求即推进）→ `HandOffToAbility(GA_Anbi_L4_Skill, 0)`；右键优先于已缓存的左键输入（不触发正常 L4 / L4_Perfect）。
+  - 形态（`UGA_Anbi_L4_Skill::ActivateAbility` 按激活时能量）：能量不足（< `BranchSkill.EnergyCost=40`）→ `AMT_NormalAttack_3toNormalSkill`（合并序列：0~0.5s 攻击片段、之后收招，`AttackPhaseEndTime=0.5`）；能量足够 → `AMT_NormalAttack_3toPerfectSkill`（独立攻击序列 1.333s + 收招序列，`AttackPhaseEndTime=0` 自动取第一段动画结束）并消耗 `EnergyCost`（激活成功后扣）。
+  - 后续输入继承分支技单段规则：攻击片段内按左键缓存 → 攻击序列播完改触发 `GA_Anbi_L4_Perfect`（覆盖 `AdvanceToNextSegment`）；无输入完整播完；移动输入跳过/取消收招；收招中按左键回普通 L1；收招中右键走分支技规则重选形态再次触发技能。
+  - 配置：`FZCSkillBranchData` 新增 `L4SkillNormalSegment`、`L4SkillPerfectSegment`（默认对应两蒙太奇）；玩家 `DefaultAbilities` 新增授予 `GA_Anbi_L4_Skill`。
+  - 测试新增 `ZCAnbiL4SkillAutomationTests.cpp`（`ZC.AnbiL4Skill.Defaults / Rules / DataAssetApply`），全量 55 条通过。
 
 
 
