@@ -140,17 +140,17 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ZC|Anbi|Combo")
 	bool HasBufferedAttackInput() const { return bBufferedAttackInput; }
 
-	/** 是否普攻分支技 GA（GA_Anbi_Branch_Normal / GA_Anbi_Skill）；用于右键分支技防重入等判断 */
+	/** 是否普攻分支技 GA（GA_Anbi_Branch_Normal / GA_Anbi_Skill）；用于区分日志/技能收招再触发等 */
 	virtual bool IsBranchSkillAbility() const { return false; }
 
 	/**
-	 * 普攻分支技请求（右键触发；右键不进入普攻输入缓存，攻击序列中按下无效）：
+	 * 普攻分支技请求（右键触发；右键不进入输入缓存，攻击序列中按下无效）：
 	 *   - 当前有普攻 / 变招 / 分支技类 GA 激活：
-	 *       · 若已是分支技 → 忽略；
-	 *       · 若仍处于普攻攻击序列 → 忽略本次右键（不排队、不缓存；需等攻击序列结束后再按）；
-	 *       · 若处于普攻收招序列（攻击序列已结束）→ 立即结束普攻并切换到分支技（打断收招）
+	 *       · 若仍处于攻击序列 → 忽略本次右键（不排队、不缓存；需等攻击序列结束后再按）；
+	 *       · 若处于收招序列（攻击序列已结束）→ 立即结束当前 GA 并切换/再次触发分支技（打断收招）；
+	 *         分支技自身收招中再次按右键即打断收招再次触发技能（形态由当前能量重新选择）
 	 *   - 当前没有普攻类 GA 激活（待机/移动等）→ 直接激活分支技
-	 * 返回是否受理（切换或激活成功）；攻击序列中被忽略返回 false。
+	 * 返回是否受理（切换/再次触发/激活成功）；攻击序列中被忽略返回 false。
 	 */
 	static bool RequestBranchSkill(AActor* Owner, TSubclassOf<UGA_Anbi_NormalAttack> SkillAbilityClass);
 

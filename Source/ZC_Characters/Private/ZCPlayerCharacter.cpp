@@ -151,7 +151,8 @@ void AZCPlayerCharacter::ApplyCharacterData()
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetDefenseAttribute(), Attributes.Defense);
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetImpactAttribute(), Attributes.Impact);
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetMaxEnergyAttribute(), Attributes.MaxEnergy);
-		ASC->SetNumericAttributeBase(UZCAttributeSet::GetEnergyAttribute(), 0.0f);
+		// 初始能量为满值（每个队员初始化时都拉满，能量仍各自独立）
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetEnergyAttribute(), Attributes.MaxEnergy);
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetMaxDecibelAttribute(), Attributes.MaxDecibel);
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetDecibelAttribute(), 0.0f);
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetMaxSupportPointsAttribute(), Attributes.MaxSupportPoints);

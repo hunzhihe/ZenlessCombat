@@ -112,29 +112,44 @@ bool UGA_Anbi_NormalAttack::RequestBranchSkill(AActor* Owner, TSubclassOf<UGA_An
 
 	if (UGA_Anbi_NormalAttack* Active = FindActiveAttack(Owner))
 	{
-		if (Active->IsBranchSkillAbility())
-		{
-			UE_LOG(LogZCCombat, Log, TEXT("[分支技] 右键忽略：分支技 %s 正在释放中"), *Active->GetName());
-			return false;
-		}
-
+		const bool bActiveIsBranchSkill = Active->IsBranchSkillAbility();
 		const float Position = Active->GetCurrentMontagePosition();
 		const bool bInRecovery = IsInRecoveryPhase(Position, Active->ActiveAttackPhaseEndTime, Active->bRecoveryPhase);
 
-		// 右键不进入普攻输入缓存：普攻攻击序列中按下无效（不排队、不缓存），必须等攻击序列结束后再按
+		// 右键不进入输入缓存：普攻/分支技的攻击序列中按下无效（不排队、不缓存），必须等攻击序列结束后再按
 		if (!IsBranchSkillInputTimingValid(/*bNormalAttackActive=*/true, bInRecovery))
 		{
-			UE_LOG(LogZCCombat, Log,
-				TEXT("[分支技] %s 攻击序列中按右键（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：无效（右键不进入普攻输入缓存，需等攻击序列结束后再按）"),
-				*Active->GetName(), Position, Active->ActiveAttackPhaseStartTime, Active->ActiveAttackPhaseEndTime);
+			if (bActiveIsBranchSkill)
+			{
+				UE_LOG(LogZCCombat, Log,
+					TEXT("[分支技] %s 技能攻击序列中按右键（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：无效（右键不进入输入缓存，需等技能攻击序列结束后再按）"),
+					*Active->GetName(), Position, Active->ActiveAttackPhaseStartTime, Active->ActiveAttackPhaseEndTime);
+			}
+			else
+			{
+				UE_LOG(LogZCCombat, Log,
+					TEXT("[分支技] %s 攻击序列中按右键（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：无效（右键不进入普攻输入缓存，需等攻击序列结束后再按）"),
+					*Active->GetName(), Position, Active->ActiveAttackPhaseStartTime, Active->ActiveAttackPhaseEndTime);
+			}
 			return false;
 		}
 
-		// 普攻收招序列（攻击序列已结束）：可打断收招 → 立即混出收招并切换到分支技
-		UE_LOG(LogZCCombat, Log,
-			TEXT("[分支技] %s 收招中按右键（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：攻击序列已结束，立即打断收招并切换到 %s（%.2fs 混合）"),
-			*Active->GetName(), Position, Active->ActiveAttackPhaseStartTime, Active->ActiveAttackPhaseEndTime,
-			*SkillAbilityClass->GetName(), Active->ComboTransitionBlendTime);
+		if (bActiveIsBranchSkill)
+		{
+			// 分支技自身收招序列中按右键：打断剩余收招，按当前能量重新选择的形态再次触发技能
+			UE_LOG(LogZCCombat, Log,
+				TEXT("[分支技] %s 技能收招中按右键（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：攻击序列已结束，打断剩余收招并再次触发 %s（%.2fs 混合）"),
+				*Active->GetName(), Position, Active->ActiveAttackPhaseStartTime, Active->ActiveAttackPhaseEndTime,
+				*SkillAbilityClass->GetName(), Active->ComboTransitionBlendTime);
+		}
+		else
+		{
+			// 普攻收招序列（攻击序列已结束）：可打断收招 → 立即混出收招并切换到分支技
+			UE_LOG(LogZCCombat, Log,
+				TEXT("[分支技] %s 收招中按右键（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：攻击序列已结束，立即打断收招并切换到 %s（%.2fs 混合）"),
+				*Active->GetName(), Position, Active->ActiveAttackPhaseStartTime, Active->ActiveAttackPhaseEndTime,
+				*SkillAbilityClass->GetName(), Active->ComboTransitionBlendTime);
+		}
 		Active->bIsAdvancing = true;
 		Active->HandOffToAbility(SkillAbilityClass, 0);
 		return true;
