@@ -119,25 +119,24 @@ bool UGA_Anbi_NormalAttack::RequestBranchSkill(AActor* Owner, TSubclassOf<UGA_An
 		}
 
 		const float Position = Active->GetCurrentMontagePosition();
+		const bool bInRecovery = IsInRecoveryPhase(Position, Active->ActiveAttackPhaseEndTime, Active->bRecoveryPhase);
 
-		// 普攻收招部分：可被打断 → 立即混出收招并切换到分支技
-		if (IsInRecoveryPhase(Position, Active->ActiveAttackPhaseEndTime, Active->bRecoveryPhase))
+		// 右键不进入普攻输入缓存：普攻攻击序列中按下无效（不排队、不缓存），必须等攻击序列结束后再按
+		if (!IsBranchSkillInputTimingValid(/*bNormalAttackActive=*/true, bInRecovery))
 		{
 			UE_LOG(LogZCCombat, Log,
-				TEXT("[分支技] %s 收招中按右键（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：立即打断收招，切换到 %s（%.2fs 混合）"),
-				*Active->GetName(), Position, Active->ActiveAttackPhaseStartTime, Active->ActiveAttackPhaseEndTime,
-				*SkillAbilityClass->GetName(), Active->ComboTransitionBlendTime);
-			Active->bIsAdvancing = true;
-			Active->HandOffToAbility(SkillAbilityClass, 0);
-			return true;
+				TEXT("[分支技] %s 攻击序列中按右键（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：无效（右键不进入普攻输入缓存，需等攻击序列结束后再按）"),
+				*Active->GetName(), Position, Active->ActiveAttackPhaseStartTime, Active->ActiveAttackPhaseEndTime);
+			return false;
 		}
 
-		// 普攻攻击序列中：不可打断，排队等攻击序列播完（衔接点/攻击片段末尾）再释放
-		Active->bPendingBranchSkillRequested = true;
-		Active->PendingBranchSkillClass = SkillAbilityClass;
+		// 普攻收招序列（攻击序列已结束）：可打断收招 → 立即混出收招并切换到分支技
 		UE_LOG(LogZCCombat, Log,
-			TEXT("[分支技] %s 攻击序列中按右键（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：等待普攻攻击序列播完后释放 %s（不打断普攻攻击序列）"),
-			*Active->GetName(), Position, Active->ActiveAttackPhaseStartTime, Active->ActiveAttackPhaseEndTime, *SkillAbilityClass->GetName());
+			TEXT("[分支技] %s 收招中按右键（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：攻击序列已结束，立即打断收招并切换到 %s（%.2fs 混合）"),
+			*Active->GetName(), Position, Active->ActiveAttackPhaseStartTime, Active->ActiveAttackPhaseEndTime,
+			*SkillAbilityClass->GetName(), Active->ComboTransitionBlendTime);
+		Active->bIsAdvancing = true;
+		Active->HandOffToAbility(SkillAbilityClass, 0);
 		return true;
 	}
 
@@ -147,28 +146,11 @@ bool UGA_Anbi_NormalAttack::RequestBranchSkill(AActor* Owner, TSubclassOf<UGA_An
 	return bActivated;
 }
 
-bool UGA_Anbi_NormalAttack::TryExecutePendingBranchSkill()
+bool UGA_Anbi_NormalAttack::IsBranchSkillInputTimingValid(bool bNormalAttackActive, bool bInRecoveryPhase)
 {
-	if (!bPendingBranchSkillRequested || !PendingBranchSkillClass)
-	{
-		return false;
-	}
-
-	bPendingBranchSkillRequested = false;
-	const TSubclassOf<UGA_Anbi_NormalAttack> TargetClass = PendingBranchSkillClass;
-	PendingBranchSkillClass = nullptr;
-
-	UE_LOG(LogZCCombat, Log, TEXT("[分支技] %s 普攻攻击序列播完：立即释放 %s（忽略普攻收招）"),
-		*GetName(), *TargetClass->GetName());
-	bIsAdvancing = true;
-	HandOffToAbility(TargetClass, 0);
-	return true;
-}
-
-void UGA_Anbi_NormalAttack::ClearPendingBranchSkill()
-{
-	bPendingBranchSkillRequested = false;
-	PendingBranchSkillClass = nullptr;
+	// 未处于普攻类 GA（待机/移动等）：随时有效；
+	// 普攻类 GA 激活时：只有收招序列（攻击序列已结束）才有效，攻击序列中无效
+	return !bNormalAttackActive || bInRecoveryPhase;
 }
 
 bool UGA_Anbi_NormalAttack::IsAbilityGranted(const AActor* Owner, TSubclassOf<UGA_Anbi_NormalAttack> AbilityClass)
@@ -455,7 +437,6 @@ void UGA_Anbi_NormalAttack::ActivateAbility(
 	CurrentSegmentIndex = INDEX_NONE;
 	bBufferedAttackInput = false;
 	bIsAdvancing = false;
-	ClearPendingBranchSkill();
 
 	if (Segments.Num() == 0)
 	{
@@ -762,12 +743,6 @@ void UGA_Anbi_NormalAttack::HandleAttackPhaseEnded()
 		return;
 	}
 
-	// 排队的分支技请求：普攻攻击序列刚播完 → 立即释放分支技，跳过普攻收招
-	if (TryExecutePendingBranchSkill())
-	{
-		return;
-	}
-
 	// 攻击序列播完：若检测到移动输入（且没有缓存下一段攻击，缓存会在衔接点提前切段并清掉本计时器），
 	// 忽略收招序列并直接混出结束连段，把控制权交还给移动
 	if (ShouldSkipRecoveryByMoveInput(bMoveInputDetected || HasMoveInput(), bBufferedAttackInput))
@@ -829,12 +804,6 @@ void UGA_Anbi_NormalAttack::HandleMoveInputPoll()
 void UGA_Anbi_NormalAttack::AdvanceToNextSegment()
 {
 	if (!IsActive() || bIsAdvancing)
-	{
-		return;
-	}
-
-	// 若普攻期间排队了右键分支技：攻击序列播完（衔接点）后优先释放分支技，忽略普攻收招
-	if (TryExecutePendingBranchSkill())
 	{
 		return;
 	}
@@ -1015,7 +984,6 @@ void UGA_Anbi_NormalAttack::EndAbility(
 	bIsAdvancing = false;
 	bHandoffTransition = false;
 	PendingStartSegmentIndex = 0;
-	ClearPendingBranchSkill();
 	bBufferedAttackInput = false;
 	bMoveInputDetected = false;
 	bEndedByMoveInput = false;

@@ -180,6 +180,12 @@ bool FZCAnbiBranchSkillRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("AMT_Skill_Normal 1.01s 已进入收招"), UGA_Anbi_NormalAttack::IsInRecoveryPhase(1.01f, 1.0f, false));
 	TestTrue(TEXT("收招阶段标记置位时按收招处理"), UGA_Anbi_NormalAttack::IsInRecoveryPhase(0.95f, 1.0f, true));
 
+	// ---------- 右键时机：不进入普攻输入缓存；攻击序列中无效，攻击序列结束后（收招）才有效 ----------
+	TestTrue(TEXT("未处于普攻类 GA → 右键有效"), UGA_Anbi_NormalAttack::IsBranchSkillInputTimingValid(false, false));
+	TestTrue(TEXT("未处于普攻类 GA（收招标记无关）→ 右键有效"), UGA_Anbi_NormalAttack::IsBranchSkillInputTimingValid(false, true));
+	TestFalse(TEXT("普攻攻击序列中按右键 → 无效（不进入输入缓存）"), UGA_Anbi_NormalAttack::IsBranchSkillInputTimingValid(true, false));
+	TestTrue(TEXT("普攻收招序列（攻击序列已结束）按右键 → 有效"), UGA_Anbi_NormalAttack::IsBranchSkillInputTimingValid(true, true));
+
 	return true;
 }
 

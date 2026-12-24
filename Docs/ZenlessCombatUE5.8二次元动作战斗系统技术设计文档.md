@@ -1849,7 +1849,7 @@ ThirdParty/
   - `UGA_Anbi_Branch_Normal`（能量不足；默认蒙太奇 `AMT_Skill_Normal`，合并序列 1.0s 前为攻击片段、之后为收招，`AttackPhaseEndTime=1.0s` 可调）
   - `UGA_Anbi_Skill`（能量足够；默认蒙太奇 `AMT_Skill_Perfect`，含攻击序列+收招序列；`ActivateAbility` 二重校验能量并消耗 `EnergyCost`）
   - 两者继承新增基类 `UGA_Anbi_BranchSkillAbility : UGA_Anbi_NormalAttack`（单段配置复用普攻段全部参数：起止时间/缓存窗口/倍率/混合；OwnedTags 含 `State.Attacking + State.SpecialAttacking`，BlockedTags 增 `State.Hit / State.Dodging`）。无后续输入 → 完整播完蒙太奇；后续普攻输入（攻击片段内缓存 → 衔接点，或收招中按左键）→ 忽略/打断收招并切回 `GA_Anbi_NormalAttack` 第 1 段；移动输入 → 攻击片段末尾或收招中取消收招结束技能，交还移动。
-  - 释放时机：`UGA_Anbi_NormalAttack::RequestBranchSkill` 静态入口——当前有普攻类 GA 且处于攻击序列 → 只排队（`bPendingBranchSkillRequested / PendingBranchSkillClass`），不打断普攻，在攻击序列末尾（`HandleAttackPhaseEnded` / `AdvanceToNextSegment`，含 L3/L4_Perfect 重写）由 `TryExecutePendingBranchSkill` 立即切换释放；处于普攻收招 → `HandOffToAbility` 立即打断收招切换；空闲 → `TryActivateAbilityByClassSafe` 直接释放；分支技进行中再次右键忽略。`EndAbility/ActivateAbility` 清理排队请求。
+  - 释放时机：`UGA_Anbi_NormalAttack::RequestBranchSkill` 静态入口——右键不进入普攻输入缓存：当前有普攻类 GA 且仍处于攻击序列 → 忽略本次右键（`IsBranchSkillInputTimingValid(true, false)==false`，不排队不缓存，需等攻击序列结束后再按）；处于普攻收招（攻击序列已结束）→ `HandOffToAbility` 立即打断收招切换；未处于普攻类 GA（待机/移动等）→ `TryActivateAbilityByClassSafe` 直接释放；分支技进行中再次右键忽略。
   - 配置：`UZCCharacterDataAsset::BranchSkill`（`FZCSkillBranchData`：`EnergyCost=40`、`BranchNormalSegment`、`PerfectSkillSegment`、`TransitionBlendTime=0.10`、`CancelBlendOutTime=0.10`）；输入新增 `BranchSkillAction` 绑定鼠标右键 `Input_BranchSkillStarted`（按能量选形态调用 `RequestBranchSkill`）；玩家 `DefaultAbilities` 新增授予两分支技 GA。命中判定/伤害暂未接入。
   - 测试新增 `ZCAnbiBranchSkillAutomationTests.cpp`（`ZC.AnbiBranchSkill.Defaults / Rules / DataAssetApply`），全量 52 条通过。
 
