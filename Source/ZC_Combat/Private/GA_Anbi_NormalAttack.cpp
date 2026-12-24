@@ -67,6 +67,12 @@ void UGA_Anbi_NormalAttack::ApplyComboConfig(const FZCNormalAttackComboData& Com
 	CancelBlendOutTime = FMath::Max(Combo.CancelBlendOutTime, 0.0f);
 }
 
+void UGA_Anbi_NormalAttack::ApplySingleSegmentConfig(const FZCNormalAttackSegmentData& Segment)
+{
+	Segments.Reset();
+	Segments.Add(Segment);
+}
+
 void UGA_Anbi_NormalAttack::ApplyPerfectSegmentConfig(const FZCPerfectAttackSegmentData& PerfectSegment)
 {
 	// 完美变招每段独立配置一个蒙太奇：映射为单段普攻配置，复用全部计时/缓存/倍率逻辑
@@ -80,6 +86,89 @@ void UGA_Anbi_NormalAttack::ApplyPerfectSegmentConfig(const FZCPerfectAttackSegm
 
 	Segments.Reset();
 	Segments.Add(Segment);
+}
+
+bool UGA_Anbi_NormalAttack::RequestBranchSkill(AActor* Owner, TSubclassOf<UGA_Anbi_NormalAttack> SkillAbilityClass)
+{
+	if (!Owner || !SkillAbilityClass)
+	{
+		return false;
+	}
+
+	const IAbilitySystemInterface* AbilitySystemInterface = Cast<IAbilitySystemInterface>(Owner);
+	UZCAbilitySystemComponent* ASC = AbilitySystemInterface
+		? Cast<UZCAbilitySystemComponent>(AbilitySystemInterface->GetAbilitySystemComponent())
+		: nullptr;
+	if (!ASC)
+	{
+		return false;
+	}
+
+	if (!IsAbilityGranted(Owner, SkillAbilityClass))
+	{
+		UE_LOG(LogZCCombat, Warning, TEXT("[分支技] 目标技能 %s 未授予，忽略右键"), *SkillAbilityClass->GetName());
+		return false;
+	}
+
+	if (UGA_Anbi_NormalAttack* Active = FindActiveAttack(Owner))
+	{
+		if (Active->IsBranchSkillAbility())
+		{
+			UE_LOG(LogZCCombat, Log, TEXT("[分支技] 右键忽略：分支技 %s 正在释放中"), *Active->GetName());
+			return false;
+		}
+
+		const float Position = Active->GetCurrentMontagePosition();
+
+		// 普攻收招部分：可被打断 → 立即混出收招并切换到分支技
+		if (IsInRecoveryPhase(Position, Active->ActiveAttackPhaseEndTime, Active->bRecoveryPhase))
+		{
+			UE_LOG(LogZCCombat, Log,
+				TEXT("[分支技] %s 收招中按右键（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：立即打断收招，切换到 %s（%.2fs 混合）"),
+				*Active->GetName(), Position, Active->ActiveAttackPhaseStartTime, Active->ActiveAttackPhaseEndTime,
+				*SkillAbilityClass->GetName(), Active->ComboTransitionBlendTime);
+			Active->bIsAdvancing = true;
+			Active->HandOffToAbility(SkillAbilityClass, 0);
+			return true;
+		}
+
+		// 普攻攻击序列中：不可打断，排队等攻击序列播完（衔接点/攻击片段末尾）再释放
+		Active->bPendingBranchSkillRequested = true;
+		Active->PendingBranchSkillClass = SkillAbilityClass;
+		UE_LOG(LogZCCombat, Log,
+			TEXT("[分支技] %s 攻击序列中按右键（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：等待普攻攻击序列播完后释放 %s（不打断普攻攻击序列）"),
+			*Active->GetName(), Position, Active->ActiveAttackPhaseStartTime, Active->ActiveAttackPhaseEndTime, *SkillAbilityClass->GetName());
+		return true;
+	}
+
+	const bool bActivated = ASC->TryActivateAbilityByClassSafe(SkillAbilityClass);
+	UE_LOG(LogZCCombat, Log, TEXT("[分支技] 直接释放 %s：%s"),
+		*SkillAbilityClass->GetName(), bActivated ? TEXT("成功") : TEXT("失败（可能被状态阻挡）"));
+	return bActivated;
+}
+
+bool UGA_Anbi_NormalAttack::TryExecutePendingBranchSkill()
+{
+	if (!bPendingBranchSkillRequested || !PendingBranchSkillClass)
+	{
+		return false;
+	}
+
+	bPendingBranchSkillRequested = false;
+	const TSubclassOf<UGA_Anbi_NormalAttack> TargetClass = PendingBranchSkillClass;
+	PendingBranchSkillClass = nullptr;
+
+	UE_LOG(LogZCCombat, Log, TEXT("[分支技] %s 普攻攻击序列播完：立即释放 %s（忽略普攻收招）"),
+		*GetName(), *TargetClass->GetName());
+	bIsAdvancing = true;
+	HandOffToAbility(TargetClass, 0);
+	return true;
+}
+
+void UGA_Anbi_NormalAttack::ClearPendingBranchSkill()
+{
+	bPendingBranchSkillRequested = false;
+	PendingBranchSkillClass = nullptr;
 }
 
 bool UGA_Anbi_NormalAttack::IsAbilityGranted(const AActor* Owner, TSubclassOf<UGA_Anbi_NormalAttack> AbilityClass)
@@ -366,6 +455,7 @@ void UGA_Anbi_NormalAttack::ActivateAbility(
 	CurrentSegmentIndex = INDEX_NONE;
 	bBufferedAttackInput = false;
 	bIsAdvancing = false;
+	ClearPendingBranchSkill();
 
 	if (Segments.Num() == 0)
 	{
@@ -672,6 +762,12 @@ void UGA_Anbi_NormalAttack::HandleAttackPhaseEnded()
 		return;
 	}
 
+	// 排队的分支技请求：普攻攻击序列刚播完 → 立即释放分支技，跳过普攻收招
+	if (TryExecutePendingBranchSkill())
+	{
+		return;
+	}
+
 	// 攻击序列播完：若检测到移动输入（且没有缓存下一段攻击，缓存会在衔接点提前切段并清掉本计时器），
 	// 忽略收招序列并直接混出结束连段，把控制权交还给移动
 	if (ShouldSkipRecoveryByMoveInput(bMoveInputDetected || HasMoveInput(), bBufferedAttackInput))
@@ -733,6 +829,12 @@ void UGA_Anbi_NormalAttack::HandleMoveInputPoll()
 void UGA_Anbi_NormalAttack::AdvanceToNextSegment()
 {
 	if (!IsActive() || bIsAdvancing)
+	{
+		return;
+	}
+
+	// 若普攻期间排队了右键分支技：攻击序列播完（衔接点）后优先释放分支技，忽略普攻收招
+	if (TryExecutePendingBranchSkill())
 	{
 		return;
 	}
@@ -913,6 +1015,7 @@ void UGA_Anbi_NormalAttack::EndAbility(
 	bIsAdvancing = false;
 	bHandoffTransition = false;
 	PendingStartSegmentIndex = 0;
+	ClearPendingBranchSkill();
 	bBufferedAttackInput = false;
 	bMoveInputDetected = false;
 	bEndedByMoveInput = false;

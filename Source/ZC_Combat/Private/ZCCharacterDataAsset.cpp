@@ -83,6 +83,34 @@ FZCNormalAttackComboData::FZCNormalAttackComboData()
 	PerfectInputWindow = 0.5f;
 }
 
+FZCSkillBranchData::FZCSkillBranchData()
+{
+	EnergyCost = 40.0f;
+
+	// 普通分支：AMT_Skill_Normal 把攻击与收招合并在一条动画序列里（0~1.0s 为攻击片段，之后就属于收招）
+	BranchNormalSegment = FZCNormalAttackSegmentData();
+	BranchNormalSegment.Montage = TSoftObjectPtr<UAnimMontage>(FSoftObjectPath(
+		TEXT("/Game/zzz/Character/Anbi/Animations/AMT_Skill_Normal.AMT_Skill_Normal")));
+	BranchNormalSegment.AttackPhaseStartTime = 0.0f;
+	BranchNormalSegment.AttackPhaseEndTime = 1.0f;
+	BranchNormalSegment.BufferWindowStartRatio = 0.0f;
+	BranchNormalSegment.BufferWindowEndRatio = 1.0f;
+	BranchNormalSegment.AttackPhasePlayRate = 1.2f;
+
+	// 完美技能：AMT_Skill_Perfect 含独立攻击序列 + 收招序列（终止 0 = 自动取第一段动画序列结束）
+	PerfectSkillSegment = FZCNormalAttackSegmentData();
+	PerfectSkillSegment.Montage = TSoftObjectPtr<UAnimMontage>(FSoftObjectPath(
+		TEXT("/Game/zzz/Character/Anbi/Animations/AMT_Skill_Perfect.AMT_Skill_Perfect")));
+	PerfectSkillSegment.AttackPhaseStartTime = 0.0f;
+	PerfectSkillSegment.AttackPhaseEndTime = 0.0f;
+	PerfectSkillSegment.BufferWindowStartRatio = 0.0f;
+	PerfectSkillSegment.BufferWindowEndRatio = 1.0f;
+	PerfectSkillSegment.AttackPhasePlayRate = 1.2f;
+
+	TransitionBlendTime = 0.10f;
+	CancelBlendOutTime = 0.10f;
+}
+
 FZCCharacterSwitchData::FZCCharacterSwitchData()
 {
 	SwitchInNormalAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(

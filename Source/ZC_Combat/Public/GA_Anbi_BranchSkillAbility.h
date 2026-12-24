@@ -1,0 +1,58 @@
+// Copyright (c) ZenlessCombat. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GA_Anbi_NormalAttack.h"
+#include "GA_Anbi_BranchSkillAbility.generated.h"
+
+/**
+ * UGA_Anbi_BranchSkillAbility：Anbi 普攻分支技的共同基类（右键释放，两种表现形式由子类实现）。
+ *
+ * 一个技能两种形态（按能量选择，由 AZCPlayerCharacter::Input_BranchSkillStarted 选择）：
+ *   - 能量不足：GA_Anbi_Branch_Normal（普通分支，默认 AMT_Skill_Normal）
+ *   - 能量足够：GA_Anbi_Skill（完美技能，默认 AMT_Skill_Perfect）
+ *
+ * 释放规则（与普攻连段的衔接）：
+ *   - 普攻攻击序列进行中按右键：不打断普攻，排队等攻击序列播完（衔接点/攻击片段末尾）立即切换释放
+ *   - 普攻收招序列中按右键：可打断收招，立即切换释放
+ *   - 未处于普攻类技能：直接释放
+ *
+ * 表现规则（单段蒙太奇：攻击片段 + 收招序列）：
+ *   - 攻击片段内按普攻：缓存输入 → 到衔接点忽略收招，切回普通普攻第 1 段
+ *   - 攻击片段内检测到移动输入：到攻击片段末尾忽略收招并结束技能，交还移动
+ *   - 收招序列内按普攻：立即忽略剩余收招，切回普通普攻第 1 段
+ *   - 收招序列内检测到移动输入：立即结束技能（取消剩余收招）
+ *   - 无后续输入：完整播放整个蒙太奇（攻击 + 收招）后结束
+ */
+UCLASS(Abstract, BlueprintType, Blueprintable)
+class ZC_COMBAT_API UGA_Anbi_BranchSkillAbility : public UGA_Anbi_NormalAttack
+{
+	GENERATED_BODY()
+
+public:
+	UGA_Anbi_BranchSkillAbility();
+
+	/** 标记为分支技（普攻流程/右键请求据此识别；分支技进行中再次按右键会被忽略） */
+	virtual bool IsBranchSkillAbility() const override { return true; }
+
+	/** 是否完美技能形态（GA_Anbi_Skill=true；GA_Anbi_Branch_Normal=false） */
+	virtual bool IsPerfectSkillForm() const { return false; }
+
+	/** 能量门槛 / 完美技能释放消耗（来自数据资产 BranchSkill.EnergyCost；默认 40） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Anbi|BranchSkill", meta = (ClampMin = "0.0"))
+	float EnergyCost = 40.0f;
+
+	/** 纯逻辑：按当前能量与门槛选择形态（能量 ≥ 门槛 → 完美技能；含相等） */
+	static bool ShouldUsePerfectSkillForm(float CurrentEnergy, float InEnergyCost);
+
+protected:
+	/** 写入分支技公共配置（混合时长、能量门槛） */
+	void ApplyBranchCommonConfig(const FZCSkillBranchData& Branch);
+
+	/** 后续普攻输入在攻击片段末尾触发：忽略技能收招，切回普通普攻第 1 段 */
+	virtual void AdvanceToNextSegment() override;
+
+	/** 收招序列中按普攻：忽略剩余收招，切回普通普攻第 1 段 */
+	virtual void RestartFromFirstSegment(float CurrentPosition) override;
+};

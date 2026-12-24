@@ -38,6 +38,9 @@
 #include "GA_Anbi_NormalAttack.h"
 #include "GA_Anbi_L3_Perfect.h"
 #include "GA_Anbi_L4_Perfect.h"
+#include "GA_Anbi_BranchSkillAbility.h"
+#include "GA_Anbi_Branch_Normal.h"
+#include "GA_Anbi_Skill.h"
 #include "ZCDodgeAbility.h"
 #include "ZCParryAbility.h"
 #include "ZCSpecialAttackAbility.h"
@@ -75,11 +78,14 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	ComboComponent = CreateDefaultSubobject<UZCComboComponent>(TEXT("ComboComponent"));
 
 	// 默认授予：普攻连段 GA_Anbi_NormalAttack（L1~L4 单 GA）、完美变招 GA_Anbi_L3_Perfect / GA_Anbi_L4_Perfect、
+	// 分支技 GA_Anbi_Branch_Normal / GA_Anbi_Skill（右键，按能量二选一）、
 	// 闪避、弹刀、连携技、特殊技（含强化）、终结技、支援突击；
 	// 旧 UZCComboAttackAbility / 阶段一测试技能保留在工程里，但不再授予
 	DefaultAbilities.Add(UGA_Anbi_NormalAttack::StaticClass());
 	DefaultAbilities.Add(UGA_Anbi_L3_Perfect::StaticClass());
 	DefaultAbilities.Add(UGA_Anbi_L4_Perfect::StaticClass());
+	DefaultAbilities.Add(UGA_Anbi_Branch_Normal::StaticClass());
+	DefaultAbilities.Add(UGA_Anbi_Skill::StaticClass());
 	DefaultAbilities.Add(UZCDodgeAbility::StaticClass());
 	DefaultAbilities.Add(UZCParryAbility::StaticClass());
 	DefaultAbilities.Add(UZCChainAttackAbility::StaticClass());
@@ -358,7 +364,7 @@ void AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
 void AZCPlayerCharacter::CreateRuntimeInputAssets()
 {
 	if (MoveAction || LookAction || JumpAction || AttackAction || DodgeAction || ParryAction || SpecialAction || UltimateAction
-		|| TeamSwitchNextAction || TeamSwitchSlot1Action || TeamSwitchSlot2Action || TeamSwitchSlot3Action)
+		|| BranchSkillAction || TeamSwitchNextAction || TeamSwitchSlot1Action || TeamSwitchSlot2Action || TeamSwitchSlot3Action)
 	{
 		return;
 	}
@@ -386,6 +392,9 @@ void AZCPlayerCharacter::CreateRuntimeInputAssets()
 
 	UltimateAction = NewObject<UInputAction>(this, TEXT("IA_Ultimate"));
 	UltimateAction->ValueType = EInputActionValueType::Boolean;
+
+	BranchSkillAction = NewObject<UInputAction>(this, TEXT("IA_BranchSkill"));
+	BranchSkillAction->ValueType = EInputActionValueType::Boolean;
 
 	TeamSwitchNextAction = NewObject<UInputAction>(this, TEXT("IA_TeamSwitchNext"));
 	TeamSwitchNextAction->ValueType = EInputActionValueType::Boolean;
@@ -440,6 +449,8 @@ void AZCPlayerCharacter::CreateRuntimeInputAssets()
 	DefaultMappingContext->MapKey(ParryAction, EKeys::Q);
 	DefaultMappingContext->MapKey(SpecialAction, EKeys::E);
 	DefaultMappingContext->MapKey(UltimateAction, EKeys::R);
+	// 分支技：鼠标右键
+	DefaultMappingContext->MapKey(BranchSkillAction, EKeys::RightMouseButton);
 
 	// —— 科技树/换人（阶段五）——
 	DefaultMappingContext->MapKey(TeamSwitchNextAction, EKeys::Tab);
@@ -447,7 +458,7 @@ void AZCPlayerCharacter::CreateRuntimeInputAssets()
 	DefaultMappingContext->MapKey(TeamSwitchSlot2Action, EKeys::Two);
 	DefaultMappingContext->MapKey(TeamSwitchSlot3Action, EKeys::Three);
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已生成运行时输入资产（WASD / 鼠标 / 空格 / 左键 / 左Shift / Q 弹刀 / E 特殊技 / R 终结技 / Tab·1·2·3 换人）"));
+	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已生成运行时输入资产（WASD / 鼠标 / 空格 / 左键 / 左Shift / Q 弹刀 / E 特殊技 / R 终结技 / 右键 分支技 / Tab·1·2·3 换人）"));
 }
 
 void AZCPlayerCharacter::AddDefaultMappingContext()
@@ -547,6 +558,10 @@ void AZCPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	if (UltimateAction)
 	{
 		EnhancedInput->BindAction(UltimateAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_UltimateStarted);
+	}
+	if (BranchSkillAction)
+	{
+		EnhancedInput->BindAction(BranchSkillAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_BranchSkillStarted);
 	}
 	if (TeamSwitchNextAction)
 	{
@@ -819,6 +834,40 @@ void AZCPlayerCharacter::Input_UltimateStarted(const FInputActionValue& Value)
 	}
 
 	ASC->TryActivateAbilityByClassSafe(UZCUltimateAbility::StaticClass());
+}
+
+void AZCPlayerCharacter::Input_BranchSkillStarted(const FInputActionValue& Value)
+{
+	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
+	if (!ASC || !CombatComponent)
+	{
+		return;
+	}
+
+	// 按当前能量选择形态：不足 → GA_Anbi_Branch_Normal（AMT_Skill_Normal）；
+	// 足够 → GA_Anbi_Skill（AMT_Skill_Perfect，技能内消耗能量）
+	const UZCAttributeSet* Attributes = CombatComponent->GetOwnerAttributeSet();
+	const float Energy = Attributes ? Attributes->GetEnergy() : 0.0f;
+	const UZCCharacterDataAsset* Data = ResolveCharacterData();
+	const float EnergyCost = Data ? Data->BranchSkill.EnergyCost : 40.0f;
+
+	const bool bPerfect = UGA_Anbi_BranchSkillAbility::ShouldUsePerfectSkillForm(Energy, EnergyCost);
+	TSubclassOf<UGA_Anbi_NormalAttack> SkillClass;
+	if (bPerfect)
+	{
+		SkillClass = UGA_Anbi_Skill::StaticClass();
+	}
+	else
+	{
+		SkillClass = UGA_Anbi_Branch_Normal::StaticClass();
+	}
+
+	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 右键 -> 分支技（能量 %.0f / 门槛 %.0f → %s）"),
+		Energy, EnergyCost,
+		bPerfect ? TEXT("GA_Anbi_Skill（AMT_Skill_Perfect）") : TEXT("GA_Anbi_Branch_Normal（AMT_Skill_Normal）"));
+
+	// 不打断普攻攻击序列（排队到攻击序列播完）；普攻收招中立即打断并释放；空闲直接释放
+	UGA_Anbi_NormalAttack::RequestBranchSkill(this, SkillClass);
 }
 
 void AZCPlayerCharacter::ZCDebugFillResources()

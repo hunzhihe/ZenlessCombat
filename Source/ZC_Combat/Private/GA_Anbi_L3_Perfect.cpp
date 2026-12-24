@@ -144,6 +144,12 @@ void UGA_Anbi_L3_Perfect::AdvanceToNextSegment()
 		return;
 	}
 
+	// 普攻 L3 攻击序列期间排队了右键分支技：衔接点优先释放分支技（不打断攻击序列，忽略普攻收招/完美变招）
+	if (TryExecutePendingBranchSkill())
+	{
+		return;
+	}
+
 	if (bBufferedPerfectInput)
 	{
 		// 完美输入：不触发正常普攻 L4，切到 GA_Anbi_L4_Perfect

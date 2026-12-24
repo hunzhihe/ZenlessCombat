@@ -140,6 +140,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ZC|Anbi|Combo")
 	bool HasBufferedAttackInput() const { return bBufferedAttackInput; }
 
+	/** 是否普攻分支技 GA（GA_Anbi_Branch_Normal / GA_Anbi_Skill）；用于右键分支技防重入等判断 */
+	virtual bool IsBranchSkillAbility() const { return false; }
+
+	/**
+	 * 普攻分支技请求（右键触发）：
+	 *   - 当前有普攻/变招/分支技 GA 激活：
+	 *       · 若已是分支技 → 忽略；
+	 *       · 若处于普攻攻击序列 → 排队，等攻击序列播完（衔接点）立即释放分支技，不打断攻击序列；
+	 *       · 若处于普攻收招序列 → 立即结束普攻并切换到分支技（打断收招）
+	 *   - 当前没有普攻类 GA 激活：直接激活分支技
+	 * 返回是否受理（排队/切换/激活成功）。
+	 */
+	static bool RequestBranchSkill(AActor* Owner, TSubclassOf<UGA_Anbi_NormalAttack> SkillAbilityClass);
+
 	// ---------------- 纯逻辑（自动化测试/日志用） ----------------
 	/**
 	 * 解析攻击片段的实际起止范围（秒，蒙太奇时间）：
@@ -234,6 +248,15 @@ protected:
 	/** 把完美变招段配置映射为单段普攻配置（Segments 重置为 1 段；供 L3_Perfect / L4_Perfect 复用） */
 	void ApplyPerfectSegmentConfig(const FZCPerfectAttackSegmentData& PerfectSegment);
 
+	/** 把一份普攻段配置直接设为唯一段（Segments 重置为 1 段；供分支技等单段 GA 复用） */
+	void ApplySingleSegmentConfig(const FZCNormalAttackSegmentData& Segment);
+
+	/** 是否有排队的右键分支技请求（普攻攻击序列播完后执行） */
+	bool TryExecutePendingBranchSkill();
+
+	/** 清空排队的分支技请求（结束后/异常时） */
+	void ClearPendingBranchSkill();
+
 	/**
 	 * 将当前段蒙太奇按衔接混合时长混出并结束本 GA，下一帧在角色上激活目标技能并指定起始段。
 	 * 用于正常连段与完美变招 GA 之间的跨技能切换（如 L3_Perfect → L4_Perfect、L3_Perfect → 正常 L4）
@@ -297,6 +320,12 @@ private:
 
 	/** 是否正在跨 GA 切换（用于 EndAbility 日志区分“衔接变招”） */
 	bool bHandoffTransition = false;
+
+	/** 是否排队了右键分支技请求（当前普攻攻击序列播完后执行） */
+	bool bPendingBranchSkillRequested = false;
+
+	/** 排队的分支技技能类（GA_Anbi_Branch_Normal / GA_Anbi_Skill） */
+	TSubclassOf<UGA_Anbi_NormalAttack> PendingBranchSkillClass;
 
 protected:
 	/** 当前段正在播放/混出的蒙太奇 */

@@ -39,6 +39,12 @@ void UGA_Anbi_L4_Perfect::AdvanceToNextSegment()
 		return;
 	}
 
+	// 普攻 L4 攻击序列期间排队了右键分支技：衔接点优先释放分支技（忽略普攻收招）
+	if (TryExecutePendingBranchSkill())
+	{
+		return;
+	}
+
 	// 完美 L4 的攻击片段末尾衔接：按普攻循环规则接回正常普攻第 1 段（GA_Anbi_NormalAttack L1）
 	UE_LOG(LogZCCombat, Log,
 		TEXT("[Anbi完美变招] %s 攻击片段末尾（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：按缓存输入衔接回普攻第 1 段（以 %.2fs 混合切回 GA_Anbi_NormalAttack）"),

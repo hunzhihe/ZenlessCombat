@@ -392,6 +392,43 @@ struct ZC_COMBAT_API FZCNormalAttackComboData
 	float PerfectInputWindow = 0.5f;
 };
 
+// ---------------- 普攻分支技（右键：普通分支 / 完美技能） ----------------
+/**
+ * 普攻分支技配置（两种表现形式，按能量选择）：
+ *   - 能量不足 → GA_Anbi_Branch_Normal（普通分支，默认播放 AMT_Skill_Normal）
+ *   - 能量足够 → GA_Anbi_Skill（完美技能，默认播放 AMT_Skill_Perfect；释放时消耗 EnergyCost）
+ * 攻击片段（[AttackPhaseStartTime, AttackPhaseEndTime]）结束后为收招式序列：
+ *   - 无后续输入（普攻 / 移动）→ 完整播放整个蒙太奇
+ *   - 有后续输入 → 跳过/打断收招部分（普攻输入接回普通普攻第 1 段，移动输入结束技能交还移动）
+ */
+USTRUCT(BlueprintType)
+struct ZC_COMBAT_API FZCSkillBranchData
+{
+	GENERATED_BODY()
+
+	FZCSkillBranchData();
+
+	/** 完美技能能量门槛与消耗：能量 ≥ 本值释放 GA_Anbi_Skill（并消耗该值），不足则释放 GA_Anbi_Branch_Normal */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "能量", meta = (ClampMin = "0.0"))
+	float EnergyCost = 40.0f;
+
+	/** 普通分支段配置（GA_Anbi_Branch_Normal；默认 AMT_Skill_Normal，攻击片段 0~1.0s，1s 后为合并的收招） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "普通分支", meta = (ShowOnlyInnerProperties))
+	FZCNormalAttackSegmentData BranchNormalSegment;
+
+	/** 完美技能段配置（GA_Anbi_Skill；默认 AMT_Skill_Perfect，攻击片段终止 0=自动取第一段动画序列结束） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "完美技能", meta = (ShowOnlyInnerProperties))
+	FZCNormalAttackSegmentData PerfectSkillSegment;
+
+	/** 切到分支技 / 接回普攻 / 被打断时的混合时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "混合", meta = (ClampMin = "0.0"))
+	float TransitionBlendTime = 0.10f;
+
+	/** 技能被取消/结束时混出时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "混合", meta = (ClampMin = "0.0"))
+	float CancelBlendOutTime = 0.10f;
+};
+
 /**
  * 玩家角色数据资产（统一配置入口，详见文件顶部说明）。
  */
@@ -448,4 +485,8 @@ public:
 	/** 支援突击配置 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
 	FZCAssistAttackConfig AssistAttack;
+
+	/** 普攻分支技（右键：能量不足 GA_Anbi_Branch_Normal，能量足够 GA_Anbi_Skill） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
+	FZCSkillBranchData BranchSkill;
 };
