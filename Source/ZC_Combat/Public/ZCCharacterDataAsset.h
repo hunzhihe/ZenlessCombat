@@ -448,7 +448,7 @@ struct ZC_COMBAT_API FZCSkillBranchData
  * 冲刺攻击与闪避反击共用的单段段配置：
  *   - 触发：闪避反击窗口内按左键（DodgeCounter），或奔跑状态（State.Running）下第一次按左键（DashAttack）
  *   - 默认蒙太奇 AMT_RushAttack：第一条动画序列前 1.0s 为攻击片段，之后为收招
- *   - 后续普攻输入 → 攻击片段末尾忽略收招，切回普通普攻第 1 段；无输入 → 完整播完
+ *   - 后续普攻输入 → 攻击片段末尾忽略收招，切回普通普攻第 2 段（L2）；无输入 → 完整播完
  */
 USTRUCT(BlueprintType)
 struct ZC_COMBAT_API FZCRushAttackData

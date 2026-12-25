@@ -145,6 +145,9 @@ bool FZCAnbiRushUltRulesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("槽位 ChainAttack → 不走 RushAttack"), UGA_Anbi_RushAttack::IsRushAttackSlot(EZCAttackInputSlot::ChainAttack));
 	TestFalse(TEXT("槽位 AssistFollowUp → 不走 RushAttack"), UGA_Anbi_RushAttack::IsRushAttackSlot(EZCAttackInputSlot::AssistFollowUp));
 
+	// 冲刺攻击/闪避反击后续左键统一衔接到普通普攻第 2 段（L2，索引 1）
+	TestEqual(TEXT("RushAttack 后续普攻起始段索引为 1（L2）"), UGA_Anbi_RushAttack::GetFollowUpStartSegmentIndex(), 1);
+
 	// ---------- 槽位优先级：闪反/冲刺的触发条件 ----------
 	TestEqual(TEXT("闪避反击窗口开启 → DodgeCounter"),
 		ZCResolveAttackInputSlot(false, false, true, false, true), EZCAttackInputSlot::DodgeCounter);

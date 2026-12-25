@@ -41,12 +41,12 @@ void UGA_Anbi_RushAttack::AdvanceToNextSegment()
 		return;
 	}
 
-	// 冲刺攻击/闪避反击攻击片段末尾检测到后续左键输入：跳过收招，接普通普攻第 1 段
+	// 冲刺攻击/闪避反击攻击片段末尾检测到后续左键输入：跳过收招，接普通普攻第 2 段（L2，索引 1）
 	UE_LOG(LogZCCombat, Log,
-		TEXT("[冲刺攻击] %s 攻击片段末尾（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：检测到后续普攻输入，忽略收招 → 切回普通普攻第 1 段（%.2fs 混合）"),
+		TEXT("[冲刺攻击] %s 攻击片段末尾（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：检测到后续普攻输入，忽略收招 → 切回普通普攻第 2 段（L2，%.2fs 混合）"),
 		*GetName(), GetCurrentMontagePosition(), ActiveAttackPhaseStartTime, ActiveAttackPhaseEndTime, ComboTransitionBlendTime);
 	bIsAdvancing = true;
-	HandOffToAbility(UGA_Anbi_NormalAttack::StaticClass(), 0);
+	HandOffToAbility(UGA_Anbi_NormalAttack::StaticClass(), GetFollowUpStartSegmentIndex());
 }
 
 void UGA_Anbi_RushAttack::RestartFromFirstSegment(float CurrentPosition)
@@ -56,10 +56,10 @@ void UGA_Anbi_RushAttack::RestartFromFirstSegment(float CurrentPosition)
 		return;
 	}
 
-	// 收招序列中按左键：忽略剩余收招，接回普通普攻第 1 段
+	// 收招序列中按左键：忽略剩余收招，接回普通普攻第 2 段（L2，索引 1）
 	UE_LOG(LogZCCombat, Log,
-		TEXT("[冲刺攻击] %s 收招序列中按下攻击键（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：忽略剩余收招，切回普通普攻第 1 段"),
+		TEXT("[冲刺攻击] %s 收招序列中按下攻击键（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：忽略剩余收招，切回普通普攻第 2 段（L2）"),
 		*GetName(), CurrentPosition, ActiveAttackPhaseStartTime, ActiveAttackPhaseEndTime);
 	bIsAdvancing = true;
-	HandOffToAbility(UGA_Anbi_NormalAttack::StaticClass(), 0);
+	HandOffToAbility(UGA_Anbi_NormalAttack::StaticClass(), GetFollowUpStartSegmentIndex());
 }

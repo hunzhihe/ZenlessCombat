@@ -20,8 +20,8 @@ class UAnimMontage;
  * 默认蒙太奇：AMT_RushAttack（单条动画序列 3.367s；前 1.0s 为攻击片段，之后为收招，AttackPhaseEndTime=1.0 可调）。
  * 复用 UGA_Anbi_NormalAttack 的单段规则（攻击片段起止、缓存窗口比例、攻击倍率、移动输入忽略/取消收招、取消链）；
  * 区别仅在于段推进：
- *   - 攻击片段内缓存左键输入 → 攻击序列播完忽略收招，切回普通普攻第 1 段（GA_Anbi_NormalAttack，索引 0）
- *   - 收招序列中按左键 → 同样忽略剩余收招，切回普通普攻第 1 段
+ *   - 攻击片段内缓存左键输入 → 攻击序列播完忽略收招，接普通普攻第 2 段（GA_Anbi_NormalAttack，索引 1 = L2）
+ *   - 收招序列中按左键 → 同样忽略剩余收招，切回普通普攻第 2 段（L2）
  *   - 无后续输入 → 完整播完整个蒙太奇（攻击 + 收招）后结束
  *   - 移动输入 → 攻击片段末尾跳过收招结束；收招中检测到则立即取消收招结束
  * 配置来源：UZCCharacterDataAsset::RushAttack.RushSegment（以及 NormalAttack 的混合时长）。
@@ -40,10 +40,13 @@ public:
 	/** 纯逻辑：解析出的输入槽位是否应进入冲刺攻击 / 闪避反击 GA */
 	static bool IsRushAttackSlot(EZCAttackInputSlot Slot);
 
+	/** 衔接后续普攻输入的起始段索引（1 = 普通普攻第 2 段 L2；攻击片段末尾与收招中按左键均切到此段） */
+	static int32 GetFollowUpStartSegmentIndex() { return 1; }
+
 protected:
-	/** 攻击片段末尾有后续普攻输入 → 忽略收招，切回普通普攻第 1 段 */
+	/** 攻击片段末尾有后续普攻输入 → 忽略收招，切回普通普攻第 2 段（L2） */
 	virtual void AdvanceToNextSegment() override;
 
-	/** 收招序列中按左键 → 忽略剩余收招，切回普通普攻第 1 段 */
+	/** 收招序列中按左键 → 忽略剩余收招，切回普通普攻第 2 段（L2） */
 	virtual void RestartFromFirstSegment(float CurrentPosition) override;
 };
