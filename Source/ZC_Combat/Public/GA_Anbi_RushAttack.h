@@ -13,7 +13,11 @@ class UAnimMontage;
  * GA_Anbi_RushAttack：Anbi 冲刺攻击 / 闪避反击（单段普攻类 GA）。
  *
  * 触发（左键由输入槽位决定）：
- *   - 闪避反击（槽位 DodgeCounter）：完美闪避后闪避反击窗口内按左键（消耗窗口）
+ *   - 闪避反击（槽位 DodgeCounter）：按下闪避键起手即无条件开启反击输入缓存窗口
+ *     （Dodge.DodgeCounterInputWindow，默认 0.55s；无论是否挡下攻击 / 是否完美闪避都开窗）；
+ *     窗口内按左键即可触发本 GA（成功激活后消耗窗口）；完美闪避命中时窗口按 1.2s 重开/延长。
+ *     起手会立即无混出地停止仍在播放的闪避技能（清无敌/完美窗口/闪避蒙太奇），
+ *     前冲位移完全由 AMT_RushAttack 根运动提供（混入时长 0，不被混合权重衰减）
  *   - 冲刺攻击（槽位 DashAttack）：角色处于奔跑状态（ASC 持有 State.Running，由动画实例在连续移动满阈值后挂上）
  *     时从非攻击状态按下的第一次攻击
  *
@@ -83,6 +87,12 @@ protected:
 private:
 	/** 挂上/移除攻击期间“忽略移动输入”的松标签（State.RushAttacking） */
 	void ApplyRushAttackTag(bool bEnable);
+
+	/**
+	 * 若闪避技能仍在激活（普通闪避起手窗口内 / 完美闪避后反击），立即以 0 混出停止它：
+	 * 停闪避蒙太奇、清无敌与完美窗口、清计时器，避免闪避残余根运动叠加并污染 AMT_RushAttack 前冲
+	 */
+	void StopActiveDodgeAbility();
 
 	/** 本次冲刺起点（仅用于日志输出实际根位移） */
 	FVector RushStartLocation = FVector::ZeroVector;

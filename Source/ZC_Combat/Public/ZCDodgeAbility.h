@@ -39,6 +39,12 @@ public:
 	/** 应用角色数据资产中的闪避配置段（动画、时序、混合） */
 	virtual void ApplyCharacterData(const UZCCharacterDataAsset& Data) override;
 
+	/**
+	 * 闪避反击起手时由 UGA_Anbi_RushAttack 调用：立即无混出地停止闪避（停闪避蒙太奇、清无敌/完美窗口/计时），
+	 * 避免闪避的残余根运动与闪避动画和冲刺攻击蒙太奇叠加（闪避反击的前冲位移由 AMT_RushAttack 根运动完整提供）。
+	 */
+	void StopForDodgeCounter();
+
 protected:
 	/** 把一份闪避配置写入技能字段（构造时用默认配置，运行时用数据资产） */
 	void ApplyConfig(const FZCDodgeAbilityConfig& Config);
@@ -95,6 +101,14 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.0"))
 	float PerfectDodgeWindow = 0.30f;
 
+	/**
+	 * 闪避反击输入缓存窗口（秒，从按下闪避起手开始计）：
+	 * 按下闪避键即无条件开启（无论是否挡下攻击 / 是否完美闪避），窗口内按左键打出 GA_Anbi_RushAttack；
+	 * 完美闪避命中时按 Combat.DodgeCounterWindowDuration（默认 1.2s）重开/延长
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.0"))
+	float DodgeCounterInputWindow = 0.55f;
+
 	/** 闪避动画混入时间（秒） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.0"))
 	float BlendInTime = 0.05f;
@@ -104,8 +118,8 @@ protected:
 	float BlendOutTime = 0.18f;
 
 private:
-	/** 技能结束/取消时把闪避蒙太奇停掉 */
-	void StopDodgeMontage();
+	/** 技能结束/取消时把闪避蒙太奇停掉（OutBlendTime=0 立即停，用于闪避反击接管） */
+	void StopDodgeMontage(float OutBlendTime);
 
 	/** 当前正在播的闪避动态蒙太奇（结束时要精确停它） */
 	UPROPERTY(Transient)
@@ -120,4 +134,7 @@ private:
 
 	/** 是否已挂上完美闪避窗口标签 */
 	bool bPerfectWindowApplied = false;
+
+	/** 下次 EndAbility 停闪避蒙太奇时不混出（StopForDodgeCounter 接管时置位） */
+	bool bZeroBlendOutOnEnd = false;
 };

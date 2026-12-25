@@ -798,16 +798,8 @@ void UZCCombatComponent::NotifyAttackDodgedByIFrame(AActor* Attacker)
 		// 消耗完美窗口：一次闪避只触发一次完美闪避
 		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_PerfectDodgeWindow);
 
-		// 开启闪避反击窗口（留给 Dodge Counter 技能判定）
-		if (DodgeCounterWindowDuration > 0.0f)
-		{
-			ASC->AddLooseGameplayTag(ZCGameplayTags::State_DodgeCounterWindow);
-			GetWorld()->GetTimerManager().SetTimer(
-				DodgeCounterWindowTimerHandle,
-				FTimerDelegate::CreateUObject(this, &UZCCombatComponent::ClearDodgeCounterWindow),
-				DodgeCounterWindowDuration,
-				false);
-		}
+		// 完美闪避：按反击窗口时长重开/延长闪避反击窗口（覆盖起手时无条件开启的短缓存窗口）
+		OpenDodgeCounterWindow(DodgeCounterWindowDuration);
 
 		UE_LOG(LogZCCombat, Log, TEXT("[完美闪避] %s 在完美窗口中闪开了 %s 的攻击（反击窗口 %.2fs）"),
 			*Owner->GetName(),
@@ -824,11 +816,47 @@ void UZCCombatComponent::NotifyAttackDodgedByIFrame(AActor* Attacker)
 	}
 }
 
+void UZCCombatComponent::OpenDodgeCounterWindow(float Duration)
+{
+	if (Duration <= 0.0f)
+	{
+		return;
+	}
+
+	UZCAbilitySystemComponent* ASC = GetOwnerASC();
+	if (!ASC)
+	{
+		return;
+	}
+
+	ASC->AddLooseGameplayTag(ZCGameplayTags::State_DodgeCounterWindow);
+
+	if (UWorld* World = GetWorld())
+	{
+		FTimerManager& TimerManager = World->GetTimerManager();
+		TimerManager.ClearTimer(DodgeCounterWindowTimerHandle);
+		TimerManager.SetTimer(
+			DodgeCounterWindowTimerHandle,
+			FTimerDelegate::CreateUObject(this, &UZCCombatComponent::ClearDodgeCounterWindow),
+			Duration,
+			false);
+	}
+}
+
+void UZCCombatComponent::CloseDodgeCounterWindow()
+{
+	ClearDodgeCounterWindow();
+}
+
 void UZCCombatComponent::ClearDodgeCounterWindow()
 {
 	if (UZCAbilitySystemComponent* ASC = GetOwnerASC())
 	{
 		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_DodgeCounterWindow);
+	}
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(DodgeCounterWindowTimerHandle);
 	}
 }
 
@@ -847,12 +875,8 @@ bool UZCCombatComponent::ConsumeDodgeCounterWindow()
 		return false;
 	}
 
-	// 一次完美闪避只能换来一次闪避反击
-	ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_DodgeCounterWindow);
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(DodgeCounterWindowTimerHandle);
-	}
+	// 一次闪避只能换来一次闪避反击（无论普通闪避输入窗口还是完美闪避延长窗口）
+	ClearDodgeCounterWindow();
 	return true;
 }
 

@@ -49,6 +49,16 @@ struct ZC_COMBAT_API FZCDodgeAbilityConfig
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "时序", meta = (ClampMin = "0.0"))
 	float PerfectDodgeWindow = 0.30f;
 
+	/**
+	 * 闪避反击输入缓存窗口（秒，从按下闪避起手开始计）。
+	 * 只要按下闪避键就无条件开启（无论本次闪避是否挡下攻击/是否完美闪避）：
+	 * 窗口内按左键即进入 DodgeCounter 槽位触发 GA_Anbi_RushAttack（闪避反击），消耗本窗口。
+	 * 若期间触发完美闪避，兜底按 Combat.DodgeCounterWindowDuration（默认 1.2s）重开/延长。
+	 * 默认 0.55s 覆盖后闪全程（0.55s），前闪（0.4s）结束后仍留一点输入缓冲。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "时序", meta = (ClampMin = "0.0"))
+	float DodgeCounterInputWindow = 0.55f;
+
 	/** 动画混入时间（秒） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "混合", meta = (ClampMin = "0.0"))
 	float BlendInTime = 0.05f;

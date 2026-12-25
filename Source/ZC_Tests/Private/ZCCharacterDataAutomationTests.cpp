@@ -137,6 +137,7 @@ bool FZCCharacterDataDefaultsTest::RunTest(const FString& Parameters)
 	// ---------- 各技能配置段 ----------
 	TestEqual(TEXT("闪避无敌帧 0.35"), Data->Dodge.IFrameDuration, 0.35f);
 	TestEqual(TEXT("闪避完美窗口 0.30"), Data->Dodge.PerfectDodgeWindow, 0.30f);
+	TestEqual(TEXT("闪避反击输入缓存窗口默认 0.55（按下闪避即开，不依赖完美闪避）"), Data->Dodge.DodgeCounterInputWindow, 0.55f);
 	TestTrue(TEXT("闪避后撤动画指向 Evade_Back"), Data->Dodge.BackEvadeAnimation.ToString().Contains(TEXT("Evade_Back")));
 	TestTrue(TEXT("闪避前冲动画指向 Evade_Front"), Data->Dodge.FrontEvadeAnimation.ToString().Contains(TEXT("Evade_Front")));
 
@@ -192,6 +193,7 @@ bool FZCCharacterDataApplyToAbilitiesTest::RunTest(const FString& Parameters)
 	// 构造一份改动过的数据资产（不落盘，仅测试用）
 	UZCCharacterDataAsset* Custom = NewObject<UZCCharacterDataAsset>();
 	Custom->Dodge.FrontDodgeDuration = 0.77f;
+	Custom->Dodge.DodgeCounterInputWindow = 0.85f;
 	Custom->Dodge.BackEvadeAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Test/Evade_Custom.Evade_Custom")));
 	Custom->Parry.ParryWindow = 0.55f;
 	Custom->ChainAttack.ChainDecibelGain = 450.0f;
@@ -214,10 +216,16 @@ bool FZCCharacterDataApplyToAbilitiesTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("闪避 BackEvadeAnimation 可读"), GetDataSoftPathProp(Dodge, TEXT("BackEvadeAnimation"), BackPath));
 		TestTrue(TEXT("闪避动画已从数据资产下发（Evade_Custom）"), BackPath.Contains(TEXT("Evade_Custom")));
 
+		float CounterInputWindow = 0.0f;
+		TestTrue(TEXT("闪避 DodgeCounterInputWindow 可读"), GetDataFloatProp(Dodge, TEXT("DodgeCounterInputWindow"), CounterInputWindow));
+		TestEqual(TEXT("闪避反击输入缓存窗口已从数据资产下发（0.85）"), CounterInputWindow, 0.85f);
+
 		// 用默认数据再覆盖一次：应恢复内置默认值
 		Dodge->ApplyCharacterData(*GetDefault<UZCCharacterDataAsset>());
 		GetDataFloatProp(Dodge, TEXT("FrontDodgeDuration"), FrontDodge);
 		TestEqual(TEXT("默认数据恢复闪避前闪时长 0.4"), FrontDodge, 0.4f);
+		GetDataFloatProp(Dodge, TEXT("DodgeCounterInputWindow"), CounterInputWindow);
+		TestEqual(TEXT("默认数据恢复闪避反击输入缓存窗口 0.55"), CounterInputWindow, 0.55f);
 	}
 
 	// ---------- 弹刀 ----------

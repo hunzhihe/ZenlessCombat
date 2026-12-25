@@ -13,6 +13,7 @@
 #include "ZCAbilitySystemComponent.h"
 #include "ZCAbilityConfigs.h"
 #include "ZCCharacterDataAsset.h"
+#include "ZCCombatComponent.h"
 #include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 
@@ -45,6 +46,7 @@ void UZCDodgeAbility::ApplyConfig(const FZCDodgeAbilityConfig& Config)
 	BackDodgeDuration = Config.BackDodgeDuration;
 	IFrameDuration = Config.IFrameDuration;
 	PerfectDodgeWindow = Config.PerfectDodgeWindow;
+	DodgeCounterInputWindow = Config.DodgeCounterInputWindow;
 	BlendInTime = Config.BlendInTime;
 	BlendOutTime = Config.BlendOutTime;
 }
@@ -139,6 +141,17 @@ void UZCDodgeAbility::ActivateAbility(
 			false);
 	}
 
+	// 闪避反击输入缓存窗口：按下闪避键即无条件开启（无论是否挡下攻击、是否完美闪避）。
+	// 窗口内按左键 → 槽位 DodgeCounter → GA_Anbi_RushAttack（闪避反击），成功激活后消耗窗口；
+	// 若期间触发完美闪避，UZCCombatComponent::NotifyAttackDodgedByIFrame 会按 DodgeCounterWindowDuration 重开/延长
+	if (DodgeCounterInputWindow > 0.0f)
+	{
+		if (UZCCombatComponent* CombatComponent = Avatar->FindComponentByClass<UZCCombatComponent>())
+		{
+			CombatComponent->OpenDodgeCounterWindow(DodgeCounterInputWindow);
+		}
+	}
+
 	// 有效位移段结束就结束技能（动画后面的长收招尾不占操作）
 	GetWorld()->GetTimerManager().SetTimer(
 		DodgeEndTimerHandle,
@@ -146,12 +159,13 @@ void UZCDodgeAbility::ActivateAbility(
 		FMath::Max(DodgeDuration, 0.05f),
 		false);
 
-	UE_LOG(LogZCCombat, Log, TEXT("[闪避] %s：动画=%s，持续=%.2fs，无敌=%.2fs，完美窗口=%.2fs，取消攻击技能"),
+	UE_LOG(LogZCCombat, Log, TEXT("[闪避] %s：动画=%s，持续=%.2fs，无敌=%.2fs，完美窗口=%.2fs，反击输入窗口=%.2fs，取消攻击技能"),
 		bHasMoveInput ? TEXT("前闪") : TEXT("后闪"),
 		DodgeAnimation ? *DodgeAnimation->GetName() : TEXT("无"),
 		DodgeDuration,
 		IFrameDuration,
-		PerfectDodgeWindow);
+		PerfectDodgeWindow,
+		DodgeCounterInputWindow);
 }
 
 void UZCDodgeAbility::FinishDodge()
@@ -190,7 +204,7 @@ void UZCDodgeAbility::ClearPerfectWindow()
 	bPerfectWindowApplied = false;
 }
 
-void UZCDodgeAbility::StopDodgeMontage()
+void UZCDodgeAbility::StopDodgeMontage(float OutBlendTime)
 {
 	if (!ActiveDodgeMontage)
 	{
@@ -205,13 +219,25 @@ void UZCDodgeAbility::StopDodgeMontage()
 			{
 				if (AnimInstance->Montage_IsPlaying(ActiveDodgeMontage))
 				{
-					AnimInstance->Montage_Stop(BlendOutTime, ActiveDodgeMontage);
+					AnimInstance->Montage_Stop(FMath::Max(OutBlendTime, 0.0f), ActiveDodgeMontage);
 				}
 			}
 		}
 	}
 
 	ActiveDodgeMontage = nullptr;
+}
+
+void UZCDodgeAbility::StopForDodgeCounter()
+{
+	if (!IsActive())
+	{
+		return;
+	}
+
+	// 闪避反击接管：闪避动画以 0 混出立即停止，不残留根运动；随后 EndAbility 统一清理无敌/完美窗口/计时器
+	bZeroBlendOutOnEnd = true;
+	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
 }
 
 void UZCDodgeAbility::EndAbility(
@@ -232,8 +258,10 @@ void UZCDodgeAbility::EndAbility(
 	ClearInvincible();
 	ClearPerfectWindow();
 
-	// 停掉仍在播的闪避动画（正常结束时它还有长收招尾没播完）
-	StopDodgeMontage();
+	// 停掉仍在播的闪避动画（正常结束时它还有长收招尾没播完）；
+	// 闪避反击接管时用 0 混出立即停止，避免残余根运动叠加到 AMT_RushAttack 上
+	StopDodgeMontage(bZeroBlendOutOnEnd ? 0.0f : BlendOutTime);
+	bZeroBlendOutOnEnd = false;
 
 	UE_LOG(LogZCCombat, Log, TEXT("[闪避] 结束（%s）"), bWasCancelled ? TEXT("被取消") : TEXT("正常"));
 

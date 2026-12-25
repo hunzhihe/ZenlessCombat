@@ -639,11 +639,12 @@ void AZCPlayerCharacter::HandleHitReceived(const FZCDamageInfo& DamageInfo, cons
 		UE_LOG(LogZCCharacter, Log, TEXT("[受击] %s 的连招被打断"), *GetName());
 	}
 
-	// 受击硬直打断未使用的连携 QTE / 支援追击窗口，避免窗口残留
+	// 受击硬直打断未使用的连携 QTE / 支援追击 / 闪避反击窗口，避免窗口残留
 	if (CombatComponent)
 	{
 		CombatComponent->CloseChainAttackWindow();
 		CombatComponent->CloseAssistFollowUpWindow();
+		CombatComponent->CloseDodgeCounterWindow();
 	}
 
 	Super::HandleHitReceived(DamageInfo, HitDirection);

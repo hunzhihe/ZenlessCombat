@@ -93,9 +93,22 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
 	void NotifyAttackDodgedByIFrame(AActor* Attacker);
 
-	/** 当前是否处于闪避反击窗口（完美闪避成功后短暂开启） */
+	/** 当前是否处于闪避反击窗口（闪避起手无条件开启的输入缓存窗口，或完美闪避后的延长窗口） */
 	UFUNCTION(BlueprintPure, Category = "ZC|Combat")
 	bool IsDodgeCounterWindowOpen() const;
+
+	/**
+	 * 开启 / 刷新闪避反击窗口（秒）：
+	 *   - 闪避技能起手时无条件开启（Dodge.DodgeCounterInputWindow，默认 0.55s）；
+	 *   - 完美闪避命中时按 DodgeCounterWindowDuration（默认 1.2s）重开/延长。
+	 * 重复调用会重置计时；Duration <= 0 不开启。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
+	void OpenDodgeCounterWindow(float Duration);
+
+	/** 立即关闭闪避反击窗口（受击等硬状态清理） */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
+	void CloseDodgeCounterWindow();
 
 	/**
 	 * 消耗闪避反击窗口：在窗口内则移除标签、停掉计时并返回 true。
@@ -434,7 +447,7 @@ protected:
 	/** 是否已就"找不到武器骨骼"告警过（避免每帧刷屏） */
 	bool bWarnedMissingWeaponSocket = false;
 
-	/** 清除闪避反击窗口标签（计时到点） */
+	/** 清除闪避反击窗口标签与计时（计时到点 / 受击关闭） */
 	void ClearDodgeCounterWindow();
 
 	FTimerHandle DodgeCounterWindowTimerHandle;

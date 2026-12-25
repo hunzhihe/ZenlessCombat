@@ -5,7 +5,9 @@
 #include "AbilitySystemComponent.h"
 #include "Animation/AnimMontage.h"
 #include "GameFramework/Character.h"
+#include "ZCAbilitySystemComponent.h"
 #include "ZCCharacterDataAsset.h"
+#include "ZCDodgeAbility.h"
 #include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 
@@ -60,6 +62,38 @@ void UGA_Anbi_RushAttack::ApplyRushAttackTag(bool bEnable)
 	}
 }
 
+void UGA_Anbi_RushAttack::StopActiveDodgeAbility()
+{
+	UZCAbilitySystemComponent* ASC = Cast<UZCAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo());
+	if (!ASC)
+	{
+		return;
+	}
+
+	// 闪避可能在激活列表中：普通闪避起手窗口内反击、完美闪避后反击均在闪避动作未结束时进入本 GA
+	for (FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
+	{
+		if (!Spec.IsActive() || !Spec.Ability || !Spec.Ability->IsA(UZCDodgeAbility::StaticClass()))
+		{
+			continue;
+		}
+
+		if (UZCDodgeAbility* DodgeAbility = Cast<UZCDodgeAbility>(Spec.GetPrimaryInstance()))
+		{
+			// 0 混出立即停止闪避：不残留闪避根运动，清掉 State.Invincible / State.PerfectDodgeWindow / 计时器
+			DodgeAbility->StopForDodgeCounter();
+			UE_LOG(LogZCCombat, Log,
+				TEXT("[冲刺攻击] %s 起手：闪避尚未结束，已立即停止闪避技能（无混出）再播放 %s"),
+				*GetName(), Segments.IsValidIndex(0) && Segments[0].Montage ? *Segments[0].Montage.GetAssetName() : TEXT("冲刺攻击蒙太奇"));
+		}
+		else
+		{
+			// 兜底（非 InstancedPerActor 实例时）：按标签取消
+			ASC->CancelAbilitiesByTag(ZCGameplayTags::Ability_Dodge);
+		}
+	}
+}
+
 void UGA_Anbi_RushAttack::ActivateAbility(
 	const FGameplayAbilitySpecHandle Handle,
 	const FGameplayAbilityActorInfo* ActorInfo,
@@ -70,6 +104,9 @@ void UGA_Anbi_RushAttack::ActivateAbility(
 
 	if (IsActive())
 	{
+		// 闪避反击：先干净地结束仍在激活的闪避技能（无混出、清无敌/完美窗口），再做冲刺攻击的锁定与位移
+		StopActiveDodgeAbility();
+
 		// 攻击片段期间挂 State.RushAttacking：动画实例完全忽略移动输入（不转向/不刹车/TurnBack/走跑状态机）
 		ApplyRushAttackTag(true);
 
