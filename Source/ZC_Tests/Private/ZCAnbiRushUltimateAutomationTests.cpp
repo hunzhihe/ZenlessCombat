@@ -85,6 +85,8 @@ bool FZCAnbiRushAttackDefaultsTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("RushAttack AssetTags 含 Ability.Combo.Attack"), Rush->GetAssetTags().HasTag(ZCGameplayTags::Ability_Combo_Attack));
 	TestTrue(TEXT("RushAttack AssetTags 含 State.Attacking"), Rush->GetAssetTags().HasTag(ZCGameplayTags::State_Attacking));
+	TestEqual(TEXT("RushAttack 默认混入时长 0（避免混入权重衰减前 0.35s 的根运动前冲）"),
+		Rush->GetMontageBlendInTime(), 0.0f);
 	const FGameplayTag RushTag = FGameplayTag::RequestGameplayTag(FName(TEXT("State.RushAttacking")), false);
 	TestTrue(TEXT("State.RushAttacking 标签已注册（冲刺攻击期间忽略移动输入）"), RushTag.IsValid());
 	TestEqual(TEXT("State.RushAttacking 路径正确"), RushTag.ToString(), FString(TEXT("State.RushAttacking")));
@@ -95,6 +97,10 @@ bool FZCAnbiRushAttackDefaultsTest::RunTest(const FString& Parameters)
 		DataCDO->RushAttack.RushSegment.Montage.ToString().Contains(TEXT("AMT_RushAttack")));
 	TestTrue(TEXT("数据资产 RushAttack.RushSegment 攻击终止 1.0s"),
 		FMath::IsNearlyEqual(DataCDO->RushAttack.RushSegment.AttackPhaseEndTime, 1.0f, 1e-4f));
+	TestEqual(TEXT("数据资产 RushAttack.BlendInTime 默认 0"), DataCDO->RushAttack.BlendInTime, 0.0f);
+	TestTrue(TEXT("普通普攻 GA 混入时长仍沿用段间混合 ComboTransitionBlendTime"),
+		FMath::IsNearlyEqual(GetDefault<UGA_Anbi_NormalAttack>()->GetMontageBlendInTime(),
+			GetDefault<UGA_Anbi_NormalAttack>()->ComboTransitionBlendTime, 1e-4f));
 	TestTrue(TEXT("数据资产 Ultimate.UltimateMontage 默认 AMT_UltimateAttack"),
 		DataCDO->Ultimate.UltimateMontage.ToString().Contains(TEXT("AMT_UltimateAttack")));
 	TestTrue(TEXT("终结技默认伤害倍率 6.0"), FMath::IsNearlyEqual(Ultimate->UltimateDamageMultiplier, 6.0f, 1e-4f));
@@ -193,6 +199,7 @@ bool FZCAnbiRushUltDataAssetApplyTest::RunTest(const FString& Parameters)
 	Custom->RushAttack.RushSegment.AttackPhaseEndTime = 1.25f;
 	Custom->RushAttack.RushSegment.AttackPhasePlayRate = 1.4f;
 	Custom->RushAttack.RushSegment.BufferWindowEndRatio = 0.85f;
+	Custom->RushAttack.BlendInTime = 0.08f;
 	Custom->Ultimate.UltimateDamageMultiplier = 9.5f;
 	Custom->Ultimate.UltimateDazeMultiplier = 4.2f;
 	Custom->Ultimate.HitDelay = 1.8f;
@@ -214,6 +221,7 @@ bool FZCAnbiRushUltDataAssetApplyTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("RushAttack 仍指向默认 AMT_RushAttack"),
 			Rush->Segments[0].Montage.ToString().Contains(TEXT("AMT_RushAttack")));
 	}
+	TestTrue(TEXT("RushAttack 混入时长已更新 0.08"), FMath::IsNearlyEqual(Rush->GetMontageBlendInTime(), 0.08f, 1e-4f));
 
 	// ---------- Ultimate 下发 ----------
 	TestTrue(TEXT("Ultimate 伤害倍率已更新 9.5"), FMath::IsNearlyEqual(Ultimate->UltimateDamageMultiplier, 9.5f, 1e-4f));
@@ -231,6 +239,7 @@ bool FZCAnbiRushUltDataAssetApplyTest::RunTest(const FString& Parameters)
 		Rush->Segments.IsValidIndex(0) && FMath::IsNearlyEqual(Rush->Segments[0].AttackPhaseEndTime, 1.0f, 1e-4f));
 	TestTrue(TEXT("恢复默认 RushAttack 攻击倍率 1.2"),
 		Rush->Segments.IsValidIndex(0) && FMath::IsNearlyEqual(Rush->Segments[0].AttackPhasePlayRate, 1.2f, 1e-4f));
+	TestEqual(TEXT("恢复默认 RushAttack 混入时长 0"), Rush->GetMontageBlendInTime(), 0.0f);
 	TestTrue(TEXT("恢复默认 Ultimate 伤害倍率 6.0"), FMath::IsNearlyEqual(Ultimate->UltimateDamageMultiplier, 6.0f, 1e-4f));
 	TestTrue(TEXT("恢复默认 Ultimate 失衡倍率 3.0"), FMath::IsNearlyEqual(Ultimate->UltimateDazeMultiplier, 3.0f, 1e-4f));
 	TestTrue(TEXT("恢复默认 Ultimate 命中延迟 1.4"), FMath::IsNearlyEqual(Ultimate->HitDelay, 1.4f, 1e-4f));
@@ -241,6 +250,7 @@ bool FZCAnbiRushUltDataAssetApplyTest::RunTest(const FString& Parameters)
 	const UGA_Anbi_Ultimate* UltimateCDO = GetDefault<UGA_Anbi_Ultimate>();
 	TestTrue(TEXT("RushAttack CDO 攻击终止仍为 1.0"),
 		RushCDO->Segments.IsValidIndex(0) && FMath::IsNearlyEqual(RushCDO->Segments[0].AttackPhaseEndTime, 1.0f, 1e-4f));
+	TestEqual(TEXT("RushAttack CDO 混入时长仍为 0"), RushCDO->GetMontageBlendInTime(), 0.0f);
 	TestTrue(TEXT("Ultimate CDO 伤害倍率仍为 6.0"), FMath::IsNearlyEqual(UltimateCDO->UltimateDamageMultiplier, 6.0f, 1e-4f));
 	TestTrue(TEXT("Ultimate CDO 命中延迟仍为 1.4"), FMath::IsNearlyEqual(UltimateCDO->HitDelay, 1.4f, 1e-4f));
 

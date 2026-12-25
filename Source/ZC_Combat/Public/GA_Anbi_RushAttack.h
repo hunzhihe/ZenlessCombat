@@ -43,6 +43,17 @@ public:
 	/** 衔接后续普攻输入的起始段索引（1 = 普通普攻第 2 段 L2；攻击片段末尾与收招中按左键均切到此段） */
 	static int32 GetFollowUpStartSegmentIndex() { return 1; }
 
+	/**
+	 * 冲刺攻击蒙太奇混入时长（秒）：默认 0（立即可完整提取根运动前冲），由 UZCCharacterDataAsset::RushAttack.BlendInTime 下发。
+	 * 原因：RootMotionFromEverything 下蒙太奇混入期间根运动按混合权重（0→1）缩放，
+	 * 而 AMT_RushAttack 约 90% 前冲位移集中在前 0.35s；若沿用普攻 0.3s 的段间混合，前冲距离会被削减一大截
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Anbi|RushAttack", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float RushBlendInTime = 0.0f;
+
+	/** 蒙太奇混入时长改用冲刺攻击独立配置（不吞掉前冲根运动） */
+	virtual float GetMontageBlendInTime() const override { return RushBlendInTime; }
+
 protected:
 	virtual void ActivateAbility(
 		const FGameplayAbilitySpecHandle Handle,

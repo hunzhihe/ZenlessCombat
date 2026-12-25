@@ -460,6 +460,17 @@ struct ZC_COMBAT_API FZCRushAttackData
 	/** 冲刺攻击 / 闪避反击段配置 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "冲刺攻击", meta = (ShowOnlyInnerProperties))
 	FZCNormalAttackSegmentData RushSegment;
+
+	/**
+	 * 冲刺攻击蒙太奇的混入时长（秒，从 Run/Idle 切入 AMT_RushAttack 时）。
+	 *
+	 * 注意：RootMotionFromEverything 模式下，蒙太奇混入期间提取的根运动按混合权重（0→1）缩放；
+	 * 而 AMT_RushAttack 的前冲根位移几乎全部集中在前 0.35s（约 475cm / 总计约 520cm）。
+	 * 若沿用普攻段间混合时长（0.3s 左右）作为混入，这段位移会被权重衰减掉一大截。
+	 * 默认 0 = 立即进入蒙太奇（完整保留全部前冲位移）；调大可使动作姿势过渡更柔和，但会相应减少实际前冲距离。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "冲刺攻击|混合", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float BlendInTime = 0.0f;
 };
 
 /**

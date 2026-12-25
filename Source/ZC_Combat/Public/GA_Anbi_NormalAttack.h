@@ -256,6 +256,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Anbi|Combo")
 	TSubclassOf<UGA_Anbi_NormalAttack> L3PerfectAbilityClass;
 
+	/**
+	 * 本段蒙太奇播放入场时的混入时长（秒）。
+	 * 默认沿用段间衔接混合时长 ComboTransitionBlendTime；
+	 * 注意 RootMotionFromEverything 下混入期间根运动按混合权重缩放，
+	 * 依赖前段根位移的 GA（如 GA_Anbi_RushAttack）可重写为更短的独立混入时长以保留位移
+	 */
+	virtual float GetMontageBlendInTime() const { return ComboTransitionBlendTime; }
+
 protected:
 	virtual void ActivateAbility(
 		const FGameplayAbilitySpecHandle Handle,

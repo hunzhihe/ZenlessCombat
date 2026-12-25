@@ -585,10 +585,12 @@ bool UGA_Anbi_NormalAttack::BeginSegment(int32 SegmentIndex)
 
 	// 播放本段蒙太奇（攻击片段 + 收招序列一整条）：
 	// 从配置的 AttackPhaseStartTime 开始播（InTimeToStartMontageAt）；
-	// 用 ComboTransitionBlendTime 作为混入；bStopAllMontages=false 让上一段正在混出的蒙太奇自然淡出，形成交叉混合
+	// 混入时长由 GetMontageBlendInTime() 决定（默认 ComboTransitionBlendTime）；
+	// bStopAllMontages=false 让上一段正在混出的蒙太奇自然淡出，形成交叉混合
+	const float BlendInTime = FMath::Max(GetMontageBlendInTime(), 0.0f);
 	AnimInstance->Montage_PlayWithBlendSettings(
 		Montage,
-		FMontageBlendSettings(FMath::Max(ComboTransitionBlendTime, 0.0f)),
+		FMontageBlendSettings(BlendInTime),
 		ActivePlayRate,
 		EMontagePlayReturnType::MontageLength,
 		ActiveAttackPhaseStartTime,
@@ -610,7 +612,7 @@ bool UGA_Anbi_NormalAttack::BeginSegment(int32 SegmentIndex)
 	}
 
 	UE_LOG(LogZCCombat, Log,
-		TEXT("[Anbi连段] %s 第 %d/%d 段 播放 %s（攻击片段 %.2fs~%.2fs / 总长 %.2fs，缓存窗口 %.2fs~%.2fs，衔接点 %.2fs，混合 %.2fs，下一步输入时攻击倍率 %.2f）"),
+		TEXT("[Anbi连段] %s 第 %d/%d 段 播放 %s（攻击片段 %.2fs~%.2fs / 总长 %.2fs，缓存窗口 %.2fs~%.2fs，衔接点 %.2fs，混合 %.2fs，混入 %.2fs，下一步输入时攻击倍率 %.2f）"),
 		*GetName(),
 		SegmentIndex + 1,
 		Segments.Num(),
@@ -622,6 +624,7 @@ bool UGA_Anbi_NormalAttack::BeginSegment(int32 SegmentIndex)
 		Timing.BufferEndTime,
 		Timing.TransitionTime,
 		ComboTransitionBlendTime,
+		BlendInTime,
 		Segment.AttackPhasePlayRate);
 
 	return true;

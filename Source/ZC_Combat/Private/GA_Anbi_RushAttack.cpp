@@ -29,6 +29,9 @@ void UGA_Anbi_RushAttack::ApplyCharacterData(const UZCCharacterDataAsset& Data)
 	ComboTransitionBlendTime = FMath::Max(Data.NormalAttack.ComboTransitionBlendTime, 0.0f);
 	CancelBlendOutTime = FMath::Max(Data.NormalAttack.CancelBlendOutTime, 0.0f);
 	ApplySingleSegmentConfig(Data.RushAttack.RushSegment);
+
+	// 入场混入时长独立配置：默认 0，避免根运动在混入权重渐变期间被衰减（前 0.35s 集中约 90% 前冲位移）
+	RushBlendInTime = FMath::Clamp(Data.RushAttack.BlendInTime, 0.0f, 1.0f);
 }
 
 bool UGA_Anbi_RushAttack::IsRushAttackSlot(EZCAttackInputSlot Slot)
@@ -77,8 +80,8 @@ void UGA_Anbi_RushAttack::ActivateAbility(
 			RushStartLocation = Avatar->GetActorLocation();
 			bHasRushStartLocation = true;
 			UE_LOG(LogZCCombat, Log,
-				TEXT("[冲刺攻击] %s 开始：攻击片段期间忽略移动输入（State.RushAttacking），起点 %s"),
-				*GetName(), *RushStartLocation.ToCompactString());
+				TEXT("[冲刺攻击] %s 开始：攻击片段期间忽略移动输入（State.RushAttacking），起点 %s，混入时长 %.2fs（0=完整保留根运动前冲）"),
+				*GetName(), *RushStartLocation.ToCompactString(), RushBlendInTime);
 		}
 	}
 }

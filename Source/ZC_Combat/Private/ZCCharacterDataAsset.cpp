@@ -143,6 +143,9 @@ FZCRushAttackData::FZCRushAttackData()
 	RushSegment.BufferWindowStartRatio = 0.0f;
 	RushSegment.BufferWindowEndRatio = 1.0f;
 	RushSegment.AttackPhasePlayRate = 1.2f;
+
+	// 默认不混入：避免根运动在混入权重从 0→1 期间被衰减（前 0.35s 集中了绝大部分前冲位移）
+	BlendInTime = 0.0f;
 }
 
 FZCCharacterSwitchData::FZCCharacterSwitchData()
