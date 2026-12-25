@@ -57,7 +57,11 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		bPlayRunEnd = false;
 		bPlayTurnBack = false;
 		MoveHoldTime = 0.0f;
-		InputReleaseTimer = 0.0f;
+		// 关键：受击/冲刺攻击结束瞬间不能把宽限计时器清 0 —— 否则即使没有移动输入，
+		// 下一帧也会满足 InputReleaseTimer(0) < InputReleaseGrace(0.12) 被判为“刚松手仍在宽限”，
+		// bIsMoving 假真 0.12s 并触发 Walk_Start 起步动画（表现为受击结束又弹一小段动作才回 Idle）。
+		// 直接置为宽限值：移除标签后无输入立即 bIsMoving=false；有输入则 bHasInputNow 会把它清零并正常起步。
+		InputReleaseTimer = InputReleaseGrace;
 		LastInputDirection = FVector::ZeroVector;
 		bWasMovingLastFrame = false;
 		if (ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Running))
