@@ -3,6 +3,9 @@
 #include "GA_Anbi_RushAttack.h"
 
 #include "Animation/AnimMontage.h"
+#include "Components/CapsuleComponent.h"
+#include "EngineUtils.h"
+#include "GameFramework/Character.h"
 #include "ZCCharacterDataAsset.h"
 #include "ZCLogChannels.h"
 
@@ -32,6 +35,79 @@ bool UGA_Anbi_RushAttack::IsRushAttackSlot(EZCAttackInputSlot Slot)
 {
 	// 闪避反击与冲刺攻击共用 AMT_RushAttack 蒙太奇
 	return Slot == EZCAttackInputSlot::DodgeCounter || Slot == EZCAttackInputSlot::DashAttack;
+}
+
+void UGA_Anbi_RushAttack::ApplyPawnCollisionIgnore(bool bIgnore)
+{
+	ACharacter* Avatar = GetAvatarCharacter();
+	UWorld* World = GetWorld();
+	if (!Avatar || !World)
+	{
+		return;
+	}
+
+	UCapsuleComponent* Capsule = Avatar->GetCapsuleComponent();
+	if (!Capsule)
+	{
+		return;
+	}
+
+	if (bIgnore)
+	{
+		// 只忽略"移动碰撞"（IgnoreActorWhenMoving）：不改变查询/攻击扫掠通道，
+		// 避免影响敌人的命中判定；冲刺结束后逐个恢复
+		for (TActorIterator<APawn> It(World); It; ++It)
+		{
+			AActor* Other = *It;
+			if (Other && Other != Avatar)
+			{
+				Capsule->IgnoreActorWhenMoving(Other, true);
+				IgnoredPawnActors.AddUnique(TWeakObjectPtr<AActor>(Other));
+			}
+		}
+		bPawnIgnoreApplied = true;
+		UE_LOG(LogZCCombat, Log,
+			TEXT("[冲刺攻击] %s 根运动前冲期间忽略 %d 个 Pawn 的移动碰撞（避免贴身敌人胶囊挡死根运动位移）"),
+			*GetName(), IgnoredPawnActors.Num());
+	}
+	else if (bPawnIgnoreApplied)
+	{
+		for (const TWeakObjectPtr<AActor>& WeakActor : IgnoredPawnActors)
+		{
+			if (AActor* Other = WeakActor.Get())
+			{
+				Capsule->IgnoreActorWhenMoving(Other, false);
+			}
+		}
+		IgnoredPawnActors.Reset();
+		bPawnIgnoreApplied = false;
+	}
+}
+
+void UGA_Anbi_RushAttack::ActivateAbility(
+	const FGameplayAbilitySpecHandle Handle,
+	const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo,
+	const FGameplayEventData* TriggerEventData)
+{
+	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
+
+	if (IsActive() && bIgnorePawnCollisionDuringRush)
+	{
+		ApplyPawnCollisionIgnore(true);
+	}
+}
+
+void UGA_Anbi_RushAttack::EndAbility(
+	const FGameplayAbilitySpecHandle Handle,
+	const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo,
+	bool bReplicateEndAbility,
+	bool bWasCancelled)
+{
+	// 恢复被忽略的 Pawn 移动碰撞（正常结束/取消/被切段都要恢复）
+	ApplyPawnCollisionIgnore(false);
+	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
 
 void UGA_Anbi_RushAttack::AdvanceToNextSegment()

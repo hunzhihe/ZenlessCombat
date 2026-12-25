@@ -43,10 +43,42 @@ public:
 	/** 衔接后续普攻输入的起始段索引（1 = 普通普攻第 2 段 L2；攻击片段末尾与收招中按左键均切到此段） */
 	static int32 GetFollowUpStartSegmentIndex() { return 1; }
 
+	/**
+	 * 冲刺期间是否忽略其他 Pawn 的胶囊碰撞（默认开启）：
+	 * 蒙太奇自身带根运动前冲（AMT_RushAttack 约 535cm），但敌人会贴身追击；
+	 * 两个胶囊在约 84cm 处相互阻挡时根运动位移会被完全挡住、看起来像原地攻击。
+	 * 开启后仅对"移动碰撞"忽略其他 Pawn（不影响攻击扫掠判定），结束技能时恢复
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Anbi|RushAttack")
+	bool bIgnorePawnCollisionDuringRush = true;
+
 protected:
+	virtual void ActivateAbility(
+		const FGameplayAbilitySpecHandle Handle,
+		const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo,
+		const FGameplayEventData* TriggerEventData) override;
+
+	virtual void EndAbility(
+		const FGameplayAbilitySpecHandle Handle,
+		const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo,
+		bool bReplicateEndAbility,
+		bool bWasCancelled) override;
+
 	/** 攻击片段末尾有后续普攻输入 → 忽略收招，切回普通普攻第 2 段（L2） */
 	virtual void AdvanceToNextSegment() override;
 
 	/** 收招序列中按左键 → 忽略剩余收招，切回普通普攻第 2 段（L2） */
 	virtual void RestartFromFirstSegment(float CurrentPosition) override;
+
+private:
+	/** 开启/恢复：忽略其他 Pawn 的移动碰撞 */
+	void ApplyPawnCollisionIgnore(bool bIgnore);
+
+	/** 已忽略移动碰撞的 Pawn 列表（结束技能时逐个恢复） */
+	TArray<TWeakObjectPtr<AActor>> IgnoredPawnActors;
+
+	/** 是否已开启忽略 Pawn 碰撞 */
+	bool bPawnIgnoreApplied = false;
 };
