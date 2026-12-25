@@ -23,7 +23,7 @@ class UAnimMontage;
  *   - 攻击片段内缓存左键输入 → 攻击序列播完忽略收招，接普通普攻第 2 段（GA_Anbi_NormalAttack，索引 1 = L2）
  *   - 收招序列中按左键 → 同样忽略剩余收招，切回普通普攻第 2 段（L2）
  *   - 无后续输入 → 完整播完整个蒙太奇（攻击 + 收招）后结束
- *   - 移动输入 → 攻击片段末尾跳过收招结束；收招中检测到则立即取消收招结束
+ *   - 移动输入：攻击片段期间完全忽略（不转向、不刹车、不提前结束）；收招阶段检测到移动输入才立即取消收招并结束
  * 配置来源：UZCCharacterDataAsset::RushAttack.RushSegment（以及 NormalAttack 的混合时长）。
  */
 UCLASS(BlueprintType, Blueprintable)
@@ -43,15 +43,6 @@ public:
 	/** 衔接后续普攻输入的起始段索引（1 = 普通普攻第 2 段 L2；攻击片段末尾与收招中按左键均切到此段） */
 	static int32 GetFollowUpStartSegmentIndex() { return 1; }
 
-	/**
-	 * 冲刺期间是否忽略其他 Pawn 的胶囊碰撞（默认开启）：
-	 * 蒙太奇自身带根运动前冲（AMT_RushAttack 约 535cm），但敌人会贴身追击；
-	 * 两个胶囊在约 84cm 处相互阻挡时根运动位移会被完全挡住、看起来像原地攻击。
-	 * 开启后仅对"移动碰撞"忽略其他 Pawn（不影响攻击扫掠判定），结束技能时恢复
-	 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Anbi|RushAttack")
-	bool bIgnorePawnCollisionDuringRush = true;
-
 protected:
 	virtual void ActivateAbility(
 		const FGameplayAbilitySpecHandle Handle,
@@ -66,6 +57,12 @@ protected:
 		bool bReplicateEndAbility,
 		bool bWasCancelled) override;
 
+	/** 攻击片段结束：移除 State.RushAttacking（之后收招阶段恢复响应移动输入），不因移动输入跳过收招 */
+	virtual void HandleAttackPhaseEnded() override;
+
+	/** 移动输入轮询：攻击片段内完全忽略；仅收招阶段检测到移动输入才立即取消收招并结束 */
+	virtual void HandleMoveInputPoll() override;
+
 	/** 攻击片段末尾有后续普攻输入 → 忽略收招，切回普通普攻第 2 段（L2） */
 	virtual void AdvanceToNextSegment() override;
 
@@ -73,12 +70,15 @@ protected:
 	virtual void RestartFromFirstSegment(float CurrentPosition) override;
 
 private:
-	/** 开启/恢复：忽略其他 Pawn 的移动碰撞 */
-	void ApplyPawnCollisionIgnore(bool bIgnore);
+	/** 挂上/移除攻击期间“忽略移动输入”的松标签（State.RushAttacking） */
+	void ApplyRushAttackTag(bool bEnable);
 
-	/** 已忽略移动碰撞的 Pawn 列表（结束技能时逐个恢复） */
-	TArray<TWeakObjectPtr<AActor>> IgnoredPawnActors;
+	/** 本次冲刺起点（仅用于日志输出实际根位移） */
+	FVector RushStartLocation = FVector::ZeroVector;
 
-	/** 是否已开启忽略 Pawn 碰撞 */
-	bool bPawnIgnoreApplied = false;
+	/** 是否已成功记录起点 */
+	bool bHasRushStartLocation = false;
+
+	/** 是否已挂上 State.RushAttacking */
+	bool bRushTagApplied = false;
 };

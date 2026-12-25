@@ -49,6 +49,7 @@ namespace ZCGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_AssistAttacking, "State.AssistAttacking", "支援突击释放中（长前后摇锁定动作）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_AssistParry, "State.AssistParry", "换人弹刀标记（与 State.Parrying 共存，区分极限支援与普通招架）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Running, "State.Running", "奔跑状态（移动满阈值后挂上；Run 状态下第一次攻击触发冲刺攻击）");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_RushAttacking, "State.RushAttacking", "冲刺攻击/闪避反击攻击片段中（忽略移动输入与朝向跟随）");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage, "Data.Damage", "SetByCaller：本次伤害数值");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Daze, "Data.Daze", "SetByCaller：本次失衡值增量");

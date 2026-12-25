@@ -86,6 +86,8 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_AssistParry);
 	/** 奔跑状态（移动持续满走→跑阈值后由动画实例挂上；冲刺攻击判定用） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Running);
+	/** 冲刺攻击/闪避反击攻击片段进行中（GA 临时挂载：动画实例忽略移动输入/朝向跟随/TurnBack） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_RushAttacking);
 
 	// ---------- SetByCaller 数据通道 ----------
 	/** 伤害数值通道，GameplayEffect 通过它读取本次伤害 */

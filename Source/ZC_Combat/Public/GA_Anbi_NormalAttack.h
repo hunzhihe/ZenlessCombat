@@ -319,13 +319,13 @@ protected:
 	void SchedulePhaseTimers(float CurrentPosition);
 
 	/** 攻击序列播完进入收招：恢复 1.0 倍率播放收招序列；若有移动输入则忽略收招直接结束连段 */
-	void HandleAttackPhaseEnded();
+	virtual void HandleAttackPhaseEnded();
 
 	/** 当前是否有移动输入（最近一帧移动输入非零） */
 	bool HasMoveInput() const;
 
-	/** 轮询移动输入：标记“跳过收招”；已进入收招序列时立即结束连段 */
-	void HandleMoveInputPoll();
+	/** 轮询移动输入：标记“跳过收招”；已进入收招序列时立即结束连段（子类可重写忽略攻击期间的移动输入） */
+	virtual void HandleMoveInputPoll();
 
 	/** 当前蒙太奇播放位置（秒）：优先读 AnimInstance，读不到时退回本段激活后经过的世界时间 */
 	float GetCurrentMontagePosition() const;

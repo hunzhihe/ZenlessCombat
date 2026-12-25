@@ -2,11 +2,11 @@
 
 #include "GA_Anbi_RushAttack.h"
 
+#include "AbilitySystemComponent.h"
 #include "Animation/AnimMontage.h"
-#include "Components/CapsuleComponent.h"
-#include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "ZCCharacterDataAsset.h"
+#include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 
 UGA_Anbi_RushAttack::UGA_Anbi_RushAttack()
@@ -37,50 +37,23 @@ bool UGA_Anbi_RushAttack::IsRushAttackSlot(EZCAttackInputSlot Slot)
 	return Slot == EZCAttackInputSlot::DodgeCounter || Slot == EZCAttackInputSlot::DashAttack;
 }
 
-void UGA_Anbi_RushAttack::ApplyPawnCollisionIgnore(bool bIgnore)
+void UGA_Anbi_RushAttack::ApplyRushAttackTag(bool bEnable)
 {
-	ACharacter* Avatar = GetAvatarCharacter();
-	UWorld* World = GetWorld();
-	if (!Avatar || !World)
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	if (!ASC)
 	{
 		return;
 	}
 
-	UCapsuleComponent* Capsule = Avatar->GetCapsuleComponent();
-	if (!Capsule)
+	if (bEnable)
 	{
-		return;
+		ASC->AddLooseGameplayTag(ZCGameplayTags::State_RushAttacking);
+		bRushTagApplied = true;
 	}
-
-	if (bIgnore)
+	else if (bRushTagApplied)
 	{
-		// 只忽略"移动碰撞"（IgnoreActorWhenMoving）：不改变查询/攻击扫掠通道，
-		// 避免影响敌人的命中判定；冲刺结束后逐个恢复
-		for (TActorIterator<APawn> It(World); It; ++It)
-		{
-			AActor* Other = *It;
-			if (Other && Other != Avatar)
-			{
-				Capsule->IgnoreActorWhenMoving(Other, true);
-				IgnoredPawnActors.AddUnique(TWeakObjectPtr<AActor>(Other));
-			}
-		}
-		bPawnIgnoreApplied = true;
-		UE_LOG(LogZCCombat, Log,
-			TEXT("[冲刺攻击] %s 根运动前冲期间忽略 %d 个 Pawn 的移动碰撞（避免贴身敌人胶囊挡死根运动位移）"),
-			*GetName(), IgnoredPawnActors.Num());
-	}
-	else if (bPawnIgnoreApplied)
-	{
-		for (const TWeakObjectPtr<AActor>& WeakActor : IgnoredPawnActors)
-		{
-			if (AActor* Other = WeakActor.Get())
-			{
-				Capsule->IgnoreActorWhenMoving(Other, false);
-			}
-		}
-		IgnoredPawnActors.Reset();
-		bPawnIgnoreApplied = false;
+		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_RushAttacking);
+		bRushTagApplied = false;
 	}
 }
 
@@ -92,9 +65,21 @@ void UGA_Anbi_RushAttack::ActivateAbility(
 {
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 
-	if (IsActive() && bIgnorePawnCollisionDuringRush)
+	if (IsActive())
 	{
-		ApplyPawnCollisionIgnore(true);
+		// 攻击片段期间挂 State.RushAttacking：动画实例完全忽略移动输入（不转向/不刹车/TurnBack/走跑状态机）
+		ApplyRushAttackTag(true);
+
+		RushStartLocation = FVector::ZeroVector;
+		bHasRushStartLocation = false;
+		if (const ACharacter* Avatar = GetAvatarCharacter())
+		{
+			RushStartLocation = Avatar->GetActorLocation();
+			bHasRushStartLocation = true;
+			UE_LOG(LogZCCombat, Log,
+				TEXT("[冲刺攻击] %s 开始：攻击片段期间忽略移动输入（State.RushAttacking），起点 %s"),
+				*GetName(), *RushStartLocation.ToCompactString());
+		}
 	}
 }
 
@@ -105,9 +90,69 @@ void UGA_Anbi_RushAttack::EndAbility(
 	bool bReplicateEndAbility,
 	bool bWasCancelled)
 {
-	// 恢复被忽略的 Pawn 移动碰撞（正常结束/取消/被切段都要恢复）
-	ApplyPawnCollisionIgnore(false);
+	if (bHasRushStartLocation)
+	{
+		if (const ACharacter* Avatar = GetAvatarCharacter())
+		{
+			const FVector EndLocation = Avatar->GetActorLocation();
+			const FVector Delta = EndLocation - RushStartLocation;
+			UE_LOG(LogZCCombat, Log,
+				TEXT("[冲刺攻击] %s 结束：实际根位移 = %.0f cm（%s → %s）"),
+				*GetName(), Delta.Size2D(), *RushStartLocation.ToCompactString(), *EndLocation.ToCompactString());
+		}
+		bHasRushStartLocation = false;
+	}
+
+	// 移除“忽略移动输入”标签（取消/被打断/切段都必须清理）
+	ApplyRushAttackTag(false);
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+}
+
+void UGA_Anbi_RushAttack::HandleAttackPhaseEnded()
+{
+	if (!IsActive() || bIsAdvancing || !ActiveMontage)
+	{
+		return;
+	}
+
+	// 攻击片段结束进入收招：恢复响应移动输入（移除 State.RushAttacking），之后由 HandleMoveInputPoll 决定是否取消收招；
+	// 与基类不同：攻击片段期间已经忽略移动输入，这里不因移动输入跳过收招
+	ApplyRushAttackTag(false);
+	bRecoveryPhase = true;
+	if (!FMath::IsNearlyEqual(ActivePlayRate, 1.0f, KINDA_SMALL_NUMBER))
+	{
+		ApplyActivePlayRate(1.0f);
+	}
+
+	UE_LOG(LogZCCombat, Log,
+		TEXT("[冲刺攻击] %s 攻击片段结束（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：进入收招并恢复响应移动输入"),
+		*GetName(), GetCurrentMontagePosition(), ActiveAttackPhaseStartTime, ActiveAttackPhaseEndTime);
+}
+
+void UGA_Anbi_RushAttack::HandleMoveInputPoll()
+{
+	if (!IsActive() || bIsAdvancing || !ActiveMontage)
+	{
+		return;
+	}
+
+	if (!HasMoveInput())
+	{
+		return;
+	}
+
+	// 攻击片段期间完全忽略移动输入：不标记、不跳过收招、不结束技能
+	if (!IsInRecoveryPhase(GetCurrentMontagePosition(), ActiveAttackPhaseEndTime, bRecoveryPhase))
+	{
+		return;
+	}
+
+	// 收招阶段检测到移动输入：立即取消剩余收招并结束技能，把控制权交还移动
+	bEndedByMoveInput = true;
+	UE_LOG(LogZCCombat, Log,
+		TEXT("[冲刺攻击] %s 收招阶段检测到移动输入（位置 %.2fs / 攻击片段 %.2fs~%.2fs）：立即取消剩余收招并结束技能"),
+		*GetName(), GetCurrentMontagePosition(), ActiveAttackPhaseStartTime, ActiveAttackPhaseEndTime);
+	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 }
 
 void UGA_Anbi_RushAttack::AdvanceToNextSegment()

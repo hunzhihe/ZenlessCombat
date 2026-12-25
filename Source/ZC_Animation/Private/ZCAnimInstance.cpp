@@ -37,22 +37,45 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	const UCharacterMovementComponent* MoveComp = Character->GetCharacterMovement();
 	bIsInAir = MoveComp ? MoveComp->IsFalling() : false;
 
-	// 闪避中 / 连携技 / 特殊技 / 终结技释放中（State.Dodging / ChainAttacking / SpecialAttacking / Ultimating
-	// 由对应技能 ActivationOwnedTags 持有）：位移/朝向交给动作自身的根运动，
-	// 这里不再跟随输入转朝向，也不触发 TurnBack
-	bool bIsActionLocked = false;
 	UAbilitySystemComponent* ASC = nullptr;
 	if (const IAbilitySystemInterface* ASI = Cast<IAbilitySystemInterface>(Character))
 	{
 		ASC = ASI->GetAbilitySystemComponent();
-		if (ASC)
+	}
+
+	// 冲刺攻击/闪避反击攻击片段期间（State.RushAttacking 由 GA_Anbi_RushAttack 挂载与移除）：
+	// 完全忽略移动输入——不跟随输入转向、不推进走/跑、不触发 TurnBack/刹车；
+	// 位移与动作交给 AMT_RushAttack 的根运动；进入收招阶段技能移除标签后才重新响应移动输入
+	if (ASC && ASC->HasMatchingGameplayTag(ZCGameplayTags::State_RushAttacking))
+	{
+		bIsMoving = false;
+		bIsRunning = false;
+		bShouldRun = false;
+		bPlayWalkStart = false;
+		bPlayRunEnd = false;
+		bPlayTurnBack = false;
+		MoveHoldTime = 0.0f;
+		InputReleaseTimer = 0.0f;
+		LastInputDirection = FVector::ZeroVector;
+		bWasMovingLastFrame = false;
+		if (ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Running))
 		{
-			bIsActionLocked = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dodging)
-				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_ChainAttacking)
-				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_SpecialAttacking)
-				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Ultimating)
-				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_AssistAttacking);
+			ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_Running);
 		}
+		return;
+	}
+
+	// 闪避中 / 连携技 / 特殊技 / 终结技释放中（State.Dodging / ChainAttacking / SpecialAttacking / Ultimating
+	// 由对应技能 ActivationOwnedTags 持有）：位移/朝向交给动作自身的根运动，
+	// 这里不再跟随输入转朝向，也不触发 TurnBack
+	bool bIsActionLocked = false;
+	if (ASC)
+	{
+		bIsActionLocked = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dodging)
+			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_ChainAttacking)
+			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_SpecialAttacking)
+			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Ultimating)
+			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_AssistAttacking);
 	}
 
 	// 移动判定 = 移动意图（输入方向）。

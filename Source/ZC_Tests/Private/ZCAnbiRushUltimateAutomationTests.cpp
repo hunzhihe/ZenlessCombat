@@ -85,7 +85,9 @@ bool FZCAnbiRushAttackDefaultsTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("RushAttack AssetTags 含 Ability.Combo.Attack"), Rush->GetAssetTags().HasTag(ZCGameplayTags::Ability_Combo_Attack));
 	TestTrue(TEXT("RushAttack AssetTags 含 State.Attacking"), Rush->GetAssetTags().HasTag(ZCGameplayTags::State_Attacking));
-	TestTrue(TEXT("RushAttack 默认开启冲刺期间忽略 Pawn 移动碰撞（避免贴身敌人挡住根运动）"), Rush->bIgnorePawnCollisionDuringRush);
+	const FGameplayTag RushTag = FGameplayTag::RequestGameplayTag(FName(TEXT("State.RushAttacking")), false);
+	TestTrue(TEXT("State.RushAttacking 标签已注册（冲刺攻击期间忽略移动输入）"), RushTag.IsValid());
+	TestEqual(TEXT("State.RushAttacking 路径正确"), RushTag.ToString(), FString(TEXT("State.RushAttacking")));
 
 	// ---------- 数据资产默认值 ----------
 	const UZCCharacterDataAsset* DataCDO = GetDefault<UZCCharacterDataAsset>();
