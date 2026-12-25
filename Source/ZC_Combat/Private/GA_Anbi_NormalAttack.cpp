@@ -37,8 +37,9 @@ UGA_Anbi_NormalAttack::UGA_Anbi_NormalAttack()
 	AssetTags.AddTag(ZCGameplayTags::State_Attacking);
 	SetAssetTags(AssetTags);
 
-	// 死亡 / 连携 / 终结技 / 特殊技 / 支援突击 / 已有攻击技能（含本连段未结束时）不可起手
+	// 死亡 / 受击硬直 / 连携 / 终结技 / 特殊技 / 支援突击 / 已有攻击技能（含本连段未结束时）不可起手
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Dead);
+	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Hit);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_ChainAttacking);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_Ultimating);
 	ActivationBlockedTags.AddTag(ZCGameplayTags::State_SpecialAttacking);

@@ -18,7 +18,23 @@ namespace
 
 FZCHitReactionData::FZCHitReactionData()
 {
-	// 默认不配受击蒙太奇：只保留硬直与击退（与阶段三既有行为一致）
+	// 旧兜底蒙太奇留空（兼容敌人/未授予受击 GA 的角色）
+	// 四个受击 GA 对应蒙太奇：AMT_Hit_H_Back / H_Front / L_Back / L_Front（Anbi Animations 目录）
+	const auto MakeHitMontagePath = [](const TCHAR* AssetName)
+	{
+		return FSoftObjectPath(FString::Printf(
+			TEXT("/Game/zzz/Character/Anbi/Animations/%s.%s"), AssetName, AssetName));
+	};
+	HitHeavyBackMontage = TSoftObjectPtr<UAnimMontage>(MakeHitMontagePath(TEXT("AMT_Hit_H_Back")));
+	HitHeavyFrontMontage = TSoftObjectPtr<UAnimMontage>(MakeHitMontagePath(TEXT("AMT_Hit_H_Front")));
+	HitLightBackMontage = TSoftObjectPtr<UAnimMontage>(MakeHitMontagePath(TEXT("AMT_Hit_L_Back")));
+	HitLightFrontMontage = TSoftObjectPtr<UAnimMontage>(MakeHitMontagePath(TEXT("AMT_Hit_L_Front")));
+
+	HitReactionPlayRate = 1.0f;
+	HitReactionBlendInTime = 0.0f;
+	HitReactionBlendOutTime = 0.10f;
+
+	// 旧兜底硬直 0.25s / 击退 260cm/s 保持原有默认
 }
 
 FZCComboAnimationData::FZCComboAnimationData()
@@ -130,6 +146,7 @@ FZCSkillBranchData::FZCSkillBranchData()
 
 	TransitionBlendTime = 0.10f;
 	CancelBlendOutTime = 0.10f;
+	bInvincibleDuringPerfectSkill = true;
 }
 
 FZCRushAttackData::FZCRushAttackData()

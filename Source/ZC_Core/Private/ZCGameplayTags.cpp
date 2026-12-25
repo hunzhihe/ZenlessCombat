@@ -19,6 +19,7 @@ namespace ZCGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Dodge, "Ability.Dodge", "闪避技能");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Parry, "Ability.Parry", "弹刀/招架技能");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_ChainAttack, "Ability.ChainAttack", "连携技（重击失衡敌人后QTE触发）");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_HitReaction, "Ability.HitReaction", "受击动作 GA（重/轻 × 背后/正面 四个受击 GA 共用；硬直用 State.Hit）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_SpecialAttack, "Ability.SpecialAttack", "特殊技/强化特殊技（E键，能量足够自动升级）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Ultimate, "Ability.Ultimate", "终结技（R键，喧响值满值释放并清空量表）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_AssistAttack, "Ability.AssistAttack", "支援突击（换人弹刀成功后支援追击窗口内左键释放）");

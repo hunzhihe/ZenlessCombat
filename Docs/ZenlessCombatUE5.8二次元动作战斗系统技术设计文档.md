@@ -1815,7 +1815,7 @@ ThirdParty/
 - `UZCCharacterDataAsset`（`ZC_Combat`，`UPrimaryDataAsset`；与 `UZCComboDataAsset` 同放在战斗配置模块）：一个资产管完一名可操作角色的全部设置，策划在资产细节面板一处修改即可：
   - `Attributes`：最大生命 / 攻击 / 防御 / 失衡强度（Impact）/ 最大能量 / 最大喧响 / 最大支援点 / 最大失衡值。
   - `Combat`：判定（DefenseFactor / ForwardOffset / AttackRange / AttackRadius / 武器插槽前缀与手动列表 / 轨迹绘制）、失衡（StaggerDuration / 易伤 / bCanBeStaggered）、资源（bGainResourcesOnHit / EnergyGainPerHit / DecibelGainPerHit）、窗口（闪避反击 / 弹刀硬直 / 连携窗口与次数 / 支援追击窗口与开关）。
-  - `HitReaction`：受击蒙太奇 / 硬直时长 / 击退强度；`Combo`：ComboData(DA_Combo_Anbi) / ComboMontage(AMT_NormalAttack) / 4 段收招动画与混合 / 衔接方式；`Switch`：入场动画(SwitchIn_Normal) / 换人弹刀动画(Parry_H_00) 与混合。
+  - `HitReaction`：四个受击蒙太奇（H/L × Back/Front）/ 倍率 / 混入混出（旧单蒙太奇 / 硬直时长 / 击退强度保留给未授予受击 GA 的兜底与敌人）；`Combo`：ComboData(DA_Combo_Anbi) / ComboMontage(AMT_NormalAttack) / 4 段收招动画与混合 / 衔接方式；`Switch`：入场动画(SwitchIn_Normal) / 换人弹刀动画(Parry_H_00) 与混合。
   - 6 个技能配置段（`ZCAbilityConfigs.h`）：`Dodge` / `Parry` / `ChainAttack` / `SpecialAttack` / `Ultimate` / `AssistAttack`，各含动画软引用、时序、混合、倍率与规则开关；技能构造时用默认配置初始化自身字段（默认值与旧硬编码一致）。
 - 下发链路：`AZCPlayerCharacter::CharacterData`（`EditDefaultsOnly`，留空回退 `GetDefault<UZCCharacterDataAsset>()`）→ `PostInitializeComponents`（GAS 授予技能后、BeginPlay 前）调用 `ApplyCharacterData()`：ASC `SetNumericAttributeBase` 写属性 → 写入 CombatComponent / ComboComponent / 受击字段 / 换人动画 → `UZCAbilitySystemComponent::ApplyCharacterDataToAbilities` 遍历已授予技能实例调用 `UZCGameplayAbility::ApplyCharacterData`（各技能重写并读取自己的配置段，只改实例不动 CDO）。
 - 蓝图用法：内容浏览器右键 → 杂项 → 数据资产 → `ZCCharacterDataAsset` 新建（如 `DA_Character_Anbi`），在 `BP_ZCPlayerCharacter` 的 `CharacterData` 里指定；未指定时内置默认数据与旧行为完全一致。
@@ -1865,6 +1865,16 @@ ThirdParty/
   - 玩家 `DefaultAbilities` 新增授予 `GA_Anbi_RushAttack`、`GA_Anbi_Ultimate`（移除旧 `UZCUltimateAbility` 授予）；测试更新旧终结技授予断言并新增 `ZCAnbiRushUltimateAutomationTests.cpp`（`ZC.AnbiRushUlt.Defaults / Rules / DataAssetApply`），全量 58 条通过。
 
 
+
+
+- **角色受击 GA 与无敌规则（2026-12-25，测试 61/61）**：
+  - 新标签 `Ability.HitReaction`；`UZCHitReactionAbility : UZCGameplayAbility`（Abstract/Blueprintable）：AssetTags `Ability.HitReaction`，OwnedTags `State.Hit`（受击硬直，GA 存续期间持有），BlockedTags `State.Dead` / `State.Invincible`；激活成功先 `CancelAllAbilities(this)` 打断其他技能，再以 `Montage_PlayWithBlendSettings(HitMontage, 混入=0, PlayRate, bStopAllMontages=true)` 独占播放受击蒙太奇，时长（蒙太奇长度 / PlayRate）到点 EndAbility 自动移除 `State.Hit`。混入默认 0 保留受击蒙太奇自带根位移（H_Back +201 / H_Front -203 / L_Back +104 / L_Front -104 cm），受击 GA 接管时不再叠加旧 `LaunchCharacter` 击退。
+  - 四个子类：`UGA_Anbi_Hit_H_Back / UGA_Anbi_Hit_H_Front / UGA_Anbi_Hit_L_Back / UGA_Anbi_Hit_L_Front`，默认蒙太奇 `AMT_Hit_H_Back / AMT_Hit_H_Front / AMT_Hit_L_Back / AMT_Hit_L_Front`（H 2.233s，L 1.067s），均加入玩家 `DefaultAbilities`。
+  - 选择规则（纯逻辑 `UZCHitReactionAbility::IsHitFromBack / SelectHitReactionAbilityClass`）：重/轻取 `FZCDamageInfo.bHeavyAttack`；背/正取 `HitDirection`（攻击者→受击者）与受击者朝向点积 > 0 → 背后受击 `Hit_*_Back`，否则正面 `Hit_*_Front`（零向量按正面）。
+  - 路由：`AZCBaseCharacter::HandleHitReceived` 先检查 Dead/Invincible，再按规则选受击 GA 并 `TryActivateAbilityByClassSafe`；已授予且激活成功 → 受击 GA 接管（不走旧 loose `State.Hit` + `HitReactMontage` + 击退兜底）；敌人未授予受击 GA → 保留旧兜底。`AZCPlayerCharacter::HandleHitReceived` 先无敌兜底 return，再 `ASC->CancelAllAbilities(nullptr)` + `ComboComponent->CancelCombo()` + 关闭连携/支援追击/闪避反击窗口，然后走基类路由 —— **非无敌状态受击可打断一切技能**。
+  - 无敌规则（用户确认旧无敌全部保留）：新增强制无敌只给 **完美技能形态** 与 **终结技** —— `UGA_Anbi_BranchSkillAbility` 新增 `bInvincibleDuringPerfectSkill=true`（经 `FZCSkillBranchData::bInvincibleDuringPerfectSkill` 下发），激活成功且 `IsPerfectSkillForm()`（`GA_Anbi_Skill`、`GA_Anbi_L4_Skill` 完美形态）挂 `State.Invincible`、`EndAbility` 清理；`GA_Anbi_Ultimate` 原有整段无敌保留；闪避无敌帧（`Dodge.IFrameDuration`）、旧 E 强化特殊技 0.8s 无敌、连携技整段无敌保持不变。受击 GA BlockedTags 含 `State.Invincible` + 玩家受击回调 `State.Invincible` 兜底 return，保证这些无敌状态不受受击影响。
+  - 动作/输入：`UGA_Anbi_NormalAttack`（覆盖所有派生普攻/变招/分支/冲刺 GA）BlockedTags 新增 `State.Hit`；`UZCAnimInstance` 对 `State.Hit` 与 `State.RushAttacking` 一样强制忽略移动输入，并把 `State.Hit` 加入 `bIsActionLocked`；`AZCPlayerCharacter::Input_Move` 在 `State.Hit` 期间忽略移动输入（受击位移只由蒙太奇根运动提供）。
+  - 数据资产：`FZCHitReactionData` 新增 4 蒙太奇 + `HitReactionPlayRate=1.0` / `HitReactionBlendInTime=0.0` / `HitReactionBlendOutTime=0.1`；旧 `HitReactMontage / HitStunDuration / KnockbackStrength` 保留给敌人/未授予受击 GA 的兜底。测试新增 `ZCAnbiHitReactionAutomationTests.cpp`（`ZC.AnbiHitReaction.Defaults / Rules / DataAssetApply`），全量 61/61 通过。
 
 
 ## 阶段六：敌人和 Boss

@@ -48,13 +48,41 @@ public:
 	/** 纯逻辑：按当前能量与门槛选择形态（能量 ≥ 门槛 → 完美技能；含相等） */
 	static bool ShouldUsePerfectSkillForm(float CurrentEnergy, float InEnergyCost);
 
+	/**
+	 * 完美技能形态（GA_Anbi_Skill、GA_Anbi_L4_Skill 完美形态）整段无敌（默认 true）：
+	 * 激活成功后挂 State.Invincible —— 伤害结算层丢弃伤害、受击 GA 被阻挡，不受受击影响；
+	 * 普通形态（IsPerfectSkillForm=false）不无敌，可被受击打断
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Anbi|BranchSkill")
+	bool bInvincibleDuringPerfectSkill = true;
+
 protected:
-	/** 写入分支技公共配置（混合时长、能量门槛） */
+	/** 写入分支技公共配置（混合时长、能量门槛、完美形态无敌开关） */
 	void ApplyBranchCommonConfig(const FZCSkillBranchData& Branch);
+
+	virtual void ActivateAbility(
+		const FGameplayAbilitySpecHandle Handle,
+		const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo,
+		const FGameplayEventData* TriggerEventData) override;
+
+	virtual void EndAbility(
+		const FGameplayAbilitySpecHandle Handle,
+		const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo,
+		bool bReplicateEndAbility,
+		bool bWasCancelled) override;
 
 	/** 后续普攻输入在攻击片段末尾触发：忽略技能收招，切回普通普攻第 1 段 */
 	virtual void AdvanceToNextSegment() override;
 
 	/** 收招序列中按普攻：忽略剩余收招，切回普通普攻第 1 段 */
 	virtual void RestartFromFirstSegment(float CurrentPosition) override;
+
+private:
+	/** 移除完美技能无敌标签（幂等） */
+	void ClearPerfectSkillInvincible();
+
+	/** 本次激活是否已挂上完美技能无敌标签 */
+	bool bPerfectSkillInvincibleApplied = false;
 };

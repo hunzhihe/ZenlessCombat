@@ -44,6 +44,10 @@
 #include "GA_Anbi_RushAttack.h"
 #include "GA_Anbi_Skill.h"
 #include "GA_Anbi_Ultimate.h"
+#include "GA_Anbi_Hit_H_Back.h"
+#include "GA_Anbi_Hit_H_Front.h"
+#include "GA_Anbi_Hit_L_Back.h"
+#include "GA_Anbi_Hit_L_Front.h"
 #include "ZCDodgeAbility.h"
 #include "ZCParryAbility.h"
 #include "ZCSpecialAttackAbility.h"
@@ -95,6 +99,11 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	DefaultAbilities.Add(UGA_Anbi_RushAttack::StaticClass());
 	// 终结技（R 键，队伍共享喧嚣值满值释放，可随时打断其他所有状态，整段无敌 → AMT_UltimateAttack）
 	DefaultAbilities.Add(UGA_Anbi_Ultimate::StaticClass());
+	// 受击 GA（重/轻 × 背后/正面 → AMT_Hit_H_Back / H_Front / L_Back / L_Front）
+	DefaultAbilities.Add(UGA_Anbi_Hit_H_Back::StaticClass());
+	DefaultAbilities.Add(UGA_Anbi_Hit_H_Front::StaticClass());
+	DefaultAbilities.Add(UGA_Anbi_Hit_L_Back::StaticClass());
+	DefaultAbilities.Add(UGA_Anbi_Hit_L_Front::StaticClass());
 	DefaultAbilities.Add(UZCDodgeAbility::StaticClass());
 	DefaultAbilities.Add(UZCParryAbility::StaticClass());
 	DefaultAbilities.Add(UZCChainAttackAbility::StaticClass());
@@ -599,6 +608,15 @@ void AZCPlayerCharacter::Input_Move(const FInputActionValue& Value)
 		return;
 	}
 
+	// 受击硬直期间（受击 GA OwnedTag State.Hit）不接受移动输入：位移只由受击蒙太奇根运动提供
+	if (const UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
+	{
+		if (ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Hit))
+		{
+			return;
+		}
+	}
+
 	// 只取控制器的 Yaw：相机俯仰不应影响移动方向
 	const FRotator YawRotation(0.0f, Controller->GetControlRotation().Yaw, 0.0f);
 	const FVector ForwardDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
@@ -629,17 +647,29 @@ void AZCPlayerCharacter::Input_JumpCompleted(const FInputActionValue& Value)
 
 void AZCPlayerCharacter::HandleHitReceived(const FZCDamageInfo& DamageInfo, const FVector& HitDirection)
 {
-	// 受击打断：所有"攻击中"的技能立刻结束，
-	// 连招技能在 EndAbility 里会调用 CancelCombo，连招时间轴与蒙太奇一并收掉
-	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
-	{
-		// 统一走 ASC 的取消链（闪避/弹刀后续也复用同一入口）
-		ASC->CancelAttackingAbilities();
+	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
 
-		UE_LOG(LogZCCharacter, Log, TEXT("[受击] %s 的连招被打断"), *GetName());
+	// 无敌状态不受受击影响（完美技能 / 终结技 / 闪避无敌帧 / 强化特殊技 / 连携）：
+	// 正常伤害层已在无敌时丢弃伤害不会进入受击回调，这里兜底避免异常入口误打断无敌技能
+	if (ASC && ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Invincible))
+	{
+		UE_LOG(LogZCCharacter, Log, TEXT("[受击] %s 处于无敌状态（State.Invincible），忽略本次受击"), *GetName());
+		return;
 	}
 
-	// 受击硬直打断未使用的连携 QTE / 支援追击 / 闪避反击窗口，避免窗口残留
+	if (ASC)
+	{
+		// 非无敌状态的受击打断一切：普攻 / 分支 / 变招 / 冲刺反击 / 闪避 / 招架 / 连携 / 特殊技 / 支援 / 旧受击 全部取消
+		// （随后由基类按方向/轻重重新激活对应的受击 GA）
+		ASC->CancelAllAbilities(nullptr);
+		UE_LOG(LogZCCharacter, Log, TEXT("[受击] %s 受击打断全部技能与状态"), *GetName());
+	}
+	if (ComboComponent)
+	{
+		ComboComponent->CancelCombo();
+	}
+
+	// 受击打断未使用的连携 QTE / 支援追击 / 闪避反击窗口，避免窗口残留
 	if (CombatComponent)
 	{
 		CombatComponent->CloseChainAttackWindow();

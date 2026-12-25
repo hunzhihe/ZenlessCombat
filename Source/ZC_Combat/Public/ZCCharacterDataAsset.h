@@ -168,16 +168,50 @@ struct ZC_COMBAT_API FZCHitReactionData
 
 	FZCHitReactionData();
 
-	/** 受击蒙太奇（可留空：只有硬直与击退） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击")
+	/** 旧单受击蒙太奇（兼容敌人/未授予受击 GA 的兜底；可留空） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击|旧兜底")
 	TSoftObjectPtr<UAnimMontage> HitReactMontage;
 
-	/** 受击硬直时长（秒） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击", meta = (ClampMin = "0.0"))
+	/**
+	 * 四个受击动作蒙太奇（对应 GA_Anbi_Hit_H_Back / H_Front / L_Back / L_Front）：
+	 *   - H = 重击受击（DamageInfo.bHeavyAttack）；L = 轻击
+	 *   - Back = 背后受击（攻击从背后打来，力朝角色前方）；Front = 正面受击
+	 * 由对应受击 GA 的 ApplyCharacterData 按自身类型读取；默认指向 AMT_Hit_* 资产
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击|蒙太奇")
+	TSoftObjectPtr<UAnimMontage> HitHeavyBackMontage;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击|蒙太奇")
+	TSoftObjectPtr<UAnimMontage> HitHeavyFrontMontage;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击|蒙太奇")
+	TSoftObjectPtr<UAnimMontage> HitLightBackMontage;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击|蒙太奇")
+	TSoftObjectPtr<UAnimMontage> HitLightFrontMontage;
+
+	/** 受击蒙太奇播放倍率（默认 1.0） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击|参数", meta = (ClampMin = "0.05", ClampMax = "4.0"))
+	float HitReactionPlayRate = 1.0f;
+
+	/**
+	 * 受击蒙太奇混入时长（秒）：默认 0。
+	 * RootMotionFromEverything 下混入期间根运动会按混合权重衰减；受击动画自带 104/203cm 位移，
+	 * 混入 0 可完整保留击退位移并让受击动作立即打断当前姿态
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击|参数", meta = (ClampMin = "0.0"))
+	float HitReactionBlendInTime = 0.0f;
+
+	/** 受击蒙太奇混出时长（秒；被取消/兜底停止时用） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击|参数", meta = (ClampMin = "0.0"))
+	float HitReactionBlendOutTime = 0.10f;
+
+	/** 旧兜底：受击硬直时长（秒；仅未授予受击 GA 的角色/敌人使用） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击|旧兜底", meta = (ClampMin = "0.0"))
 	float HitStunDuration = 0.25f;
 
-	/** 击退强度（cm/s，0 不击退） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击", meta = (ClampMin = "0.0"))
+	/** 旧兜底：击退强度（cm/s，仅未授予受击 GA 时施加；授予受击 GA 时位移由动画根运动提供） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "受击|旧兜底", meta = (ClampMin = "0.0"))
 	float KnockbackStrength = 260.0f;
 };
 
@@ -441,6 +475,13 @@ struct ZC_COMBAT_API FZCSkillBranchData
 	/** 技能被取消/结束时混出时长（秒） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "混合", meta = (ClampMin = "0.0"))
 	float CancelBlendOutTime = 0.10f;
+
+	/**
+	 * 完美技能形态是否整段无敌（默认 true）：GA_Anbi_Skill 与 GA_Anbi_L4_Skill 的完美形态
+	 * 激活期间挂 State.Invincible（伤害丢弃、受击 GA 被阻挡）；普通形态不无敌，可被受击打断
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "完美技能", meta = (DisplayName = "完美技能整段无敌"))
+	bool bInvincibleDuringPerfectSkill = true;
 };
 
 // ---------------- 冲刺攻击 / 闪避反击（GA_Anbi_RushAttack） ----------------

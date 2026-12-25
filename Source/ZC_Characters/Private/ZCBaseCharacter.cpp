@@ -13,6 +13,7 @@
 #include "ZCAttributeSet.h"
 #include "ZCAbilitySystemComponent.h"
 #include "ZCGameplayTags.h"
+#include "ZCHitReactionAbility.h"
 #include "ZCLogChannels.h"
 
 AZCBaseCharacter::AZCBaseCharacter()
@@ -186,15 +187,46 @@ void AZCBaseCharacter::HandleHitReceived(const FZCDamageInfo& DamageInfo, const 
 		return;
 	}
 
-	const AActor* SourceActor = DamageInfo.SourceActor.Get();
+	// 无敌状态不受受击影响（完美技能 / 终结技 / 闪避无敌帧 / 强化特殊技 / 连携）：
+	// 正常伤害结算层在无敌时已丢弃伤害不会走到这里，这里兜底防御
+	if (ASC && ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Invincible))
+	{
+		UE_LOG(LogZCCharacter, Log, TEXT("[受击] %s 处于无敌状态（State.Invincible），忽略本次受击"), *GetName());
+		return;
+	}
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[受击] %s 受到 %.1f 点伤害（来源 %s），硬直 %.2fs"),
+	const AActor* SourceActor = DamageInfo.SourceActor.Get();
+	const bool bFromBack = UZCHitReactionAbility::IsHitFromBack(HitDirection, GetActorForwardVector());
+
+	// 受击 GA 路由：重/轻 × 背后/正面 → 四个受击 GA 之一（角色已授予该 GA 才走；敌人/未授予走旧兜底）
+	bool bHitAbilityActivated = false;
+	if (ASC)
+	{
+		const TSubclassOf<UZCHitReactionAbility> HitAbilityClass =
+			UZCHitReactionAbility::SelectHitReactionAbilityClass(DamageInfo.bHeavyAttack, bFromBack);
+		if (HitAbilityClass && ASC->FindAbilitySpecFromClass(HitAbilityClass))
+		{
+			bHitAbilityActivated = ASC->TryActivateAbilityByClassSafe(HitAbilityClass);
+		}
+	}
+
+	UE_LOG(LogZCCharacter, Log,
+		TEXT("[受击] %s 受到 %.1f 点伤害（来源 %s，受击=%s/%s）→ %s"),
 		*GetName(),
 		DamageInfo.Damage,
 		SourceActor ? *SourceActor->GetName() : TEXT("未知"),
-		HitStunDuration);
+		DamageInfo.bHeavyAttack ? TEXT("重击") : TEXT("轻击"),
+		bFromBack ? TEXT("背后") : TEXT("正面"),
+		bHitAbilityActivated ? TEXT("受击 GA 接管（State.Hit + 蒙太奇根位移）") : TEXT("旧硬直/击退兜底"));
 
-	// 打上硬直标签：后续 AI / 技能互斥可以直接用它判断"正在受击"
+	if (bHitAbilityActivated)
+	{
+		// 受击 GA 负责 State.Hit（OwnedTags）、受击蒙太奇与自带根运动位移；
+		// 不再额外施加旧击退（避免与蒙太奇 104/203cm 的根位移叠加）
+		return;
+	}
+
+	// 旧兜底（敌人 / 未授予受击 GA 的角色）：硬直标签 + 可选旧受击蒙太奇 + 击退
 	if (ASC && HitStunDuration > 0.0f)
 	{
 		ASC->AddLooseGameplayTag(ZCGameplayTags::State_Hit);

@@ -43,10 +43,12 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		ASC = ASI->GetAbilitySystemComponent();
 	}
 
-	// 冲刺攻击/闪避反击攻击片段期间（State.RushAttacking 由 GA_Anbi_RushAttack 挂载与移除）：
+	// 冲刺攻击/闪避反击攻击片段期间（State.RushAttacking 由 GA_Anbi_RushAttack 挂载与移除）
+	// 与受击硬直期间（State.Hit 由受击 GA ActivationOwnedTags 持有）：
 	// 完全忽略移动输入——不跟随输入转向、不推进走/跑、不触发 TurnBack/刹车；
-	// 位移与动作交给 AMT_RushAttack 的根运动；进入收招阶段技能移除标签后才重新响应移动输入
-	if (ASC && ASC->HasMatchingGameplayTag(ZCGameplayTags::State_RushAttacking))
+	// 位移与动作交给蒙太奇自身根运动（AMT_RushAttack / AMT_Hit_*），标签移除后才重新响应移动输入
+	if (ASC && (ASC->HasMatchingGameplayTag(ZCGameplayTags::State_RushAttacking)
+		|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Hit)))
 	{
 		bIsMoving = false;
 		bIsRunning = false;
@@ -75,7 +77,8 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_ChainAttacking)
 			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_SpecialAttacking)
 			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Ultimating)
-			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_AssistAttacking);
+			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_AssistAttacking)
+			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Hit);
 	}
 
 	// 移动判定 = 移动意图（输入方向）。
