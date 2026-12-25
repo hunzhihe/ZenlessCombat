@@ -132,6 +132,19 @@ FZCSkillBranchData::FZCSkillBranchData()
 	CancelBlendOutTime = 0.10f;
 }
 
+FZCRushAttackData::FZCRushAttackData()
+{
+	// 冲刺攻击 / 闪避反击：AMT_RushAttack（单条动画序列 3.367s：前 1.0s 为攻击片段，之后为收招）
+	RushSegment = FZCNormalAttackSegmentData();
+	RushSegment.Montage = TSoftObjectPtr<UAnimMontage>(FSoftObjectPath(
+		TEXT("/Game/zzz/Character/Anbi/Animations/AMT_RushAttack.AMT_RushAttack")));
+	RushSegment.AttackPhaseStartTime = 0.0f;
+	RushSegment.AttackPhaseEndTime = 1.0f;
+	RushSegment.BufferWindowStartRatio = 0.0f;
+	RushSegment.BufferWindowEndRatio = 1.0f;
+	RushSegment.AttackPhasePlayRate = 1.2f;
+}
+
 FZCCharacterSwitchData::FZCCharacterSwitchData()
 {
 	SwitchInNormalAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(

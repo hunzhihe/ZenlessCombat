@@ -84,6 +84,8 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_AssistAttacking);
 	/** 换人弹刀标记（阶段五）：与 State.Parrying 同时挂在新上场角色身上，用于区分普通招架与极限支援 */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_AssistParry);
+	/** 奔跑状态（移动持续满走→跑阈值后由动画实例挂上；冲刺攻击判定用） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Running);
 
 	// ---------- SetByCaller 数据通道 ----------
 	/** 伤害数值通道，GameplayEffect 通过它读取本次伤害 */

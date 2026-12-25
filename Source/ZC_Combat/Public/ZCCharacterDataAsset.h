@@ -443,6 +443,25 @@ struct ZC_COMBAT_API FZCSkillBranchData
 	float CancelBlendOutTime = 0.10f;
 };
 
+// ---------------- 冲刺攻击 / 闪避反击（GA_Anbi_RushAttack） ----------------
+/**
+ * 冲刺攻击与闪避反击共用的单段段配置：
+ *   - 触发：闪避反击窗口内按左键（DodgeCounter），或奔跑状态（State.Running）下第一次按左键（DashAttack）
+ *   - 默认蒙太奇 AMT_RushAttack：第一条动画序列前 1.0s 为攻击片段，之后为收招
+ *   - 后续普攻输入 → 攻击片段末尾忽略收招，切回普通普攻第 1 段；无输入 → 完整播完
+ */
+USTRUCT(BlueprintType)
+struct ZC_COMBAT_API FZCRushAttackData
+{
+	GENERATED_BODY()
+
+	FZCRushAttackData();
+
+	/** 冲刺攻击 / 闪避反击段配置 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "冲刺攻击", meta = (ShowOnlyInnerProperties))
+	FZCNormalAttackSegmentData RushSegment;
+};
+
 /**
  * 玩家角色数据资产（统一配置入口，详见文件顶部说明）。
  */
@@ -503,4 +522,8 @@ public:
 	/** 普攻分支技（右键：能量不足 GA_Anbi_Branch_Normal，能量足够 GA_Anbi_Skill） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
 	FZCSkillBranchData BranchSkill;
+
+	/** 冲刺攻击 / 闪避反击（GA_Anbi_RushAttack，默认 AMT_RushAttack） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
+	FZCRushAttackData RushAttack;
 };

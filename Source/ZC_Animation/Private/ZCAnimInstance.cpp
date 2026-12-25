@@ -41,9 +41,11 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	// 由对应技能 ActivationOwnedTags 持有）：位移/朝向交给动作自身的根运动，
 	// 这里不再跟随输入转朝向，也不触发 TurnBack
 	bool bIsActionLocked = false;
+	UAbilitySystemComponent* ASC = nullptr;
 	if (const IAbilitySystemInterface* ASI = Cast<IAbilitySystemInterface>(Character))
 	{
-		if (const UAbilitySystemComponent* ASC = ASI->GetAbilitySystemComponent())
+		ASC = ASI->GetAbilitySystemComponent();
+		if (ASC)
 		{
 			bIsActionLocked = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dodging)
 				|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_ChainAttacking)
@@ -91,6 +93,20 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		bShouldRun = false;
 	}
 	bIsRunning = bShouldRun;
+
+	// State.Running：把"奔跑档"写到 ASC 的泛用状态标签，供输入层判定冲刺攻击（Run 状态下第一次攻击）
+	if (ASC)
+	{
+		const bool bHasRunningTag = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Running);
+		if (bShouldRun && !bHasRunningTag)
+		{
+			ASC->AddLooseGameplayTag(ZCGameplayTags::State_Running);
+		}
+		else if (!bShouldRun && bHasRunningTag)
+		{
+			ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_Running);
+		}
+	}
 
 	// 速度方向相对朝向的夹角（表现层用）
 	if (Speed > 1.0f)

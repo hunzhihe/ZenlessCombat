@@ -7,6 +7,7 @@
 #include "ZCAbilityConfigs.h"
 
 #include "Animation/AnimSequenceBase.h"
+#include "Animation/AnimMontage.h"
 
 namespace
 {
@@ -43,6 +44,8 @@ FZCSpecialAttackConfig::FZCSpecialAttackConfig()
 
 FZCUltimateConfig::FZCUltimateConfig()
 	: UltimateAnimation(MakeAnimPtr(TEXT("SK_Anbi04_Anbi_Ultimate_00_SwitchIn_Attack_Ex")))
+	, UltimateMontage(TSoftObjectPtr<UAnimMontage>(FSoftObjectPath(
+		TEXT("/Game/zzz/Character/Anbi/Animations/AMT_UltimateAttack.AMT_UltimateAttack"))))
 {
 }
 

@@ -6,6 +6,7 @@
 #include "ZCAbilityConfigs.generated.h"
 
 class UAnimSequenceBase;
+class UAnimMontage;
 
 /**
  * 玩家技能配置段（由 UZCCharacterDataAsset 统一持有）。
@@ -204,9 +205,13 @@ struct ZC_COMBAT_API FZCUltimateConfig
 
 	FZCUltimateConfig();
 
-	/** 终结技动画 */
+	/** 终结技动画（旧 UZCUltimateAbility：单条动画序列） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画")
 	TSoftObjectPtr<UAnimSequenceBase> UltimateAnimation;
+
+	/** 终结技蒙太奇（新 GA_Anbi_Ultimate：默认 AMT_UltimateAttack，攻击序列 2.9s + 收招序列 2.0s） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画")
+	TSoftObjectPtr<UAnimMontage> UltimateMontage;
 
 	/** 伤害倍率 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "数值", meta = (ClampMin = "0.0"))

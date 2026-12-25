@@ -41,7 +41,9 @@
 #include "GA_Anbi_BranchSkillAbility.h"
 #include "GA_Anbi_Branch_Normal.h"
 #include "GA_Anbi_L4_Skill.h"
+#include "GA_Anbi_RushAttack.h"
 #include "GA_Anbi_Skill.h"
+#include "GA_Anbi_Ultimate.h"
 #include "ZCDodgeAbility.h"
 #include "ZCParryAbility.h"
 #include "ZCSpecialAttackAbility.h"
@@ -89,11 +91,14 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	DefaultAbilities.Add(UGA_Anbi_Skill::StaticClass());
 	// L3 → L4 变招技能（L3 攻击序列缓存窗口内右键触发，按能量播放 3toNormalSkill / 3toPerfectSkill）
 	DefaultAbilities.Add(UGA_Anbi_L4_Skill::StaticClass());
+	// 冲刺攻击 / 闪避反击（Run 状态第一次左键 / 闪避反击窗口左键 → AMT_RushAttack）
+	DefaultAbilities.Add(UGA_Anbi_RushAttack::StaticClass());
+	// 终结技（R 键，队伍共享喧嚣值满值释放，可随时打断其他所有状态，整段无敌 → AMT_UltimateAttack）
+	DefaultAbilities.Add(UGA_Anbi_Ultimate::StaticClass());
 	DefaultAbilities.Add(UZCDodgeAbility::StaticClass());
 	DefaultAbilities.Add(UZCParryAbility::StaticClass());
 	DefaultAbilities.Add(UZCChainAttackAbility::StaticClass());
 	DefaultAbilities.Add(UZCSpecialAttackAbility::StaticClass());
-	DefaultAbilities.Add(UZCUltimateAbility::StaticClass());
 	DefaultAbilities.Add(UZCAssistAttackAbility::StaticClass());
 
 	// 换人动画（阶段五）：常规入场 / 换人弹刀。
@@ -751,10 +756,17 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 	}
 
 	// 不在连招中：按优先级选槽位（参考 CodeZ / 知乎拆解：连携 QTE > 支援追击 > 闪避反击 > 专属派生 > 冲刺攻击 > 普攻）
+	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
+	if (!ASC)
+	{
+		return;
+	}
+
 	const bool bAssistFollowUpAvailable = CombatComponent && CombatComponent->IsAssistFollowUpWindowOpen();
 	const bool bDodgeCounterAvailable = CombatComponent && CombatComponent->IsDodgeCounterWindowOpen();
 	const bool bCharacterSpecificAvailable = false; // 后续角色专属派生（如艾莲派生组件接管）
-	const bool bDashAttackAvailable = false; // 后续冲刺攻击
+	// 冲刺攻击：角色处于 Run 状态（动画实例挂 State.Running）时，从非攻击状态按下的第一次攻击
+	const bool bDashAttackAvailable = ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Running);
 
 	LastAttackInputSlot = ZCResolveAttackInputSlot(
 		bChainAttackAvailable, bAssistFollowUpAvailable, bDodgeCounterAvailable,
@@ -765,16 +777,22 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 		bChainAttackAvailable ? 1 : 0, bAssistFollowUpAvailable ? 1 : 0, bDodgeCounterAvailable ? 1 : 0,
 		bCharacterSpecificAvailable ? 1 : 0, bDashAttackAvailable ? 1 : 0);
 
-	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
-	if (!ASC)
-	{
-		return;
-	}
-
 	// 支援追击：换人弹刀成功后的窗口内按左键 → 支援突击（高威力/高失衡/重击，锁定动作）
 	if (LastAttackInputSlot == EZCAttackInputSlot::AssistFollowUp)
 	{
 		ASC->TryActivateAbilityByClassSafe(UZCAssistAttackAbility::StaticClass());
+		return;
+	}
+
+	// 冲刺攻击 / 闪避反击：共用 GA_Anbi_RushAttack（AMT_RushAttack，攻击片段 0~1.0s）
+	if (UGA_Anbi_RushAttack::IsRushAttackSlot(LastAttackInputSlot))
+	{
+		const bool bActivated = ASC->TryActivateAbilityByClassSafe(UGA_Anbi_RushAttack::StaticClass());
+		if (bActivated && LastAttackInputSlot == EZCAttackInputSlot::DodgeCounter && CombatComponent)
+		{
+			// 闪避反击窗口在成功释放后消耗；冲刺攻击不涉及该窗口
+			CombatComponent->ConsumeDodgeCounterWindow();
+		}
 		return;
 	}
 
@@ -837,7 +855,8 @@ void AZCPlayerCharacter::Input_UltimateStarted(const FInputActionValue& Value)
 		return;
 	}
 
-	ASC->TryActivateAbilityByClassSafe(UZCUltimateAbility::StaticClass());
+	// 终结技（R）：队伍共享喧嚣值必须满值；满值时可随时打断其他所有状态释放
+	ASC->TryActivateAbilityByClassSafe(UGA_Anbi_Ultimate::StaticClass());
 }
 
 void AZCPlayerCharacter::Input_BranchSkillStarted(const FInputActionValue& Value)

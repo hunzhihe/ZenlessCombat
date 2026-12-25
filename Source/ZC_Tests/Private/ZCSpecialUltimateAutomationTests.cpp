@@ -4,6 +4,7 @@
 #include "UObject/UnrealType.h"
 
 #include "ZCChainAttackAbility.h"
+#include "GA_Anbi_Ultimate.h"
 #include "ZCCombatComponent.h"
 #include "ZCCombatTypes.h"
 #include "ZCComboAttackAbility.h"
@@ -299,8 +300,8 @@ bool FZCSpecialUltimateTagsTest::RunTest(const FString& Parameters)
 	// 玩家默认授予特殊技与终结技
 	TestTrue(TEXT("玩家默认授予特殊技"),
 		SpecialDefaultAbilitiesContain(AZCPlayerCharacter::StaticClass(), UZCSpecialAttackAbility::StaticClass()));
-	TestTrue(TEXT("玩家默认授予终结技"),
-		SpecialDefaultAbilitiesContain(AZCPlayerCharacter::StaticClass(), UZCUltimateAbility::StaticClass()));
+	TestTrue(TEXT("玩家默认授予终结技（新 GA_Anbi_Ultimate）"),
+		SpecialDefaultAbilitiesContain(AZCPlayerCharacter::StaticClass(), UGA_Anbi_Ultimate::StaticClass()));
 
 	// 终结技为锁定动作：闪避/弹刀/连招/连携/特殊技都被 State.Ultimating 阻挡
 	struct FCase
