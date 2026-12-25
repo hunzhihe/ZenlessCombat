@@ -20,7 +20,6 @@ namespace ZCGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Parry, "Ability.Parry", "弹刀/招架技能");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_ChainAttack, "Ability.ChainAttack", "连携技（重击失衡敌人后QTE触发）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_HitReaction, "Ability.HitReaction", "受击动作 GA（重/轻 × 背后/正面 四个受击 GA 共用；硬直用 State.Hit）");
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_SpecialAttack, "Ability.SpecialAttack", "特殊技/强化特殊技（E键，能量足够自动升级）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Ultimate, "Ability.Ultimate", "终结技（R键，喧响值满值释放并清空量表）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_AssistAttack, "Ability.AssistAttack", "支援突击（换人弹刀成功后支援追击窗口内左键释放）");
 
@@ -29,7 +28,6 @@ namespace ZCGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_DodgeCounter, "Ability.Slot.DodgeCounter", "槽位：闪避反击");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_DashAttack, "Ability.Slot.DashAttack", "槽位：冲刺攻击");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_NormalAttack, "Ability.Slot.NormalAttack", "槽位：普通攻击");
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_Special, "Ability.Slot.Special", "槽位：特殊技");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_Ultimate, "Ability.Slot.Ultimate", "槽位：终结技");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Attacking, "State.Attacking", "攻击中，用于技能互斥");

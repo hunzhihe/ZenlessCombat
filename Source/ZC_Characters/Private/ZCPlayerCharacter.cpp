@@ -50,7 +50,6 @@
 #include "GA_Anbi_Hit_L_Front.h"
 #include "ZCDodgeAbility.h"
 #include "ZCParryAbility.h"
-#include "ZCSpecialAttackAbility.h"
 #include "ZCTeamSubsystem.h"
 #include "ZCUltimateAbility.h"
 #include "ZCComboComponent.h"
@@ -107,7 +106,6 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	DefaultAbilities.Add(UZCDodgeAbility::StaticClass());
 	DefaultAbilities.Add(UZCParryAbility::StaticClass());
 	DefaultAbilities.Add(UZCChainAttackAbility::StaticClass());
-	DefaultAbilities.Add(UZCSpecialAttackAbility::StaticClass());
 	DefaultAbilities.Add(UZCAssistAttackAbility::StaticClass());
 
 	// 换人动画（阶段五）：常规入场 / 换人弹刀。
@@ -382,7 +380,7 @@ void AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
 
 void AZCPlayerCharacter::CreateRuntimeInputAssets()
 {
-	if (MoveAction || LookAction || JumpAction || AttackAction || DodgeAction || ParryAction || SpecialAction || UltimateAction
+	if (MoveAction || LookAction || JumpAction || AttackAction || DodgeAction || ParryAction || UltimateAction
 		|| BranchSkillAction || TeamSwitchNextAction || TeamSwitchSlot1Action || TeamSwitchSlot2Action || TeamSwitchSlot3Action)
 	{
 		return;
@@ -405,9 +403,6 @@ void AZCPlayerCharacter::CreateRuntimeInputAssets()
 
 	ParryAction = NewObject<UInputAction>(this, TEXT("IA_Parry"));
 	ParryAction->ValueType = EInputActionValueType::Boolean;
-
-	SpecialAction = NewObject<UInputAction>(this, TEXT("IA_Special"));
-	SpecialAction->ValueType = EInputActionValueType::Boolean;
 
 	UltimateAction = NewObject<UInputAction>(this, TEXT("IA_Ultimate"));
 	UltimateAction->ValueType = EInputActionValueType::Boolean;
@@ -464,9 +459,8 @@ void AZCPlayerCharacter::CreateRuntimeInputAssets()
 	DefaultMappingContext->MapKey(JumpAction, EKeys::SpaceBar);
 	DefaultMappingContext->MapKey(AttackAction, EKeys::LeftMouseButton);
 	DefaultMappingContext->MapKey(DodgeAction, EKeys::LeftShift);
-	// 弹刀独立占 Q；E 归特殊技（阶段四扩展，原 E 与 Q 共用弹刀）
+	// 弹刀独立占 Q；E 键已空出（旧 E 特殊技已移除，特殊技由右键分支技取代）
 	DefaultMappingContext->MapKey(ParryAction, EKeys::Q);
-	DefaultMappingContext->MapKey(SpecialAction, EKeys::E);
 	DefaultMappingContext->MapKey(UltimateAction, EKeys::R);
 	// 分支技：鼠标右键
 	DefaultMappingContext->MapKey(BranchSkillAction, EKeys::RightMouseButton);
@@ -477,7 +471,7 @@ void AZCPlayerCharacter::CreateRuntimeInputAssets()
 	DefaultMappingContext->MapKey(TeamSwitchSlot2Action, EKeys::Two);
 	DefaultMappingContext->MapKey(TeamSwitchSlot3Action, EKeys::Three);
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已生成运行时输入资产（WASD / 鼠标 / 空格 / 左键 / 左Shift / Q 弹刀 / E 特殊技 / R 终结技 / 右键 分支技 / Tab·1·2·3 换人）"));
+	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已生成运行时输入资产（WASD / 鼠标 / 空格 / 左键 / 左Shift / Q 弹刀 / R 终结技 / 右键 分支技 / Tab·1·2·3 换人；E 键空出）"));
 }
 
 void AZCPlayerCharacter::AddDefaultMappingContext()
@@ -569,10 +563,6 @@ void AZCPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	if (ParryAction)
 	{
 		EnhancedInput->BindAction(ParryAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_ParryStarted);
-	}
-	if (SpecialAction)
-	{
-		EnhancedInput->BindAction(SpecialAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_SpecialStarted);
 	}
 	if (UltimateAction)
 	{
@@ -854,18 +844,6 @@ void AZCPlayerCharacter::Input_ParryStarted(const FInputActionValue& Value)
 
 	// 弹刀/招架（Q）：单角色原地招架（后续换人弹刀会替换这里）
 	ASC->TryActivateAbilityByClassSafe(UZCParryAbility::StaticClass());
-}
-
-void AZCPlayerCharacter::Input_SpecialStarted(const FInputActionValue& Value)
-{
-	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
-	if (!ASC)
-	{
-		return;
-	}
-
-	// 特殊技（E）：普通/强化由技能内部按当前能量判定；技能自己取消连招/收招/招架，并排除自身避免自取消
-	ASC->TryActivateAbilityByClassSafe(UZCSpecialAttackAbility::StaticClass());
 }
 
 void AZCPlayerCharacter::Input_UltimateStarted(const FInputActionValue& Value)

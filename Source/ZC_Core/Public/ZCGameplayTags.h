@@ -35,8 +35,6 @@ namespace ZCGameplayTags
 
 	/** 受击动作 GA（4 个方向/轻重受击 GA 共用 AssetTag；受击硬直用 State.Hit） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_HitReaction);
-	/** 特殊技 / 强化特殊技（阶段四扩展：E 键，能量足够自动升级） */
-	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_SpecialAttack);
 	/** 终结技（阶段四扩展：R 键，喧响值满值释放并清空量表） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Ultimate);
 	/** 支援突击（阶段五：换人弹刀成功后支援追击窗口内按左键释放） */
@@ -49,7 +47,6 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_DodgeCounter);
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_DashAttack);
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_NormalAttack);
-	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_Special);
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Slot_Ultimate);
 
 	// ---------- 战斗状态 ----------

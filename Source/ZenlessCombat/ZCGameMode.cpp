@@ -49,7 +49,7 @@ void AZCGameMode::StartPlay()
 	if (GEngine)
 	{
 		GEngine->AddOnScreenDebugMessage(-1, 14.0f, FColor::Cyan,
-			TEXT("[ZC 阶段五] WASD移动 / 左键 连招·连携·支援突击 / 左Shift 闪避 / Q 弹刀 / E 特殊技 / R 终结技 / Tab·1·2·3 换人（敌人前摇中换人=换人弹刀，耗1支援点） | ZCDebugFillResources / ZCDebugTeam"));
+			TEXT("[ZC 阶段五] WASD移动 / 左键 普攻·连携·支援突击 / 左Shift 闪避 / Q 弹刀 / 右键 分支技(能量够=完美技能) / R 终结技 / Tab·1·2·3 换人（敌人前摇中换人=换人弹刀，耗1支援点） | ZCDebugFillResources / ZCDebugTeam"));
 	}
 #endif
 }

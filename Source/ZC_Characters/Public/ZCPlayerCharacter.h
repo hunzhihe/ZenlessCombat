@@ -123,8 +123,6 @@ protected:
 	void Input_DodgeStarted(const FInputActionValue& Value);
 	/** 弹刀/格挡（Q）：激活弹刀技能 */
 	void Input_ParryStarted(const FInputActionValue& Value);
-	/** 特殊技（E）：能量足够自动升级为强化特殊技 */
-	void Input_SpecialStarted(const FInputActionValue& Value);
 	/** 分支技（鼠标右键）：能量不足 GA_Anbi_Branch_Normal，能量足够 GA_Anbi_Skill；不打断普攻攻击序列，可打断收招 */
 	void Input_BranchSkillStarted(const FInputActionValue& Value);
 	/** 终结技（R）：喧响值满值时释放 */
@@ -209,10 +207,6 @@ protected:
 	/** 弹刀/格挡输入（Q） */
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ParryAction;
-
-	/** 特殊技输入（E）：普通特殊技 / 强化特殊技（能量足够自动升级） */
-	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> SpecialAction;
 
 	/** 分支技输入（鼠标右键）：能量不足 GA_Anbi_Branch_Normal / 能量足够 GA_Anbi_Skill */
 	UPROPERTY(Transient)

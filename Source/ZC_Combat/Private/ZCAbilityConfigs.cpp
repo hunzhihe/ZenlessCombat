@@ -36,12 +36,6 @@ FZCChainAttackConfig::FZCChainAttackConfig()
 {
 }
 
-FZCSpecialAttackConfig::FZCSpecialAttackConfig()
-	: SpecialAnimation(MakeAnimPtr(TEXT("SK_Anbi04_Anbi_Skill_Normal_00_Attack_Branch_04")))
-	, EnhancedSpecialAnimation(MakeAnimPtr(TEXT("SK_Anbi04_Anbi_Skill_Normal_00_Attack_Branch_04")))
-{
-}
-
 FZCUltimateConfig::FZCUltimateConfig()
 	: UltimateAnimation(MakeAnimPtr(TEXT("SK_Anbi04_Anbi_Ultimate_00_SwitchIn_Attack_Ex")))
 	, UltimateMontage(TSoftObjectPtr<UAnimMontage>(FSoftObjectPath(

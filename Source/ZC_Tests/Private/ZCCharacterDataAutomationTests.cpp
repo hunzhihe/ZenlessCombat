@@ -9,7 +9,6 @@
 #include "ZCDodgeAbility.h"
 #include "ZCParryAbility.h"
 #include "ZCPlayerCharacter.h"
-#include "ZCSpecialAttackAbility.h"
 #include "ZCUltimateAbility.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -151,12 +150,6 @@ bool FZCCharacterDataDefaultsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("连携支援点奖励 1"), Data->ChainAttack.ChainSupportPointGain, 1.0f);
 	TestTrue(TEXT("连携动画指向 ChainAttack_00"), Data->ChainAttack.ChainAttackAnimation.ToString().Contains(TEXT("ChainAttack_00_SwitchIn_Attack")));
 
-	TestEqual(TEXT("普通特殊技伤害 1.6"), Data->SpecialAttack.NormalDamageMultiplier, 1.6f);
-	TestEqual(TEXT("强化特殊技伤害 3.0"), Data->SpecialAttack.EnhancedDamageMultiplier, 3.0f);
-	TestEqual(TEXT("强化特殊技能耗 40"), Data->SpecialAttack.EnhancedEnergyCost, 40.0f);
-	TestTrue(TEXT("特殊技动画指向 Skill_Normal_00"), Data->SpecialAttack.SpecialAnimation.ToString().Contains(TEXT("Skill_Normal_00_Attack_Branch_04")));
-	TestTrue(TEXT("强化特殊技默认共用 Skill_Normal_00"), Data->SpecialAttack.EnhancedSpecialAnimation.ToString().Contains(TEXT("Skill_Normal_00_Attack_Branch_04")));
-
 	TestEqual(TEXT("终结技伤害 6.0"), Data->Ultimate.UltimateDamageMultiplier, 6.0f);
 	TestEqual(TEXT("终结技失衡 3.0"), Data->Ultimate.UltimateDazeMultiplier, 3.0f);
 	TestTrue(TEXT("终结技整段无敌"), Data->Ultimate.bInvincibleDuringUltimate);
@@ -174,8 +167,6 @@ bool FZCCharacterDataDefaultsTest::RunTest(const FString& Parameters)
 	{
 		TestNull(TEXT("玩家默认不指定 CharacterData（回退内置默认数据）"), PlayerCDO->CharacterData);
 	}
-	TestTrue(TEXT("特殊技技能 CDO 默认配置与数据资产一致"),
-		GetDefault<UZCSpecialAttackAbility>()->IsEnhancedSpecial() == false);
 
 	return true;
 }
@@ -197,7 +188,6 @@ bool FZCCharacterDataApplyToAbilitiesTest::RunTest(const FString& Parameters)
 	Custom->Dodge.BackEvadeAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Test/Evade_Custom.Evade_Custom")));
 	Custom->Parry.ParryWindow = 0.55f;
 	Custom->ChainAttack.ChainDecibelGain = 450.0f;
-	Custom->SpecialAttack.EnhancedEnergyCost = 55.0f;
 	Custom->Ultimate.UltimateDamageMultiplier = 9.5f;
 	Custom->AssistAttack.ActiveDuration = 2.2f;
 
@@ -254,20 +244,6 @@ bool FZCCharacterDataApplyToAbilitiesTest::RunTest(const FString& Parameters)
 	else
 	{
 		AddError(TEXT("创建连携技能实例失败"));
-	}
-
-	// ---------- 特殊技 ----------
-	UZCSpecialAttackAbility* Special = NewObject<UZCSpecialAttackAbility>(GetTransientPackage());
-	if (Special)
-	{
-		Special->ApplyCharacterData(*Custom);
-		float Cost = 0.0f;
-		GetDataFloatProp(Special, TEXT("EnhancedEnergyCost"), Cost);
-		TestEqual(TEXT("强化特殊技能耗已从数据资产下发（55）"), Cost, 55.0f);
-	}
-	else
-	{
-		AddError(TEXT("创建特殊技技能实例失败"));
 	}
 
 	// ---------- 终结技 ----------

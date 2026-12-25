@@ -559,10 +559,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
 	FZCChainAttackConfig ChainAttack;
 
-	/** 特殊技 / 强化特殊技配置 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
-	FZCSpecialAttackConfig SpecialAttack;
-
 	/** 终结技配置 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
 	FZCUltimateConfig Ultimate;

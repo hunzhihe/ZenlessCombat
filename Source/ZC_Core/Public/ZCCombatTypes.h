@@ -132,15 +132,6 @@ inline float ZCApplyResourceGain(float Current, float Delta, float MaxValue)
 	return FMath::Clamp(Current + Delta, 0.0f, FMath::Max(MaxValue, 0.0f));
 }
 
-/**
- * 纯逻辑：本次按 E 是否升级为强化特殊技（消耗必须 > 0 且能量 ≥ 消耗）。
- * 能量不足时退化为普通特殊技（不消耗能量）；消耗配置为 0/负视为禁用强化。
- */
-inline bool ZCCanUseEnhancedSpecial(float CurrentEnergy, float EnergyCost)
-{
-	return EnergyCost > 0.0f && CurrentEnergy + KINDA_SMALL_NUMBER >= EnergyCost;
-}
-
 /** 纯逻辑：喧响值是否已满（满值才可释放终结技；上限 <= 0 视为不可释放） */
 inline bool ZCIsUltimateReady(float CurrentDecibel, float MaxDecibel)
 {

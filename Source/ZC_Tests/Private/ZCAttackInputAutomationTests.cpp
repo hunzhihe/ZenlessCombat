@@ -79,7 +79,6 @@ bool FZCAttackSlotTagsTest::RunTest(const FString& Parameters)
 		{ ZCGameplayTags::Ability_Slot_DodgeCounter, TEXT("Ability.Slot.DodgeCounter") },
 		{ ZCGameplayTags::Ability_Slot_DashAttack, TEXT("Ability.Slot.DashAttack") },
 		{ ZCGameplayTags::Ability_Slot_NormalAttack, TEXT("Ability.Slot.NormalAttack") },
-		{ ZCGameplayTags::Ability_Slot_Special, TEXT("Ability.Slot.Special") },
 		{ ZCGameplayTags::Ability_Slot_Ultimate, TEXT("Ability.Slot.Ultimate") },
 		{ ZCGameplayTags::State_Staggered, TEXT("State.Staggered") },
 		{ ZCGameplayTags::State_ChainAttackWindow, TEXT("State.ChainAttackWindow") },

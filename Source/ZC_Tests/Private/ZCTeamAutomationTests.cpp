@@ -12,7 +12,6 @@
 #include "ZCGameplayTags.h"
 #include "ZCParryAbility.h"
 #include "ZCPlayerCharacter.h"
-#include "ZCSpecialAttackAbility.h"
 #include "ZCTeamSubsystem.h"
 #include "ZCUltimateAbility.h"
 
@@ -260,7 +259,6 @@ bool FZCTeamActionLocksTest::RunTest(const FString& Parameters)
 		{ UZCComboAttackAbility::StaticClass(), TEXT("连招技能") },
 		{ UZCDodgeAbility::StaticClass(), TEXT("闪避技能") },
 		{ UZCParryAbility::StaticClass(), TEXT("弹刀技能") },
-		{ UZCSpecialAttackAbility::StaticClass(), TEXT("特殊技技能") },
 		{ UZCChainAttackAbility::StaticClass(), TEXT("连携技能") },
 	};
 	for (const FCase& Case : Cases)

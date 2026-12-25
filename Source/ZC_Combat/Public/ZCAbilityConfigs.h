@@ -146,67 +146,6 @@ struct ZC_COMBAT_API FZCChainAttackConfig
 	float BlendOutTime = 0.2f;
 };
 
-// ---------------- 特殊技 / 强化特殊技 ----------------
-USTRUCT(BlueprintType)
-struct ZC_COMBAT_API FZCSpecialAttackConfig
-{
-	GENERATED_BODY()
-
-	FZCSpecialAttackConfig();
-
-	/** 普通特殊技动画 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画")
-	TSoftObjectPtr<UAnimSequenceBase> SpecialAnimation;
-
-	/** 强化特殊技专用动画（留空则复用普通特殊技动画） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画")
-	TSoftObjectPtr<UAnimSequenceBase> EnhancedSpecialAnimation;
-
-	/** 普通特殊技伤害倍率 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "数值", meta = (ClampMin = "0.0"))
-	float NormalDamageMultiplier = 1.6f;
-
-	/** 普通特殊技失衡倍率 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "数值", meta = (ClampMin = "0.0"))
-	float NormalDazeMultiplier = 1.8f;
-
-	/** 强化特殊技伤害倍率 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "数值", meta = (ClampMin = "0.0"))
-	float EnhancedDamageMultiplier = 3.0f;
-
-	/** 强化特殊技失衡倍率 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "数值", meta = (ClampMin = "0.0"))
-	float EnhancedDazeMultiplier = 2.8f;
-
-	/** 强化特殊技能耗（能量 ≥ 本值自动升级） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "数值", meta = (ClampMin = "0.0"))
-	float EnhancedEnergyCost = 40.0f;
-
-	/** 命中延迟（秒） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "时序", meta = (ClampMin = "0.0"))
-	float HitDelay = 0.5f;
-
-	/** 强化特殊技无敌帧时长（秒） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "时序", meta = (ClampMin = "0.0"))
-	float EnhancedIFrameDuration = 0.8f;
-
-	/** 缺少动画时的兜底时长（秒） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "时序", meta = (ClampMin = "0.1"))
-	float FallbackDuration = 1.7f;
-
-	/** 动画混入时间（秒） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "混合", meta = (ClampMin = "0.0"))
-	float BlendInTime = 0.08f;
-
-	/** 动画混出时间（秒） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "混合", meta = (ClampMin = "0.0"))
-	float BlendOutTime = 0.2f;
-
-	/** 强化特殊技是否按重击结算 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "规则")
-	bool bEnhancedHeavyAttack = true;
-};
-
 // ---------------- 终结技 ----------------
 USTRUCT(BlueprintType)
 struct ZC_COMBAT_API FZCUltimateConfig
