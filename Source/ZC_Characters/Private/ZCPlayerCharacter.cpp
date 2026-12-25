@@ -162,7 +162,8 @@ void AZCPlayerCharacter::ApplyCharacterData()
 		// 初始能量为满值（每个队员初始化时都拉满，能量仍各自独立）
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetEnergyAttribute(), Attributes.MaxEnergy);
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetMaxDecibelAttribute(), Attributes.MaxDecibel);
-		ASC->SetNumericAttributeBase(UZCAttributeSet::GetDecibelAttribute(), 0.0f);
+		// 默认喧嚣值满值（队伍共享值，测试终结技用；换人时仍由 TeamSubsystem 搬运）
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetDecibelAttribute(), Attributes.MaxDecibel);
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetMaxSupportPointsAttribute(), Attributes.MaxSupportPoints);
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetSupportPointsAttribute(), 0.0f);
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetMaxDazeAttribute(), Attributes.MaxDaze);
