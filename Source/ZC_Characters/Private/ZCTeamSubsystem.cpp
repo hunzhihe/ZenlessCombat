@@ -4,7 +4,6 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
-#include "Camera/PlayerCameraManager.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -281,44 +280,13 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 
 	// 3) 接管控制权：Possess 内部会自动 UnPossess 旧 Pawn（其 UnPossessed 摘掉旧输入映射），
 	//    并触发新 Pawn 的 PawnClientRestart（挂新输入映射、绑定输入）。
-	//    镜头：暂时关闭自动切镜头，避免 Possess 直接把 ViewTarget 硬切到新角色。
-	//    关键：APlayerController::OnUnPossess 在 ViewTarget==旧 Pawn 时会执行 SetViewTarget(this)，
-	//    把观察者镜头临时换到 PlayerController 本体（位置在原出生点=角色身体中间）；
-	//    bFollowIncomingWithCamera=false（默认）时必须在 Possess 后把 ViewTarget 还原为原目标并恢复原控制旋转 ——
-	//    视角完全不动，方便在编辑器 / PIE 里从任意角度（例如正上方）观察入场与退场动画；
-	//    true 时才过渡到新角色相机。
-	AActor* const PreviousViewTarget = PlayerController->GetViewTarget();
-	const FRotator PreviousControlRotation = PlayerController->GetControlRotation();
-	const bool bPrevAutoManageCamera = PlayerController->bAutoManageActiveCameraTarget;
-	PlayerController->bAutoManageActiveCameraTarget = false;
+	//    镜头由表现层独立相机系统接管（UZCCameraSubsystem 已关闭 PlayerController 自动切镜头并持有 ViewTarget=相机导演），
+	//    换人在下方 OnTeamSwitched.Broadcast 后由相机导演按时间轴缓动到新角色。
+	//    注意：Possess 内部会把 ControlRotation 重置为新 Pawn 朝向（Pitch 归 0），这里恢复换人前的视角角，
+	//    保证相机导演沿用玩家当前环绕角（例如俯视）平滑跟到新角色，不会突然落回水平视角。
+	const FRotator ControlRotationBeforeSwitch = PlayerController->GetControlRotation();
 	PlayerController->Possess(Incoming);
-	PlayerController->bAutoManageActiveCameraTarget = bPrevAutoManageCamera;
-
-	if (bFollowIncomingWithCamera)
-	{
-		PlayerController->SetControlRotation(FRotator(0.0f, IncomingRotation.Yaw, 0.0f));
-		if (SwitchCameraBlendTime > 0.0f)
-		{
-			PlayerController->SetViewTargetWithBlend(Incoming, SwitchCameraBlendTime, VTBlend_Cubic);
-		}
-		else
-		{
-			PlayerController->SetViewTarget(Incoming);
-		}
-	}
-	else
-	{
-		// Possess 内部会把控制旋转设为新 Pawn 朝向；这里恢复成 Possess 前的值，保证相机朝向不跳
-		PlayerController->SetControlRotation(PreviousControlRotation);
-
-		// Possess → UnPossess 会把 ViewTarget 改成 PlayerController 本体；还原成换人前的相机目标，视角原地不动
-		if (IsValid(PreviousViewTarget) && PlayerController->GetViewTarget() != PreviousViewTarget)
-		{
-			PlayerController->SetViewTarget(PreviousViewTarget);
-			UE_LOG(LogZCCharacter, Log, TEXT("[小队] 换人保持观察视角：ViewTarget 还原为 %s（不切换/不混合镜头）"),
-				*PreviousViewTarget->GetName());
-		}
-	}
+	PlayerController->SetControlRotation(ControlRotationBeforeSwitch);
 
 	// 4) 全队共享资源随上场角色走（喧响值 / 支援点）；HP 与能量保持各自独立
 	TransferSharedResources(Outgoing, Incoming);

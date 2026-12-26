@@ -180,11 +180,15 @@ protected:
 	void RemoveDefaultMappingContext();
 
 	// ---------------- 组件 ----------------
-	/** 相机摇臂：控制第三人称距离与碰撞回避 */
+	/**
+	 * 相机摇臂（旧角色相机，保留兼容）。
+	 * 当前战斗镜头由 ZC_Presentation 的独立相机系统（UZCCameraSubsystem + AZCCombatCameraDirector）
+	 * 统一输出 POV，PlayerController 的 ViewTarget 已切到相机导演，不再使用角色的 SpringArm。
+	 */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Camera")
 	TObjectPtr<USpringArmComponent> CameraBoom;
 
-	/** 跟随相机 */
+	/** 跟随相机（旧角色相机，保留兼容；当前镜头由独立相机导演输出） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Camera")
 	TObjectPtr<UCameraComponent> FollowCamera;
 

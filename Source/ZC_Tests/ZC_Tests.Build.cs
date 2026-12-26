@@ -25,7 +25,9 @@ public class ZC_Tests : ModuleRules
 			"ZC_Characters",
 			"ZC_AI",
 			// 失衡条表现层（Widget / 设置 / 组件）的 CDO 与纯逻辑测试
-			"ZC_UI"
+			"ZC_UI",
+			// 独立相机系统（导演 / 相机子系统 / 纯数学）测试
+			"ZC_Presentation"
 		});
 	}
 }

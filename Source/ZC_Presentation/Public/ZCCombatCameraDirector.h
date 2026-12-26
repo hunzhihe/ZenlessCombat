@@ -1,0 +1,149 @@
+// Copyright (c) ZenlessCombat. All Rights Reserved.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "ZCCombatCameraTypes.h"
+#include "ZCCombatCameraDirector.generated.h"
+
+class UCameraComponent;
+
+/**
+ * 独立战斗相机导演（ZC_Presentation）。
+ *
+ * 由 UZCCameraSubsystem 生成并设为玩家 PlayerController 的 ViewTarget。
+ * 每帧统一计算一个 POV（不依赖角色身上的 SpringArm）：
+ *   1. 跟随目标：小队当前上场角色（UZCTeamSubsystem::GetActiveMember），换人时按时间轴交接
+ *   2. 观察目标：角色支点 + 敌人焦点（最近/前摇中优先），权重 α 随距离平滑
+ *   3. 战斗偏移：后置 BackDistance / 侧置 SideOffset / 高度 HeightOffset（鼠标控制环绕角）
+ *   4. 旋转：位置与旋转分别平滑（位置指数平滑，旋转 RInterpTo）
+ *   5. FOV：FInterpTo，换人过渡期间按 SwitchFOV 再回 BaseFOV
+ *   6. 碰撞：从支点向期望位置做球扫掠（忽略小队成员），必要时把镜头拉回
+ *   7. 特殊动作：换人时间轴（BeginTeamSwitch）与可叠加镜头震动（AddShake）
+ */
+UCLASS(BlueprintType, Blueprintable)
+class ZC_PRESENTATION_API AZCCombatCameraDirector : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AZCCombatCameraDirector();
+
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** 相机组件（ViewTarget 输出；作为根组件） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Camera")
+	TObjectPtr<UCameraComponent> CameraComponent;
+
+	/** 常规跟随参数 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Camera")
+	FZCCameraFollowConfig FollowConfig;
+
+	/** 换人镜头时间轴参数 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Camera")
+	FZCCameraSwitchConfig SwitchConfig;
+
+	/** 用指定 POV 初始化当前相机状态（生成导演时从原相机接管，避免第一帧跳变） */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Camera")
+	void InitializeCameraPOV(const FVector& Location, const FRotator& Rotation, float FOV);
+
+	/** 立即设置跟随目标（无换人时间轴） */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Camera")
+	void SetFollowTarget(AActor* InTarget);
+
+	/**
+	 * 开始一次换人镜头交接：
+	 *   HoldOldTargetDelay 内继续跟旧角色 → 随后按 SwitchFollowSpeed/SwitchRotationSpeed 缓动到新角色并切到 SwitchFOV
+	 *   → TransitionDuration 后落到新角色常规跟随与 BaseFOV。
+	 * 关闭 SwitchConfig.bEnableSwitchTransition 时直接切到新角色（仍用常规平滑跟随）。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Camera")
+	void BeginTeamSwitch(AActor* FromActor, AActor* ToActor);
+
+	/** 当前实际用于构图的跟随目标（换人过渡阶段可能仍是旧角色） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
+	AActor* GetEffectiveFollowTarget() const;
+
+	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
+	FVector GetCurrentCameraLocation() const { return CurrentCameraLocation; }
+
+	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
+	FRotator GetCurrentCameraRotation() const { return CurrentCameraRotation; }
+
+	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
+	float GetCurrentFOV() const { return CurrentFOV; }
+
+	/** 当前是否处于换人镜头时间轴中 */
+	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
+	bool IsSwitchTransitionActive() const { return bSwitchTransitionActive; }
+
+	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
+	EZCCameraSwitchPhase GetCurrentSwitchPhase() const;
+
+	/** 添加一次镜头震动（可叠加；到点自动移除） */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Camera")
+	void AddShake(const FZCCameraShakeParams& ShakeParams);
+
+	/** 当前正在播放的震动数量（调试/测试用） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
+	int32 GetActiveShakeCount() const { return ActiveShakes.Num(); }
+
+	/** 打印当前相机状态（跟随目标 / 有效目标 / 平滑状态 / 换人阶段 / FOV / 焦点） */
+	void LogCameraState() const;
+
+protected:
+	/** 解析当前应跟随的角色：无换人过渡时用 FollowTarget（失效则回退小队当前上场角色 / 玩家 Pawn） */
+	AActor* ResolveFollowTarget();
+
+	/** 按跟随目标刷新敌人焦点（定时调用，减少每帧遍历） */
+	void RefreshFocusEnemy(const FVector& TargetLocation);
+
+	/** 从 Pivot 向期望位置做球扫掠，返回不穿墙的相机位置（忽略小队成员） */
+	FVector ResolveCameraCollision(const FVector& Pivot, const FVector& DesiredLocation) const;
+
+	/** 当前跟随目标（换人过渡结束后更新为新角色） */
+	UPROPERTY(Transient)
+	TWeakObjectPtr<AActor> FollowTarget;
+
+	/** 换人过渡：旧角色（保持旧目标阶段使用） */
+	UPROPERTY(Transient)
+	TWeakObjectPtr<AActor> SwitchFromActor;
+
+	/** 换人过渡：新角色 */
+	UPROPERTY(Transient)
+	TWeakObjectPtr<AActor> SwitchToActor;
+
+	/** 当前构图聚焦的敌人 */
+	UPROPERTY(Transient)
+	TWeakObjectPtr<AActor> FocusEnemy;
+
+	/** 是否处于换人镜头过渡 */
+	bool bSwitchTransitionActive = false;
+
+	/** 换人过渡开始时间（世界时间秒） */
+	float SwitchStartTime = 0.0f;
+
+	/** 敌人焦点刷新计时 */
+	float EnemyRefreshTimer = 0.0f;
+
+	// ---------------- 运行时平滑状态 ----------------
+	FVector CurrentCameraLocation = FVector::ZeroVector;
+	FRotator CurrentCameraRotation = FRotator::ZeroRotator;
+	float CurrentFOV = 75.0f;
+	float CurrentLookAtWeight = 0.0f;
+
+	/** 首帧是否已用期望值初始化平滑状态 */
+	bool bStateInitialized = false;
+
+	/** 活跃镜头震动实例 */
+	struct FActiveShake
+	{
+		FZCCameraShakeParams Params;
+		float Elapsed = 0.0f;
+		int32 Seed = 0;
+	};
+	TArray<FActiveShake> ActiveShakes;
+	int32 ShakeSeedCounter = 0;
+};

@@ -315,21 +315,13 @@ bool FZCTeamSwitchChoreographyTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Q 逆序按朝向旋转（yaw 90 → (+Side, -Back)）"),
 		RotatedReverse.Equals(FVector(Side, -Back, 0.0f), 0.01f));
 
-	// ---------- 换人表现默认参数 ----------
+	// ---------- 换人表现默认参数（镜头由 ZC_Presentation 的独立相机系统接管，见 ZCCameraAutomationTests） ----------
 	float BackOffset = 0.0f;
 	float SideOffset = 0.0f;
-	float CameraBlend = 0.0f;
 	TestTrue(TEXT("SwitchInBackOffset 可读"), GetTeamFloatDefault(UZCTeamSubsystem::StaticClass(), TEXT("SwitchInBackOffset"), BackOffset));
 	TestTrue(TEXT("SwitchInSideOffset 可读"), GetTeamFloatDefault(UZCTeamSubsystem::StaticClass(), TEXT("SwitchInSideOffset"), SideOffset));
-	TestTrue(TEXT("SwitchCameraBlendTime 可读"), GetTeamFloatDefault(UZCTeamSubsystem::StaticClass(), TEXT("SwitchCameraBlendTime"), CameraBlend));
 	TestTrue(TEXT("入场后置距离 > 0"), BackOffset > 0.0f);
 	TestTrue(TEXT("入场侧置距离 > 0"), SideOffset > 0.0f);
-	TestTrue(TEXT("换人镜头过渡时长 > 0（开启镜头过渡时向新角色平滑过渡）"), CameraBlend > 0.0f);
-
-	// 默认换人不动视角（便于观察入场/退场动画）：不切 ViewTarget、不混合镜头
-	bool bFollowIncoming = true;
-	TestTrue(TEXT("bFollowIncomingWithCamera 可读"), GetTeamBoolDefault(UZCTeamSubsystem::StaticClass(), TEXT("bFollowIncomingWithCamera"), bFollowIncoming));
-	TestFalse(TEXT("默认换人不切换/过渡镜头（不动观察视角）"), bFollowIncoming);
 
 	return true;
 }
