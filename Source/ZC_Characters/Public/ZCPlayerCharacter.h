@@ -253,25 +253,45 @@ protected:
 	TObjectPtr<UInputMappingContext> DefaultMappingContext;
 
 	// ---------------- 换人动画（阶段五） ----------------
-	/** 常规换人入场动画（默认 SK_Anbi08_Anbi_SwitchIn_Normal，1.77s） */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team")
-	TSoftObjectPtr<UAnimSequenceBase> SwitchInNormalAnimation;
+	/** 常规换人入场蒙太奇（默认 AMT_SwitchIn_Normal，内含 SK_Anbi08_Anbi_SwitchIn_Normal，1.77s） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (DisplayName = "换人入场蒙太奇"))
+	TSoftObjectPtr<UAnimMontage> SwitchInNormalMontage;
 
-	/** 常规换人退场动画（默认 SK_Anbi08_Anbi_SwitchOut_Normal，0.93s；退场期间无碰撞、无敌） */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team")
-	TSoftObjectPtr<UAnimSequenceBase> SwitchOutNormalAnimation;
+	/** 常规换人退场蒙太奇（默认 AMT_SwitchOut_Normal，内含 SK_Anbi08_Anbi_SwitchOut_Normal，0.93s；退场期间无碰撞、无敌） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (DisplayName = "换人退场蒙太奇"))
+	TSoftObjectPtr<UAnimMontage> SwitchOutNormalMontage;
 
 	/** 极限支援（换人弹刀）动画（默认 SK_Anbi05_Anbi_Parry_H_00_SwitchIn_Attack_Ex，2.90s） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team")
 	TSoftObjectPtr<UAnimSequenceBase> AssistParryAnimation;
 
-	/** 换人入场动画混入时间（秒） */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.0"))
-	float SwitchAnimBlendIn = 0.06f;
+	/** 入场蒙太奇播放倍率 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.05", ClampMax = "4.0"))
+	float SwitchInPlayRate = 1.0f;
 
-	/** 换人入场动画混出时间（秒） */
+	/** 入场动画混入时间（秒） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.0"))
-	float SwitchAnimBlendOut = 0.2f;
+	float SwitchInBlendInTime = 0.06f;
+
+	/** 入场动画混出时间（秒；弹刀动态蒙太奇混出 / 入场取消时停用） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.0"))
+	float SwitchInBlendOutTime = 0.2f;
+
+	/** 退场蒙太奇播放倍率 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.05", ClampMax = "4.0"))
+	float SwitchOutPlayRate = 1.0f;
+
+	/** 退场动画混入时间（秒） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.0"))
+	float SwitchOutBlendInTime = 0.06f;
+
+	/** 退场动画混出时间（秒；退场被提前取消时停用蒙太奇） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.0"))
+	float SwitchOutBlendOutTime = 0.2f;
+
+	/** 退场蒙太奇缺失/failed 时的兜底时长（秒） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.05"))
+	float SwitchOutFallbackDuration = 0.9333f;
 
 	/** 当前换人入场动画（动态蒙太奇，仅记录用） */
 	UPROPERTY(Transient)

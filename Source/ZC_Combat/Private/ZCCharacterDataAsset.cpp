@@ -167,10 +167,22 @@ FZCRushAttackData::FZCRushAttackData()
 
 FZCCharacterSwitchData::FZCCharacterSwitchData()
 {
-	SwitchInNormalAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
-		MakeAnbiMeshAssetPath(TEXT("SK_Anbi08_Anbi_SwitchIn_Normal"))));
-	SwitchOutNormalAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
-		MakeAnbiMeshAssetPath(TEXT("SK_Anbi08_Anbi_SwitchOut_Normal"))));
+	// 换人入场/退场蒙太奇（Anbi Animations 目录，Slot 为 DefaultSlot）
+	const auto MakeAnbiMontagePath = [](const TCHAR* AssetName)
+	{
+		return FSoftObjectPath(FString::Printf(
+			TEXT("/Game/zzz/Character/Anbi/Animations/%s.%s"), AssetName, AssetName));
+	};
+	SwitchInNormalMontage = TSoftObjectPtr<UAnimMontage>(MakeAnbiMontagePath(TEXT("AMT_SwitchIn_Normal")));
+	SwitchOutNormalMontage = TSoftObjectPtr<UAnimMontage>(MakeAnbiMontagePath(TEXT("AMT_SwitchOut_Normal")));
 	AssistParryAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
 		MakeAnbiMeshAssetPath(TEXT("SK_Anbi05_Anbi_Parry_H_00_SwitchIn_Attack_Ex"))));
+
+	SwitchInPlayRate = 1.0f;
+	SwitchInBlendInTime = 0.06f;
+	SwitchInBlendOutTime = 0.2f;
+	SwitchOutPlayRate = 1.0f;
+	SwitchOutBlendInTime = 0.06f;
+	SwitchOutBlendOutTime = 0.2f;
+	SwitchOutFallbackDuration = 0.9333f;
 }

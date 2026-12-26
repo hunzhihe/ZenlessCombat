@@ -272,25 +272,45 @@ struct ZC_COMBAT_API FZCCharacterSwitchData
 
 	FZCCharacterSwitchData();
 
-	/** 常规换人入场动画（SwitchIn_Normal） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人")
-	TSoftObjectPtr<UAnimSequenceBase> SwitchInNormalAnimation;
+	/** 常规换人入场蒙太奇（默认 AMT_SwitchIn_Normal，内含入场动画 SK_Anbi08_Anbi_SwitchIn_Normal） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人|入场")
+	TSoftObjectPtr<UAnimMontage> SwitchInNormalMontage;
 
-	/** 常规换人退场动画（SwitchOut_Normal，默认 SK_Anbi08_Anbi_SwitchOut_Normal，0.93s） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人")
-	TSoftObjectPtr<UAnimSequenceBase> SwitchOutNormalAnimation;
+	/** 常规换人退场蒙太奇（默认 AMT_SwitchOut_Normal，内含退场动画 SK_Anbi08_Anbi_SwitchOut_Normal） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人|退场")
+	TSoftObjectPtr<UAnimMontage> SwitchOutNormalMontage;
 
-	/** 换人弹刀动画（Parry_H_00_SwitchIn_Attack_Ex） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人")
+	/** 换人弹刀动画（Parry_H_00_SwitchIn_Attack_Ex，Slot 动态蒙太奇） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人|弹刀")
 	TSoftObjectPtr<UAnimSequenceBase> AssistParryAnimation;
 
-	/** 入场动画混入时间（秒） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人", meta = (ClampMin = "0.0"))
-	float SwitchAnimBlendIn = 0.06f;
+	/** 入场蒙太奇播放倍率（默认 1.0，夹到 [0.05, 4.0]） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人|入场", meta = (ClampMin = "0.05", ClampMax = "4.0"))
+	float SwitchInPlayRate = 1.0f;
 
-	/** 入场动画混出时间（秒） */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人", meta = (ClampMin = "0.0"))
-	float SwitchAnimBlendOut = 0.2f;
+	/** 入场蒙太奇混入时间（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人|入场", meta = (ClampMin = "0.0"))
+	float SwitchInBlendInTime = 0.06f;
+
+	/** 入场蒙太奇混出时间（秒；被取消/被新动作顶替时停用） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人|入场", meta = (ClampMin = "0.0"))
+	float SwitchInBlendOutTime = 0.2f;
+
+	/** 退场蒙太奇播放倍率（默认 1.0，夹到 [0.05, 4.0]） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人|退场", meta = (ClampMin = "0.05", ClampMax = "4.0"))
+	float SwitchOutPlayRate = 1.0f;
+
+	/** 退场蒙太奇混入时间（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人|退场", meta = (ClampMin = "0.0"))
+	float SwitchOutBlendInTime = 0.06f;
+
+	/** 退场蒙太奇混出时间（秒；退场被提前取消时停用蒙太奇用） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人|退场", meta = (ClampMin = "0.0"))
+	float SwitchOutBlendOutTime = 0.2f;
+
+	/** 退场蒙太奇缺失/加载失败时的兜底时长（秒；退场期间无碰撞无敌，到点隐藏休眠） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人|退场", meta = (ClampMin = "0.05"))
+	float SwitchOutFallbackDuration = 0.9333f;
 };
 
 // ---------------- 普攻连段（GA_Anbi_L1~L4） ----------------

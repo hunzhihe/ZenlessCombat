@@ -108,12 +108,12 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	DefaultAbilities.Add(UZCChainAttackAbility::StaticClass());
 	DefaultAbilities.Add(UZCAssistAttackAbility::StaticClass());
 
-	// 换人动画（阶段五）：常规入场 / 换人弹刀。
+	// 换人动画（阶段五）：常规入场 / 退场蒙太奇 + 换人弹刀动画。
 	// 这里仅是 CDO 默认值；运行时 PostInitializeComponents 会按 CharacterData（未指定则用数据资产默认值）覆盖。
-	SwitchInNormalAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
-		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi08_Anbi_SwitchIn_Normal.SK_Anbi08_Anbi_SwitchIn_Normal")));
-	SwitchOutNormalAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
-		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi08_Anbi_SwitchOut_Normal.SK_Anbi08_Anbi_SwitchOut_Normal")));
+	SwitchInNormalMontage = TSoftObjectPtr<UAnimMontage>(FSoftObjectPath(
+		TEXT("/Game/zzz/Character/Anbi/Animations/AMT_SwitchIn_Normal.AMT_SwitchIn_Normal")));
+	SwitchOutNormalMontage = TSoftObjectPtr<UAnimMontage>(FSoftObjectPath(
+		TEXT("/Game/zzz/Character/Anbi/Animations/AMT_SwitchOut_Normal.AMT_SwitchOut_Normal")));
 	AssistParryAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
 		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi05_Anbi_Parry_H_00_SwitchIn_Attack_Ex.SK_Anbi05_Anbi_Parry_H_00_SwitchIn_Attack_Ex")));
 }
@@ -226,12 +226,17 @@ void AZCPlayerCharacter::ApplyCharacterData()
 		ComboComponent->ChainMode = ComboData.ChainMode;
 	}
 
-	// ---------- 5) 换人入场 / 退场 / 换人弹刀动画 ----------
-	SwitchInNormalAnimation = Data->Switch.SwitchInNormalAnimation;
-	SwitchOutNormalAnimation = Data->Switch.SwitchOutNormalAnimation;
+	// ---------- 5) 换人入场 / 退场蒙太奇 / 换人弹刀动画与播放参数 ----------
+	SwitchInNormalMontage = Data->Switch.SwitchInNormalMontage;
+	SwitchOutNormalMontage = Data->Switch.SwitchOutNormalMontage;
 	AssistParryAnimation = Data->Switch.AssistParryAnimation;
-	SwitchAnimBlendIn = Data->Switch.SwitchAnimBlendIn;
-	SwitchAnimBlendOut = Data->Switch.SwitchAnimBlendOut;
+	SwitchInPlayRate = Data->Switch.SwitchInPlayRate;
+	SwitchInBlendInTime = Data->Switch.SwitchInBlendInTime;
+	SwitchInBlendOutTime = Data->Switch.SwitchInBlendOutTime;
+	SwitchOutPlayRate = Data->Switch.SwitchOutPlayRate;
+	SwitchOutBlendInTime = Data->Switch.SwitchOutBlendInTime;
+	SwitchOutBlendOutTime = Data->Switch.SwitchOutBlendOutTime;
+	SwitchOutFallbackDuration = Data->Switch.SwitchOutFallbackDuration;
 
 	// ---------- 6) 技能实例（闪避 / 弹刀 / 连携 / 特殊技 / 终结技 / 支援突击） ----------
 	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
@@ -380,24 +385,33 @@ float AZCPlayerCharacter::BeginSwitchOutExit()
 		bSwitchOutInvincible = true;
 	}
 
-	// 默认按退场动画实际长度；缺动画/未加载时用 0.9333s 兜底（与 SK_Anbi08_Anbi_SwitchOut_Normal 对齐）
-	float ExitDuration = 0.9333f;
-	UAnimSequenceBase* Sequence = SwitchOutNormalAnimation.LoadSynchronous();
-	if (Sequence)
+	// 默认按退场蒙太奇长度 / 播放倍率；缺蒙太奇时用 SwitchOutFallbackDuration（默认 0.9333s）兜底
+	float ExitDuration = FMath::Max(SwitchOutFallbackDuration, 0.05f);
+	const float Rate = FMath::Clamp(SwitchOutPlayRate, 0.05f, 4.0f);
+	UAnimMontage* Montage = SwitchOutNormalMontage.LoadSynchronous();
+	if (Montage)
 	{
-		ExitDuration = Sequence->GetPlayLength();
+		ExitDuration = FMath::Max(Montage->GetPlayLength() / Rate, 0.05f);
 		if (USkeletalMeshComponent* MeshComponent = GetMesh())
 		{
 			if (UAnimInstance* AnimInstance = MeshComponent->GetAnimInstance())
 			{
-				ActiveSwitchOutMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
-					Sequence, TEXT("DefaultSlot"), SwitchAnimBlendIn, SwitchAnimBlendOut, 1.0f, 1);
+				ActiveSwitchOutMontage = Montage;
+				// 退场蒙太奇独占槽位播放（bStopAllMontages=true：清掉残留攻击/收招蒙太奇）；
+				// 混入/倍率可调，退场期间无碰撞、无敌、停用移动
+				AnimInstance->Montage_PlayWithBlendSettings(
+					Montage,
+					FMontageBlendSettings(FMath::Max(SwitchOutBlendInTime, 0.0f)),
+					Rate,
+					EMontagePlayReturnType::MontageLength,
+					0.0f,
+					/*bStopAllMontages=*/true);
 			}
 		}
 	}
 	else
 	{
-		UE_LOG(LogZCCharacter, Warning, TEXT("[小队] %s 找不到退场动画（SwitchOut_Normal），仅按 %.2fs 兜底隐藏"),
+		UE_LOG(LogZCCharacter, Warning, TEXT("[小队] %s 找不到退场蒙太奇（AMT_SwitchOut_Normal），仅按 %.2fs 兜底隐藏"),
 			*GetName(), ExitDuration);
 	}
 
@@ -409,8 +423,8 @@ float AZCPlayerCharacter::BeginSwitchOutExit()
 		FMath::Max(ExitDuration, 0.05f),
 		false);
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 进入退场表现（无碰撞/无敌/停用移动，%.2fs 后隐藏休眠，动画=%s）"),
-		*GetName(), ExitDuration, Sequence ? *Sequence->GetName() : TEXT("无"));
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 进入退场表现（无碰撞/无敌/停用移动，%.2fs 后隐藏休眠，蒙太奇=%s，倍率 %.2f，混入 %.2fs）"),
+		*GetName(), ExitDuration, Montage ? *Montage->GetName() : TEXT("无"), Rate, SwitchOutBlendInTime);
 
 	return ExitDuration;
 }
@@ -440,7 +454,7 @@ void AZCPlayerCharacter::CancelSwitchOutExit()
 			{
 				if (AnimInstance->Montage_IsPlaying(ActiveSwitchOutMontage))
 				{
-					AnimInstance->Montage_Stop(FMath::Max(SwitchAnimBlendOut, 0.0f), ActiveSwitchOutMontage);
+					AnimInstance->Montage_Stop(FMath::Max(SwitchOutBlendOutTime, 0.0f), ActiveSwitchOutMontage);
 				}
 			}
 		}
@@ -476,27 +490,54 @@ void AZCPlayerCharacter::FinishSwitchOutExit()
 
 void AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
 {
-	const TSoftObjectPtr<UAnimSequenceBase>& AnimationPtr = bAssistParry ? AssistParryAnimation : SwitchInNormalAnimation;
-	UAnimSequenceBase* Sequence = AnimationPtr.LoadSynchronous();
-	if (!Sequence)
+	USkeletalMeshComponent* MeshComponent = GetMesh();
+	UAnimInstance* AnimInstance = MeshComponent ? MeshComponent->GetAnimInstance() : nullptr;
+
+	if (bAssistParry)
 	{
-		UE_LOG(LogZCCharacter, Warning, TEXT("[小队] %s 找不到%s动画，跳过播放"),
-			*GetName(), bAssistParry ? TEXT("换人弹刀") : TEXT("入场"));
+		// 换人弹刀：仍用动画序列经 DefaultSlot 动态蒙太奇播放（后续新弹刀 GA 接入时再替换）
+		UAnimSequenceBase* Sequence = AssistParryAnimation.LoadSynchronous();
+		if (!Sequence)
+		{
+			UE_LOG(LogZCCharacter, Warning, TEXT("[小队] %s 找不到换人弹刀动画，跳过播放"), *GetName());
+			return;
+		}
+
+		if (AnimInstance)
+		{
+			ActiveSwitchMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
+				Sequence, TEXT("DefaultSlot"), SwitchInBlendInTime, SwitchInBlendOutTime, 1.0f, 1);
+		}
+
+		UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 播放换人弹刀动画：%s（%.2fs）"),
+			*GetName(), *Sequence->GetName(), Sequence->GetPlayLength());
 		return;
 	}
 
-	if (USkeletalMeshComponent* MeshComponent = GetMesh())
+	// 常规入场：播放入场蒙太奇 AMT_SwitchIn_Normal（独占槽位，混入/倍率可调）
+	UAnimMontage* Montage = SwitchInNormalMontage.LoadSynchronous();
+	if (!Montage)
 	{
-		if (UAnimInstance* AnimInstance = MeshComponent->GetAnimInstance())
-		{
-			ActiveSwitchMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
-				Sequence, TEXT("DefaultSlot"), SwitchAnimBlendIn, SwitchAnimBlendOut, 1.0f, 1);
-		}
+		UE_LOG(LogZCCharacter, Warning, TEXT("[小队] %s 找不到入场蒙太奇（AMT_SwitchIn_Normal），跳过播放"), *GetName());
+		return;
 	}
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 播放%s动画：%s（%.2fs）"),
-		*GetName(), bAssistParry ? TEXT("换人弹刀") : TEXT("入场"),
-		*Sequence->GetName(), Sequence->GetPlayLength());
+	const float Rate = FMath::Clamp(SwitchInPlayRate, 0.05f, 4.0f);
+	if (AnimInstance)
+	{
+		ActiveSwitchMontage = Montage;
+		// bStopAllMontages=true：入场独占槽位（清掉退场残留/其他蒙太奇），保证入场动画完整可观察
+		AnimInstance->Montage_PlayWithBlendSettings(
+			Montage,
+			FMontageBlendSettings(FMath::Max(SwitchInBlendInTime, 0.0f)),
+			Rate,
+			EMontagePlayReturnType::MontageLength,
+			0.0f,
+			/*bStopAllMontages=*/true);
+	}
+
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 播放换人入场蒙太奇：%s（%.2fs，倍率 %.2f，混入 %.2fs）"),
+		*GetName(), *Montage->GetName(), Montage->GetPlayLength(), Rate, SwitchInBlendInTime);
 }
 
 void AZCPlayerCharacter::CreateRuntimeInputAssets()

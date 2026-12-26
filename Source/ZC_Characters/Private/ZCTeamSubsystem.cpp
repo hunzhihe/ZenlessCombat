@@ -281,20 +281,31 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 
 	// 3) 接管控制权：Possess 内部会自动 UnPossess 旧 Pawn（其 UnPossessed 摘掉旧输入映射），
 	//    并触发新 Pawn 的 PawnClientRestart（挂新输入映射、绑定输入）。
-	//    镜头：临时关闭自动切镜头（否则 Possess 会直接硬切到新角色相机），Possess 后从旧相机平滑过渡到新角色相机
+	//    镜头：暂时关闭自动切镜头，避免 Possess 直接把 ViewTarget 硬切到新角色；
+	//    bFollowIncomingWithCamera=false（默认）时保持原 ViewTarget 并恢复原控制旋转 —— 视角完全不动，
+	//    方便在编辑器 / PIE 里观察入场与退场动画；true 时才过渡到新角色相机。
+	const FRotator PreviousControlRotation = PlayerController->GetControlRotation();
 	const bool bPrevAutoManageCamera = PlayerController->bAutoManageActiveCameraTarget;
 	PlayerController->bAutoManageActiveCameraTarget = false;
 	PlayerController->Possess(Incoming);
 	PlayerController->bAutoManageActiveCameraTarget = bPrevAutoManageCamera;
-	PlayerController->SetControlRotation(FRotator(0.0f, IncomingRotation.Yaw, 0.0f));
 
-	if (SwitchCameraBlendTime > 0.0f)
+	if (bFollowIncomingWithCamera)
 	{
-		PlayerController->SetViewTargetWithBlend(Incoming, SwitchCameraBlendTime, VTBlend_Cubic);
+		PlayerController->SetControlRotation(FRotator(0.0f, IncomingRotation.Yaw, 0.0f));
+		if (SwitchCameraBlendTime > 0.0f)
+		{
+			PlayerController->SetViewTargetWithBlend(Incoming, SwitchCameraBlendTime, VTBlend_Cubic);
+		}
+		else
+		{
+			PlayerController->SetViewTarget(Incoming);
+		}
 	}
 	else
 	{
-		PlayerController->SetViewTarget(Incoming);
+		// Possess 内部会把控制旋转设为新 Pawn 朝向；这里恢复成 Possess 前的值，保证相机朝向不跳
+		PlayerController->SetControlRotation(PreviousControlRotation);
 	}
 
 	// 4) 全队共享资源随上场角色走（喧响值 / 支援点）；HP 与能量保持各自独立

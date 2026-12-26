@@ -233,14 +233,31 @@ bool FZCTeamAssistConfigTest::RunTest(const FString& Parameters)
 
 	FString SwitchInPath;
 	FString AssistParryPath;
-	TestTrue(TEXT("SwitchInNormalAnimation 可读"), GetTeamSoftPathDefault(AZCPlayerCharacter::StaticClass(), TEXT("SwitchInNormalAnimation"), SwitchInPath));
+	TestTrue(TEXT("SwitchInNormalMontage 可读"), GetTeamSoftPathDefault(AZCPlayerCharacter::StaticClass(), TEXT("SwitchInNormalMontage"), SwitchInPath));
 	TestTrue(TEXT("AssistParryAnimation 可读"), GetTeamSoftPathDefault(AZCPlayerCharacter::StaticClass(), TEXT("AssistParryAnimation"), AssistParryPath));
-	TestTrue(TEXT("常规入场动画指向 SwitchIn_Normal"), SwitchInPath.Contains(TEXT("SwitchIn_Normal")));
+	TestTrue(TEXT("常规入场蒙太奇指向 AMT_SwitchIn_Normal"), SwitchInPath.Contains(TEXT("AMT_SwitchIn_Normal")));
 	TestTrue(TEXT("换人弹刀动画指向 Parry_H_00_SwitchIn_Attack_Ex"), AssistParryPath.Contains(TEXT("Parry_H_00_SwitchIn_Attack_Ex")));
 
 	FString SwitchOutPath;
-	TestTrue(TEXT("SwitchOutNormalAnimation 可读"), GetTeamSoftPathDefault(AZCPlayerCharacter::StaticClass(), TEXT("SwitchOutNormalAnimation"), SwitchOutPath));
-	TestTrue(TEXT("常规退场动画指向 SwitchOut_Normal"), SwitchOutPath.Contains(TEXT("SwitchOut_Normal")));
+	TestTrue(TEXT("SwitchOutNormalMontage 可读"), GetTeamSoftPathDefault(AZCPlayerCharacter::StaticClass(), TEXT("SwitchOutNormalMontage"), SwitchOutPath));
+	TestTrue(TEXT("常规退场蒙太奇指向 AMT_SwitchOut_Normal"), SwitchOutPath.Contains(TEXT("AMT_SwitchOut_Normal")));
+
+	// 换人蒙太奇对应可调参数
+	float SwitchInRate = 0.0f;
+	float SwitchOutRate = 0.0f;
+	float SwitchInBlendIn = 0.0f;
+	float SwitchOutBlendIn = 0.0f;
+	float SwitchOutFallback = 0.0f;
+	TestTrue(TEXT("SwitchInPlayRate 可读"), GetTeamFloatDefault(AZCPlayerCharacter::StaticClass(), TEXT("SwitchInPlayRate"), SwitchInRate));
+	TestTrue(TEXT("SwitchOutPlayRate 可读"), GetTeamFloatDefault(AZCPlayerCharacter::StaticClass(), TEXT("SwitchOutPlayRate"), SwitchOutRate));
+	TestTrue(TEXT("SwitchInBlendInTime 可读"), GetTeamFloatDefault(AZCPlayerCharacter::StaticClass(), TEXT("SwitchInBlendInTime"), SwitchInBlendIn));
+	TestTrue(TEXT("SwitchOutBlendInTime 可读"), GetTeamFloatDefault(AZCPlayerCharacter::StaticClass(), TEXT("SwitchOutBlendInTime"), SwitchOutBlendIn));
+	TestTrue(TEXT("SwitchOutFallbackDuration 可读"), GetTeamFloatDefault(AZCPlayerCharacter::StaticClass(), TEXT("SwitchOutFallbackDuration"), SwitchOutFallback));
+	TestTrue(TEXT("入场蒙太奇倍率 > 0"), SwitchInRate > 0.0f);
+	TestTrue(TEXT("退场蒙太奇倍率 > 0"), SwitchOutRate > 0.0f);
+	TestTrue(TEXT("入场混入 >= 0"), SwitchInBlendIn >= 0.0f);
+	TestTrue(TEXT("退场混入 >= 0"), SwitchOutBlendIn >= 0.0f);
+	TestTrue(TEXT("退场兜底时长 > 0"), SwitchOutFallback > 0.0f);
 
 	return true;
 }
@@ -307,7 +324,12 @@ bool FZCTeamSwitchChoreographyTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("SwitchCameraBlendTime 可读"), GetTeamFloatDefault(UZCTeamSubsystem::StaticClass(), TEXT("SwitchCameraBlendTime"), CameraBlend));
 	TestTrue(TEXT("入场后置距离 > 0"), BackOffset > 0.0f);
 	TestTrue(TEXT("入场侧置距离 > 0"), SideOffset > 0.0f);
-	TestTrue(TEXT("换人镜头过渡时长 > 0（相机向新角色过渡而非硬切）"), CameraBlend > 0.0f);
+	TestTrue(TEXT("换人镜头过渡时长 > 0（开启镜头过渡时向新角色平滑过渡）"), CameraBlend > 0.0f);
+
+	// 默认换人不动视角（便于观察入场/退场动画）：不切 ViewTarget、不混合镜头
+	bool bFollowIncoming = true;
+	TestTrue(TEXT("bFollowIncomingWithCamera 可读"), GetTeamBoolDefault(UZCTeamSubsystem::StaticClass(), TEXT("bFollowIncomingWithCamera"), bFollowIncoming));
+	TestFalse(TEXT("默认换人不切换/过渡镜头（不动观察视角）"), bFollowIncoming);
 
 	return true;
 }

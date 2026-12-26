@@ -20,9 +20,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FZCTeamSwitchedSignature, int32, Fr
  *      三名角色各自持有独立 ASC、属性集（HP/能量 等）与技能状态
  *   2. 换人（Q=逆序上一名 / E=顺序下一名 / Tab 顺切别名 / 1·2·3 直选）：Possess 切换控制权，同时做换人表现 ——
  *      新角色出现在被替换角色的后侧（Q 左后方 / E 右后方，见 SwitchInBackOffset/SwitchInSideOffset），
- *      播放入场动画（SwitchIn_Normal）并让相机从旧角色平滑过渡到新角色相机（SwitchCameraBlendTime）；
- *      被替换角色原地播放退场动画（SwitchOut_Normal），退场期间无碰撞、无敌、停用移动，播完自动隐藏休眠；
- *      两者相对位置恰好满足：Q 时被替换角色在新角色右前方，E 时在新角色左前方
+ *      播放进场蒙太奇 AMT_SwitchIn_Normal；被替换角色原地播放退场蒙太奇 AMT_SwitchOut_Normal，
+ *      退场期间无碰撞、无敌、停用移动，播完自动隐藏休眠；两者相对位置恰好满足：
+ *      Q 时被替换角色在新角色右前方，E 时在新角色左前方。
+ *      镜头默认不动（bFollowIncomingWithCamera=false：不切 ViewTarget、不混合、不重置控制旋转），
+ *      便于观察入场/退场动画；开启后按 SwitchCameraBlendTime 从旧相机平滑过渡到新角色相机
  *   3. 共享资源：喧响值（Decibel）与支援点（SupportPoints）全队共享 —— 换人时从下场角色搬到上场角色；
  *      能量（Energy）与 HP 各自独立，不随换人重置
  *   4. 极限支援（换人弹刀）：敌人前摇中（附近有带 State.EnemyWindup 的单位）且支援点 ≥ 1 时换人，
@@ -131,7 +133,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Team|Switch", meta = (ClampMin = "0.0"))
 	float SwitchInSideOffset = 120.0f;
 
-	/** 换人镜头过渡时长（秒）：Possess 新角色后从旧角色相机平滑过渡到新角色相机；0 = 直接切换 */
+	/**
+	 * 换人时是否切换/过渡镜头到新角色（默认 false）：
+	 *   false = 不动当前视角：不切换 ViewTarget、不混合镜头、不重置控制旋转（退回 Possess 前的视角），
+	 *           便于在编辑器 / PIE 中原地观察入场与退场动画是否正常；
+	 *   true  = 切到新角色相机：Possess 后从旧相机按 SwitchCameraBlendTime 平滑过渡到新角色相机。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Team|Switch")
+	bool bFollowIncomingWithCamera = false;
+
+	/** 换人镜头过渡时长（秒，仅在 bFollowIncomingWithCamera=true 时生效）；0 = 直接切换 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Team|Switch", meta = (ClampMin = "0.0"))
 	float SwitchCameraBlendTime = 0.35f;
 

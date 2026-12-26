@@ -130,9 +130,16 @@ bool FZCCharacterDataDefaultsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("默认排队衔接"), Data->Combo.ChainMode == EZCComboChainMode::QueueAtEnd);
 
 	// ---------- 换人动画 ----------
-	TestTrue(TEXT("默认入场动画指向 SwitchIn_Normal"), Data->Switch.SwitchInNormalAnimation.ToString().Contains(TEXT("SwitchIn_Normal")));
-	TestTrue(TEXT("默认退场动画指向 SwitchOut_Normal"), Data->Switch.SwitchOutNormalAnimation.ToString().Contains(TEXT("SwitchOut_Normal")));
+	TestTrue(TEXT("默认入场蒙太奇指向 AMT_SwitchIn_Normal"), Data->Switch.SwitchInNormalMontage.ToString().Contains(TEXT("AMT_SwitchIn_Normal")));
+	TestTrue(TEXT("默认退场蒙太奇指向 AMT_SwitchOut_Normal"), Data->Switch.SwitchOutNormalMontage.ToString().Contains(TEXT("AMT_SwitchOut_Normal")));
 	TestTrue(TEXT("默认换人弹刀动画指向 Parry_H_00_SwitchIn_Attack_Ex"), Data->Switch.AssistParryAnimation.ToString().Contains(TEXT("Parry_H_00_SwitchIn_Attack_Ex")));
+	TestEqual(TEXT("入场蒙太奇倍率 1.0"), Data->Switch.SwitchInPlayRate, 1.0f);
+	TestEqual(TEXT("入场蒙太奇混入 0.06"), Data->Switch.SwitchInBlendInTime, 0.06f);
+	TestEqual(TEXT("入场蒙太奇混出 0.2"), Data->Switch.SwitchInBlendOutTime, 0.2f);
+	TestEqual(TEXT("退场蒙太奇倍率 1.0"), Data->Switch.SwitchOutPlayRate, 1.0f);
+	TestEqual(TEXT("退场蒙太奇混入 0.06"), Data->Switch.SwitchOutBlendInTime, 0.06f);
+	TestEqual(TEXT("退场蒙太奇混出 0.2"), Data->Switch.SwitchOutBlendOutTime, 0.2f);
+	TestTrue(TEXT("退场兜底时长 > 0"), Data->Switch.SwitchOutFallbackDuration > 0.0f);
 
 	// ---------- 各技能配置段 ----------
 	TestEqual(TEXT("闪避无敌帧 0.35"), Data->Dodge.IFrameDuration, 0.35f);
