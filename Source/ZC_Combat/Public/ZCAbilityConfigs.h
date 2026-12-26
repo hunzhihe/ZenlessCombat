@@ -59,6 +59,14 @@ struct ZC_COMBAT_API FZCDodgeAbilityConfig
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "时序", meta = (ClampMin = "0.0"))
 	float DodgeCounterInputWindow = 0.55f;
 
+	/**
+	 * 敌人攻击前摇（预警，默认 0.4s，State.EnemyWindup）期间按下闪避键是否直接算闪避成功：
+	 * 开启时闪避起手会给所有处于前摇的攻击者登记"前摇期间已闪避"，
+	 * 本次攻击接触点确认时无论无敌帧是否结束，都按完美闪避结算（开闪避反击窗口）。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "规则")
+	bool bGuaranteeDodgeDuringEnemyWindup = true;
+
 	/** 动画混入时间（秒） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "混合", meta = (ClampMin = "0.0"))
 	float BlendInTime = 0.05f;

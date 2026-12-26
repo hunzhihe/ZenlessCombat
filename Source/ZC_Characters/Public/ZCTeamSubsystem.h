@@ -18,15 +18,18 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FZCTeamSwitchedSignature, int32, Fr
  * 职责：
  *   1. 小队名册：以 GameMode 的默认 Pawn 为 1 号位，再生成 2 名同职业队友（隐藏/无碰撞/停用移动），
  *      三名角色各自持有独立 ASC、属性集（HP/能量 等）与技能状态
- *   2. 换人：Possess 切换（旧 Pawn UnPossess → 新 Pawn Possess，输入/镜头/位置跟随切换），
- *      上场角色传送到下场角色的位置与朝向；下场角色取消一切动作并进入休眠
+ *   2. 换人（Q=逆序上一名 / E=顺序下一名 / Tab 顺切别名 / 1·2·3 直选）：Possess 切换控制权，同时做换人表现 ——
+ *      新角色出现在被替换角色的后侧（Q 左后方 / E 右后方，见 SwitchInBackOffset/SwitchInSideOffset），
+ *      播放入场动画（SwitchIn_Normal）并让相机从旧角色平滑过渡到新角色相机（SwitchCameraBlendTime）；
+ *      被替换角色原地播放退场动画（SwitchOut_Normal），退场期间无碰撞、无敌、停用移动，播完自动隐藏休眠；
+ *      两者相对位置恰好满足：Q 时被替换角色在新角色右前方，E 时在新角色左前方
  *   3. 共享资源：喧响值（Decibel）与支援点（SupportPoints）全队共享 —— 换人时从下场角色搬到上场角色；
  *      能量（Energy）与 HP 各自独立，不随换人重置
  *   4. 极限支援（换人弹刀）：敌人前摇中（附近有带 State.EnemyWindup 的单位）且支援点 ≥ 1 时换人，
  *      新上场角色播 Parry_H 换人弹刀动画、挂 State.Parrying + State.AssistParry 短暂招架窗口，消耗 1 支援点；
  *      弹刀成功后由 CombatComponent 打开「支援追击窗口」，窗口内按左键释放支援突击
  *
- * 纯逻辑判定抽成静态函数（CanSwitchCharacter / CanTriggerAssistParry）便于自动化测试锁定规则。
+ * 纯逻辑判定抽成静态函数（CanSwitchCharacter / CanTriggerAssistParry / ComputeSwitchEntryOffset）便于自动化测试锁定规则。
  */
 UCLASS()
 class ZC_CHARACTERS_API UZCTeamSubsystem : public UWorldSubsystem
@@ -47,15 +50,19 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ZC|Team")
 	bool InitializeTeam(AZCPlayerCharacter* Leader);
 
-	/** 切换到指定槽位（从 0 起）；索引非法/同槽位/目标或当前死亡/当前处于锁定动作时拒绝并返回 false */
+	/**
+	 * 切换到指定槽位（从 0 起）；索引非法/同槽位/目标或当前死亡/当前处于锁定动作时拒绝并返回 false。
+	 * @param bReverseOrder 换人方向：true=逆序（Q：上一名，新角色从被替换角色左后方冲出，下场角色位于其右前方退场）；
+	 *                      false=顺序（E：下一名，新角色从右后方冲出，下场角色位于其左前方退场）
+	 */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Team")
-	bool SwitchTo(int32 TargetIndex);
+	bool SwitchTo(int32 TargetIndex, bool bReverseOrder = false);
 
-	/** 循环切换到下一名存活队员（Tab） */
+	/** 顺序循环切换到下一名存活队员（E / Tab） */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Team")
 	bool SwitchNext();
 
-	/** 循环切换到上一名存活队员 */
+	/** 逆序循环切换到上一名存活队员（Q） */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Team")
 	bool SwitchPrevious();
 
@@ -92,6 +99,17 @@ public:
 	/** 是否触发极限支援（换人弹刀）：敌人前摇中且支援点 ≥ 1 */
 	static bool CanTriggerAssistParry(int32 SupportPoints, bool bEnemyWindingUp);
 
+	/**
+	 * 纯逻辑：换人入场位置相对被替换角色的局部偏移（X=角色前方，Y=角色右侧）。
+	 * 顺序换人（E，bReverseOrder=false）→ 右后方：(-Back, +Side)；
+	 * 逆序换人（Q，bReverseOrder=true） → 左后方：(-Back, -Side)。
+	 * 被替换角色不位移，因此恰好位于新角色的另一侧前方（顺序=左前方，逆序=右前方）。
+	 */
+	static FVector ComputeSwitchEntryOffset(bool bReverseOrder, float BackOffset, float SideOffset);
+
+	/** 纯逻辑：按被替换角色的位置与朝向计算新角色入场位置 */
+	static FVector ComputeSwitchEntryLocation(const FVector& OutgoingLocation, const FRotator& OutgoingRotation, bool bReverseOrder, float BackOffset, float SideOffset);
+
 	/** 换人成功广播（UI / 表现层订阅：刷新队伍栏高亮等） */
 	UPROPERTY(BlueprintAssignable, Category = "ZC|Team")
 	FZCTeamSwitchedSignature OnTeamSwitched;
@@ -104,6 +122,18 @@ public:
 	/** 极限支援威胁检测距离（cm）：敌人前摇中且距当前角色在此范围内才触发换人弹刀 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Team|Assist", meta = (ClampMin = "0.0"))
 	float AssistThreatRange = 450.0f;
+
+	/** 换人入场位置：新角色落在被替换角色后方多少 cm（Q=左后 / E=右后） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Team|Switch", meta = (ClampMin = "0.0"))
+	float SwitchInBackOffset = 150.0f;
+
+	/** 换人入场位置：新角色落在被替换角色左侧（Q）或右侧（E）多少 cm */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Team|Switch", meta = (ClampMin = "0.0"))
+	float SwitchInSideOffset = 120.0f;
+
+	/** 换人镜头过渡时长（秒）：Possess 新角色后从旧角色相机平滑过渡到新角色相机；0 = 直接切换 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Team|Switch", meta = (ClampMin = "0.0"))
+	float SwitchCameraBlendTime = 0.35f;
 
 	/** 调试：打印当前小队状态（槽位、上场、HP、能量、喧响值、支援点、是否死亡） */
 	void LogTeamStatus() const;

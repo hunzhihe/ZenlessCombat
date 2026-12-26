@@ -205,6 +205,12 @@ void AZCBaseEnemy::EnterWindup(AActor* Target, float DistanceToPlayer)
 		ASC->AddLooseGameplayTag(ZCGameplayTags::State_EnemyWindup);
 	}
 
+	// 新一轮前摇：清掉上一轮可能残留的"前摇闪避登记"（目标在本次前摇期间按闪避才会重新登记）
+	if (CombatComponent)
+	{
+		CombatComponent->ClearWindupDodgeRegistration();
+	}
+
 	// 预警表现：头顶标 + 事件（供 UI / 表现层订阅）
 	ShowWindupIndicator();
 	OnAttackWindupStarted.Broadcast(WindupTime);
@@ -230,6 +236,8 @@ void AZCBaseEnemy::ExecuteAttack()
 	if (Target && IsValid(Target) && CombatComponent)
 	{
 		Result = CombatComponent->ResolveMeleeContact(Target, 1.0f, AttackDazeMultiplier);
+		// 本次前摇的闪避登记已在接触点确认中消费，这里兜底清理（目标无效等未走确认的路径）
+		CombatComponent->ClearWindupDodgeRegistration();
 	}
 
 	const TCHAR* ResultName = TEXT("落空");
@@ -237,7 +245,7 @@ void AZCBaseEnemy::ExecuteAttack()
 	{
 	case EZCMeleeContactResult::Hit:			ResultName = TEXT("命中"); break;
 	case EZCMeleeContactResult::Parried:		ResultName = TEXT("被招架（弹刀）"); break;
-	case EZCMeleeContactResult::Dodged:			ResultName = TEXT("被无敌帧闪避"); break;
+	case EZCMeleeContactResult::Dodged:			ResultName = TEXT("闪避成功（无敌帧 / 前摇闪避）"); break;
 	case EZCMeleeContactResult::IgnoredDead:	ResultName = TEXT("目标已死亡（忽略）"); break;
 	default:									ResultName = TEXT("落空（目标无效/已脱离判定）"); break;
 	}
@@ -256,6 +264,10 @@ void AZCBaseEnemy::CancelWindup(const TCHAR* Reason)
 	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
 	{
 		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_EnemyWindup);
+	}
+	if (CombatComponent)
+	{
+		CombatComponent->ClearWindupDodgeRegistration();
 	}
 
 	HideWindupIndicator();

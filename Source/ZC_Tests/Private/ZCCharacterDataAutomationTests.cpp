@@ -131,12 +131,14 @@ bool FZCCharacterDataDefaultsTest::RunTest(const FString& Parameters)
 
 	// ---------- 换人动画 ----------
 	TestTrue(TEXT("默认入场动画指向 SwitchIn_Normal"), Data->Switch.SwitchInNormalAnimation.ToString().Contains(TEXT("SwitchIn_Normal")));
+	TestTrue(TEXT("默认退场动画指向 SwitchOut_Normal"), Data->Switch.SwitchOutNormalAnimation.ToString().Contains(TEXT("SwitchOut_Normal")));
 	TestTrue(TEXT("默认换人弹刀动画指向 Parry_H_00_SwitchIn_Attack_Ex"), Data->Switch.AssistParryAnimation.ToString().Contains(TEXT("Parry_H_00_SwitchIn_Attack_Ex")));
 
 	// ---------- 各技能配置段 ----------
 	TestEqual(TEXT("闪避无敌帧 0.35"), Data->Dodge.IFrameDuration, 0.35f);
 	TestEqual(TEXT("闪避完美窗口 0.30"), Data->Dodge.PerfectDodgeWindow, 0.30f);
 	TestEqual(TEXT("闪避反击输入缓存窗口默认 0.55（按下闪避即开，不依赖完美闪避）"), Data->Dodge.DodgeCounterInputWindow, 0.55f);
+	TestTrue(TEXT("敌人前摇期间按下闪避键默认算闪避成功"), Data->Dodge.bGuaranteeDodgeDuringEnemyWindup);
 	TestTrue(TEXT("闪避后撤动画指向 Evade_Back"), Data->Dodge.BackEvadeAnimation.ToString().Contains(TEXT("Evade_Back")));
 	TestTrue(TEXT("闪避前冲动画指向 Evade_Front"), Data->Dodge.FrontEvadeAnimation.ToString().Contains(TEXT("Evade_Front")));
 

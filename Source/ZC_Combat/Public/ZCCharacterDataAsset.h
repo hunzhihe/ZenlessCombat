@@ -276,6 +276,10 @@ struct ZC_COMBAT_API FZCCharacterSwitchData
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人")
 	TSoftObjectPtr<UAnimSequenceBase> SwitchInNormalAnimation;
 
+	/** 常规换人退场动画（SwitchOut_Normal，默认 SK_Anbi08_Anbi_SwitchOut_Normal，0.93s） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人")
+	TSoftObjectPtr<UAnimSequenceBase> SwitchOutNormalAnimation;
+
 	/** 换人弹刀动画（Parry_H_00_SwitchIn_Attack_Ex） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人")
 	TSoftObjectPtr<UAnimSequenceBase> AssistParryAnimation;

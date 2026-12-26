@@ -1879,6 +1879,16 @@ ThirdParty/
 - **清理旧 E 特殊技（2026-12-25）**：按确认删除旧阶段四的 `UZCSpecialAttackAbility`（`ZCSpecialAttackAbility.h/.cpp`）、`FZCSpecialAttackConfig` 配置段及 `UZCCharacterDataAsset::SpecialAttack`、标签 `Ability.SpecialAttack` 与 `Ability.Slot.Special`、纯逻辑 `ZCCanUseEnhancedSpecial`；玩家 `DefaultAbilities` 不再授予该技能，移除 `SpecialAction`（IA_Special）/ E 键映射 / `Input_SpecialStarted` 绑定，**E 键空出**；同步清理测试引用（删除 `ZC.Combat.SpecialAttack.Config`，现全量 60/60）。特殊技统一由鼠标右键分支技（`GA_Anbi_Branch_Normal` / `GA_Anbi_Skill` / `GA_Anbi_L4_Skill`）承担；`State.SpecialAttacking` 仍被分支技使用保留。
 
 
+- **换人键改为 Q/E + 换人表现编排 + 前摇闪避规则（2026-12-26，测试 61/61）**：
+  - **换人键位**：`Q` = 逆序换人（上一名，`Input_TeamSwitchPrev` → `SwitchPrevious`），`E` = 顺序换人（下一名，`Input_TeamSwitchNext` → `SwitchNext`）；`Tab` 保留为顺切别名，`1/2/3` 直选槽位不变；原 `Q` 单角色弹刀（`ParryAction`）不再绑定按键（输入资产与绑定代码保留，待换人弹刀新 GA 接入）。
+  - **普通换人表现**（`UZCTeamSubsystem::SwitchTo(TargetIndex, bReverseOrder)`）：新角色（替换角色）落在被替换角色的后侧 —— `Q`（逆序）左后方、`E`（顺序）右后方（`ComputeSwitchEntryOffset` 局部空间 `(-Back, ∓Side)`，`SwitchInBackOffset=150` / `SwitchInSideOffset=120` 可调），朝向与被替换角色一致，播放入场动画 `SwitchIn_Normal`（1.77s，`PlaySwitchInAnimation`）；被替换角色不位移，原地播放退场动画 `SwitchOut_Normal`（0.93s，`AZCPlayerCharacter::BeginSwitchOutExit`）：退场期间保持显示、关闭碰撞、无敌（`State.Invincible`）、停用移动，动画播完自动隐藏并休眠（`FinishSwitchOutExit → SetTeamDormant(true)`）；因此被替换角色恰好位于新角色的另一侧前方（`Q` 右前方 / `E` 左前方）。若退场动画未播完就被换回场上（快速反复换人），`SetTeamDormant(false)` 先 `CancelSwitchOutExit` 清计时/无敌/退场蒙太奇。
+  - **镜头过渡**：`Possess` 前临时关闭 `PlayerController->bAutoManageActiveCameraTarget`（避免 Possess 内部直接硬切 `ViewTarget`），`Possess` 后恢复标志并 `SetViewTargetWithBlend(Incoming, SwitchCameraBlendTime(默认 0.35s), VTBlend_Cubic)`，从旧角色相机平滑过渡到新角色相机。
+  - **换人退场动画配置**：`FZCCharacterSwitchData` 新增 `SwitchOutNormalAnimation`（默认 `SK_Anbi08_Anbi_SwitchOut_Normal`），随 `ApplyCharacterData` 下发。
+  - **敌人攻击前摇改 0.4s**：`AZCBaseEnemy::WindupTime` 默认 0.4s（原 0.7s）。
+  - **前摇闪避规则**：敌人 0.4s 前摇预警（`State.EnemyWindup`）期间按下闪避键即算闪避成功 —— `UZCDodgeAbility` 起手时扫描所有带 `State.EnemyWindup` 的攻击者并调其 `UZCCombatComponent::RegisterDodgeDuringWindup(Avatar)`；攻击接触点确认 `ResolveDefensedHit` 读取并消费该登记（`ClassifyDefenseOutcome` 新增 `bWindupDodgeSuccess` 参数，优先级保持 死亡 > 招架 > 闪避（无敌帧 / 前摇闪避成功）> 命中），无论此刻无敌帧是否已结束都按闪避成功结算，并以 `bGuaranteedPerfect=true` 调 `NotifyAttackDodgedByIFrame` 走完美闪避（消耗完美窗口、按 `DodgeCounterWindowDuration=1.2s` 开/延长闪避反击窗口、广播 `OnPerfectDodge`）。登记在前摇取消 / 新前摇开始 / 接触确认（含落空）后清理；配置 `FZCDodgeAbilityConfig::bGuaranteeDodgeDuringEnemyWindup=true`。
+  - 测试：`ZC.AI.EnemyWindupDefaults`（0.4s）、`ZC.Defense.Classification` / `ZC.Defense.AbilityConfig`（前摇闪避优先级与开关）、`ZC.Team.SwitchChoreography`（Q/E 入场偏移与相对位置、镜头过渡参数）、`ZC.CharacterData.Defaults`（退场动画与闪避开关），全量 61/61 通过。
+
+
 ## 阶段六：敌人和 Boss
 
 

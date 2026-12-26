@@ -112,6 +112,8 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	// 这里仅是 CDO 默认值；运行时 PostInitializeComponents 会按 CharacterData（未指定则用数据资产默认值）覆盖。
 	SwitchInNormalAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
 		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi08_Anbi_SwitchIn_Normal.SK_Anbi08_Anbi_SwitchIn_Normal")));
+	SwitchOutNormalAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
+		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi08_Anbi_SwitchOut_Normal.SK_Anbi08_Anbi_SwitchOut_Normal")));
 	AssistParryAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
 		TEXT("/Game/zzz/Character/Anbi/Model/SK_Anbi/SkeletalMeshes/SK_Anbi05_Anbi_Parry_H_00_SwitchIn_Attack_Ex.SK_Anbi05_Anbi_Parry_H_00_SwitchIn_Attack_Ex")));
 }
@@ -224,8 +226,9 @@ void AZCPlayerCharacter::ApplyCharacterData()
 		ComboComponent->ChainMode = ComboData.ChainMode;
 	}
 
-	// ---------- 5) 换人入场 / 换人弹刀动画 ----------
+	// ---------- 5) 换人入场 / 退场 / 换人弹刀动画 ----------
 	SwitchInNormalAnimation = Data->Switch.SwitchInNormalAnimation;
+	SwitchOutNormalAnimation = Data->Switch.SwitchOutNormalAnimation;
 	AssistParryAnimation = Data->Switch.AssistParryAnimation;
 	SwitchAnimBlendIn = Data->Switch.SwitchAnimBlendIn;
 	SwitchAnimBlendOut = Data->Switch.SwitchAnimBlendOut;
@@ -334,6 +337,12 @@ void AZCPlayerCharacter::PrepareForSwitchOut()
 
 void AZCPlayerCharacter::SetTeamDormant(bool bDormant)
 {
+	// 上场：若之前退场动画还没播完（快速反复换人），先取消退场表现（停计时、清无敌、停退场蒙太奇）
+	if (!bDormant)
+	{
+		CancelSwitchOutExit();
+	}
+
 	// 下场：隐藏 + 关闭碰撞 + 停用移动（不落地、不吃受击/判定，但保留 ASC 与属性）
 	// 上场：恢复显示 + 开启碰撞 + 回到行走模式
 	SetActorHiddenInGame(bDormant);
@@ -351,6 +360,118 @@ void AZCPlayerCharacter::SetTeamDormant(bool bDormant)
 			Movement->SetMovementMode(MOVE_Walking);
 		}
 	}
+}
+
+float AZCPlayerCharacter::BeginSwitchOutExit()
+{
+	// 退场表现：原地保持显示、关闭碰撞、无敌、停用移动，播放退场动画（SwitchOut_Normal）
+	SetActorEnableCollision(false);
+
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->StopMovementImmediately();
+		Movement->DisableMovement();
+	}
+
+	// 退场期间无敌（State.Invincible：伤害结算层直接丢弃伤害 / 受击 GA 被阻挡）
+	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
+	{
+		ASC->AddLooseGameplayTag(ZCGameplayTags::State_Invincible);
+		bSwitchOutInvincible = true;
+	}
+
+	// 默认按退场动画实际长度；缺动画/未加载时用 0.9333s 兜底（与 SK_Anbi08_Anbi_SwitchOut_Normal 对齐）
+	float ExitDuration = 0.9333f;
+	UAnimSequenceBase* Sequence = SwitchOutNormalAnimation.LoadSynchronous();
+	if (Sequence)
+	{
+		ExitDuration = Sequence->GetPlayLength();
+		if (USkeletalMeshComponent* MeshComponent = GetMesh())
+		{
+			if (UAnimInstance* AnimInstance = MeshComponent->GetAnimInstance())
+			{
+				ActiveSwitchOutMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
+					Sequence, TEXT("DefaultSlot"), SwitchAnimBlendIn, SwitchAnimBlendOut, 1.0f, 1);
+			}
+		}
+	}
+	else
+	{
+		UE_LOG(LogZCCharacter, Warning, TEXT("[小队] %s 找不到退场动画（SwitchOut_Normal），仅按 %.2fs 兜底隐藏"),
+			*GetName(), ExitDuration);
+	}
+
+	bIsSwitchingOut = true;
+	GetWorldTimerManager().SetTimer(
+		SwitchOutTimerHandle,
+		this,
+		&AZCPlayerCharacter::FinishSwitchOutExit,
+		FMath::Max(ExitDuration, 0.05f),
+		false);
+
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 进入退场表现（无碰撞/无敌/停用移动，%.2fs 后隐藏休眠，动画=%s）"),
+		*GetName(), ExitDuration, Sequence ? *Sequence->GetName() : TEXT("无"));
+
+	return ExitDuration;
+}
+
+void AZCPlayerCharacter::CancelSwitchOutExit()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(SwitchOutTimerHandle);
+	}
+
+	if (bSwitchOutInvincible)
+	{
+		if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
+		{
+			ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_Invincible);
+		}
+		bSwitchOutInvincible = false;
+	}
+
+	// 停掉还没播完的退场蒙太奇，避免和新入场动画/移动姿态叠加
+	if (ActiveSwitchOutMontage)
+	{
+		if (USkeletalMeshComponent* MeshComponent = GetMesh())
+		{
+			if (UAnimInstance* AnimInstance = MeshComponent->GetAnimInstance())
+			{
+				if (AnimInstance->Montage_IsPlaying(ActiveSwitchOutMontage))
+				{
+					AnimInstance->Montage_Stop(FMath::Max(SwitchAnimBlendOut, 0.0f), ActiveSwitchOutMontage);
+				}
+			}
+		}
+		ActiveSwitchOutMontage = nullptr;
+	}
+
+	if (bIsSwitchingOut)
+	{
+		bIsSwitchingOut = false;
+		UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 取消未完成的退场表现（重新上场/被唤醒）"), *GetName());
+	}
+}
+
+void AZCPlayerCharacter::FinishSwitchOutExit()
+{
+	bIsSwitchingOut = false;
+
+	// 退场期间挂上的无敌在此清理；随后隐藏 + 休眠
+	if (bSwitchOutInvincible)
+	{
+		if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
+		{
+			ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_Invincible);
+		}
+		bSwitchOutInvincible = false;
+	}
+	ActiveSwitchOutMontage = nullptr;
+
+	SetTeamDormant(true);
+
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 退场表现结束：隐藏并休眠"), *GetName());
 }
 
 void AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
@@ -381,7 +502,7 @@ void AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
 void AZCPlayerCharacter::CreateRuntimeInputAssets()
 {
 	if (MoveAction || LookAction || JumpAction || AttackAction || DodgeAction || ParryAction || UltimateAction
-		|| BranchSkillAction || TeamSwitchNextAction || TeamSwitchSlot1Action || TeamSwitchSlot2Action || TeamSwitchSlot3Action)
+		|| BranchSkillAction || TeamSwitchPrevAction || TeamSwitchNextAction || TeamSwitchSlot1Action || TeamSwitchSlot2Action || TeamSwitchSlot3Action)
 	{
 		return;
 	}
@@ -409,6 +530,9 @@ void AZCPlayerCharacter::CreateRuntimeInputAssets()
 
 	BranchSkillAction = NewObject<UInputAction>(this, TEXT("IA_BranchSkill"));
 	BranchSkillAction->ValueType = EInputActionValueType::Boolean;
+
+	TeamSwitchPrevAction = NewObject<UInputAction>(this, TEXT("IA_TeamSwitchPrev"));
+	TeamSwitchPrevAction->ValueType = EInputActionValueType::Boolean;
 
 	TeamSwitchNextAction = NewObject<UInputAction>(this, TEXT("IA_TeamSwitchNext"));
 	TeamSwitchNextAction->ValueType = EInputActionValueType::Boolean;
@@ -459,19 +583,20 @@ void AZCPlayerCharacter::CreateRuntimeInputAssets()
 	DefaultMappingContext->MapKey(JumpAction, EKeys::SpaceBar);
 	DefaultMappingContext->MapKey(AttackAction, EKeys::LeftMouseButton);
 	DefaultMappingContext->MapKey(DodgeAction, EKeys::LeftShift);
-	// 弹刀独立占 Q；E 键已空出（旧 E 特殊技已移除，特殊技由右键分支技取代）
-	DefaultMappingContext->MapKey(ParryAction, EKeys::Q);
+	// 弹刀：旧 Q 键已改为换人键（逆序换人）；单角色招架暂不绑定按键，等换人弹刀新 GA 接入后由 Q/E 触发
 	DefaultMappingContext->MapKey(UltimateAction, EKeys::R);
 	// 分支技：鼠标右键
 	DefaultMappingContext->MapKey(BranchSkillAction, EKeys::RightMouseButton);
 
-	// —— 科技树/换人（阶段五）——
+	// —— 换人（Q=逆序上一名 / E=顺序下一名；Tab 保留为顺切别名；1/2/3 直接选槽位）——
+	DefaultMappingContext->MapKey(TeamSwitchPrevAction, EKeys::Q);
+	DefaultMappingContext->MapKey(TeamSwitchNextAction, EKeys::E);
 	DefaultMappingContext->MapKey(TeamSwitchNextAction, EKeys::Tab);
 	DefaultMappingContext->MapKey(TeamSwitchSlot1Action, EKeys::One);
 	DefaultMappingContext->MapKey(TeamSwitchSlot2Action, EKeys::Two);
 	DefaultMappingContext->MapKey(TeamSwitchSlot3Action, EKeys::Three);
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已生成运行时输入资产（WASD / 鼠标 / 空格 / 左键 / 左Shift / Q 弹刀 / R 终结技 / 右键 分支技 / Tab·1·2·3 换人；E 键空出）"));
+	UE_LOG(LogZCCharacter, Log, TEXT("[输入] 已生成运行时输入资产（WASD / 鼠标 / 空格 / 左键 / 左Shift 闪避 / R 终结技 / 右键 分支技 / Q 逆序换人 / E 顺序换人 / Tab·1·2·3 换人）"));
 }
 
 void AZCPlayerCharacter::AddDefaultMappingContext()
@@ -571,6 +696,10 @@ void AZCPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	if (BranchSkillAction)
 	{
 		EnhancedInput->BindAction(BranchSkillAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_BranchSkillStarted);
+	}
+	if (TeamSwitchPrevAction)
+	{
+		EnhancedInput->BindAction(TeamSwitchPrevAction, ETriggerEvent::Started, this, &AZCPlayerCharacter::Input_TeamSwitchPrev);
 	}
 	if (TeamSwitchNextAction)
 	{
@@ -919,12 +1048,17 @@ void AZCPlayerCharacter::ZCDebugFillResources()
 }
 
 // ---------------------------------------------------------------------------
-// 三人小队输入（阶段五）：Tab 循环换人、1/2/3 直接切槽位
+// 三人小队输入（Q=逆序上一名 / E=顺序下一名；Tab 顺切别名；1/2/3 直接切槽位）
 // ---------------------------------------------------------------------------
+
+void AZCPlayerCharacter::Input_TeamSwitchPrev(const FInputActionValue& Value)
+{
+	RequestTeamSwitch(INDEX_NONE, /*bReverseOrder=*/true);
+}
 
 void AZCPlayerCharacter::Input_TeamSwitchNext(const FInputActionValue& Value)
 {
-	RequestTeamSwitch(INDEX_NONE);
+	RequestTeamSwitch(INDEX_NONE, /*bReverseOrder=*/false);
 }
 
 void AZCPlayerCharacter::Input_TeamSwitchSlot1(const FInputActionValue& Value)
@@ -942,7 +1076,7 @@ void AZCPlayerCharacter::Input_TeamSwitchSlot3(const FInputActionValue& Value)
 	RequestTeamSwitch(2);
 }
 
-void AZCPlayerCharacter::RequestTeamSwitch(int32 TargetIndex)
+void AZCPlayerCharacter::RequestTeamSwitch(int32 TargetIndex, bool bReverseOrder)
 {
 	UWorld* World = GetWorld();
 	if (!World)
@@ -952,7 +1086,7 @@ void AZCPlayerCharacter::RequestTeamSwitch(int32 TargetIndex)
 
 	// 延迟到下一帧：Possess 会 UnPossess 旧角色并销毁其 InputComponent，
 	// 若在 EnhancedInput 回调栈内直接销毁正在执行回调的组件有风险
-	World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, TargetIndex]()
+	World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, TargetIndex, bReverseOrder]()
 	{
 		UWorld* LambdaWorld = GetWorld();
 		UZCTeamSubsystem* TeamSubsystem = LambdaWorld ? LambdaWorld->GetSubsystem<UZCTeamSubsystem>() : nullptr;
@@ -963,11 +1097,18 @@ void AZCPlayerCharacter::RequestTeamSwitch(int32 TargetIndex)
 
 		if (TargetIndex == INDEX_NONE)
 		{
-			TeamSubsystem->SwitchNext();
+			if (bReverseOrder)
+			{
+				TeamSubsystem->SwitchPrevious();
+			}
+			else
+			{
+				TeamSubsystem->SwitchNext();
+			}
 		}
 		else
 		{
-			TeamSubsystem->SwitchTo(TargetIndex);
+			TeamSubsystem->SwitchTo(TargetIndex, bReverseOrder);
 		}
 	}));
 }

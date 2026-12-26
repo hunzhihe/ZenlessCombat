@@ -3,11 +3,13 @@
 #include "ZCDodgeAbility.h"
 
 #include "AbilitySystemComponent.h"
+#include "AbilitySystemInterface.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "TimerManager.h"
 #include "ZCAbilitySystemComponent.h"
@@ -47,6 +49,7 @@ void UZCDodgeAbility::ApplyConfig(const FZCDodgeAbilityConfig& Config)
 	IFrameDuration = Config.IFrameDuration;
 	PerfectDodgeWindow = Config.PerfectDodgeWindow;
 	DodgeCounterInputWindow = Config.DodgeCounterInputWindow;
+	bGuaranteeDodgeDuringEnemyWindup = Config.bGuaranteeDodgeDuringEnemyWindup;
 	BlendInTime = Config.BlendInTime;
 	BlendOutTime = Config.BlendOutTime;
 }
@@ -149,6 +152,41 @@ void UZCDodgeAbility::ActivateAbility(
 		if (UZCCombatComponent* CombatComponent = Avatar->FindComponentByClass<UZCCombatComponent>())
 		{
 			CombatComponent->OpenDodgeCounterWindow(DodgeCounterInputWindow);
+		}
+	}
+
+	// 前摇闪避规则：敌人攻击预警（State.EnemyWindup，默认 0.4s）期间按下闪避键即算闪避成功。
+	// 给所有正在前摇的攻击者登记"该角色前摇期间已闪避"：接触点确认时即使无敌帧已结束，
+	// 本次攻击也按完美闪避结算（由 UZCCombatComponent::ResolveDefensedHit 消费该登记）。
+	if (bGuaranteeDodgeDuringEnemyWindup && Avatar->GetWorld())
+	{
+		int32 RegisteredAttackers = 0;
+		for (TActorIterator<AActor> It(Avatar->GetWorld()); It; ++It)
+		{
+			AActor* Attacker = *It;
+			if (!Attacker || Attacker == Avatar)
+			{
+				continue;
+			}
+
+			const IAbilitySystemInterface* AttackerASI = Cast<IAbilitySystemInterface>(Attacker);
+			const UAbilitySystemComponent* AttackerASC = AttackerASI ? AttackerASI->GetAbilitySystemComponent() : nullptr;
+			if (!AttackerASC || !AttackerASC->HasMatchingGameplayTag(ZCGameplayTags::State_EnemyWindup))
+			{
+				continue;
+			}
+
+			if (UZCCombatComponent* AttackerCombat = Attacker->FindComponentByClass<UZCCombatComponent>())
+			{
+				AttackerCombat->RegisterDodgeDuringWindup(Avatar);
+				++RegisteredAttackers;
+			}
+		}
+
+		if (RegisteredAttackers > 0)
+		{
+			UE_LOG(LogZCCombat, Log, TEXT("[闪避] %s 在敌人前摇期间按下闪避，已登记 %d 个前摇攻击者：本次攻击按闪避成功处理"),
+				*Avatar->GetName(), RegisteredAttackers);
 		}
 	}
 

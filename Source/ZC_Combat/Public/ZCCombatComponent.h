@@ -89,9 +89,28 @@ public:
 	 * 若自身正处在完美闪避窗口（State.PerfectDodgeWindow）：消耗窗口（一次闪避只触发一次）、
 	 * 开启闪避反击窗口（State.DodgeCounterWindow）并广播 OnPerfectDodge；
 	 * 否则只记为"普通无敌挡下"。
+	 * @param bGuaranteedPerfect 攻击者前摇期间自己按下过闪避键（前摇闪避成功）：
+	 *        不论是否还在完美闪避窗口内，都按完美闪避结算（消耗窗口 + 延长反击窗口 + 广播）
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
-	void NotifyAttackDodgedByIFrame(AActor* Attacker);
+	void NotifyAttackDodgedByIFrame(AActor* Attacker, bool bGuaranteedPerfect = false);
+
+	// ---------------- 前摇闪避成功（敌人 0.4s 攻击预警期间按下闪避键） ----------------
+	/**
+	 * 前摇闪避登记（攻击方侧调用，由闪避技能在起手时对每个处于 State.EnemyWindup 的攻击者调用）：
+	 * 记住"该角色在本次前摇期间按下了闪避键"；接触点确认时若目标仍是该角色，
+	 * 无论无敌帧是否已经结束，本次攻击都按闪避成功（完美闪避）处理。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
+	void RegisterDodgeDuringWindup(AActor* DodgingActor);
+
+	/** 清除前摇闪避登记（新前摇开始 / 前摇被取消 / 接触点已确认后） */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
+	void ClearWindupDodgeRegistration();
+
+	/** 当前是否登记了该目标的前摇闪避 */
+	UFUNCTION(BlueprintPure, Category = "ZC|Combat")
+	bool IsWindupDodgeRegisteredFor(const AActor* TargetActor) const;
 
 	/** 当前是否处于闪避反击窗口（闪避起手无条件开启的输入缓存窗口，或完美闪避后的延长窗口） */
 	UFUNCTION(BlueprintPure, Category = "ZC|Combat")
@@ -339,12 +358,13 @@ public:
 	bool ConsumeUltimateCharge();
 
 	/**
-	 * 纯逻辑：受击方防御判定归类，优先级 死亡 > 招架窗口 > 无敌帧 > 正常命中。
+	 * 纯逻辑：受击方防御判定归类，优先级 死亡 > 招架窗口 > 闪避（无敌帧 / 前摇闪避成功）> 正常命中。
 	 * ApplyDamageToActor 的唯一分流入口；抽成静态函数便于自动化测试锁住优先级。
+	 * @param bWindupDodgeSuccess 目标在本次前摇期间按下过闪避键（前摇闪避成功），即使无敌帧已结束也按闪避成功处理
 	 */
-	static EZCDefenseOutcome ClassifyDefenseOutcome(bool bTargetDead, bool bParrying, bool bInvincible);
+	static EZCDefenseOutcome ClassifyDefenseOutcome(bool bTargetDead, bool bParrying, bool bInvincible, bool bWindupDodgeSuccess = false);
 
-	/** 纯逻辑：无敌帧挡下攻击时的细分类（是否落在完美闪避窗口） */
+	/** 纯逻辑：闪避挡下攻击时的细分类（是否落在完美闪避窗口 / 前摇闪避成功） */
 	static EZCDodgeOutcome ClassifyDodgeOutcome(bool bInPerfectWindow);
 
 	// ---------- 可调参数 ----------
@@ -450,7 +470,11 @@ protected:
 	/** 清除闪避反击窗口标签与计时（计时到点 / 受击关闭） */
 	void ClearDodgeCounterWindow();
 
+	/** 闪避反击窗口计时 */
 	FTimerHandle DodgeCounterWindowTimerHandle;
+
+	/** 前摇闪避登记的目标角色（前摇期间按下闪避键的角色；空 = 未登记） */
+	TWeakObjectPtr<AActor> WindupDodgeActor;
 
 	/** 清除被弹刀硬直标签（计时到点） */
 	void ClearParriedStagger();

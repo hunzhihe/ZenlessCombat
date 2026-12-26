@@ -129,9 +129,9 @@ float UZCCombatComponent::ComputeDamage(float Attack, float Defense, float InDef
 	return SafeAttack * SafeFactor / (SafeFactor + SafeDefense);
 }
 
-EZCDefenseOutcome UZCCombatComponent::ClassifyDefenseOutcome(bool bTargetDead, bool bParrying, bool bInvincible)
+EZCDefenseOutcome UZCCombatComponent::ClassifyDefenseOutcome(bool bTargetDead, bool bParrying, bool bInvincible, bool bWindupDodgeSuccess)
 {
-	// 优先级固定：死亡 > 招架窗口 > 无敌帧 > 正常命中
+	// 优先级固定：死亡 > 招架窗口 > 闪避（无敌帧 / 前摇闪避成功）> 正常命中
 	if (bTargetDead)
 	{
 		return EZCDefenseOutcome::IgnoredByDead;
@@ -140,7 +140,7 @@ EZCDefenseOutcome UZCCombatComponent::ClassifyDefenseOutcome(bool bTargetDead, b
 	{
 		return EZCDefenseOutcome::Parried;
 	}
-	if (bInvincible)
+	if (bInvincible || bWindupDodgeSuccess)
 	{
 		return EZCDefenseOutcome::DodgedByIFrame;
 	}
@@ -699,6 +699,8 @@ EZCMeleeContactResult UZCCombatComponent::ResolveMeleeContact(AActor* TargetActo
 	const TArray<AActor*> Overlaps = MeleeTrace->SweepOnce(Start, End, AttackRadius, Owner);
 	if (!Overlaps.Contains(TargetActor))
 	{
+		// 落空也消耗前摇闪避登记，避免残留到下一次攻击
+		ClearWindupDodgeRegistration();
 		return EZCMeleeContactResult::Miss;
 	}
 
@@ -719,7 +721,7 @@ EZCMeleeContactResult UZCCombatComponent::ResolveDefensedHit(AActor* TargetActor
 		return EZCMeleeContactResult::Miss;
 	}
 
-	// 防御状态归类：死亡 > 招架 > 无敌帧 > 命中（顺序与 ApplyDamageToActor 相同）
+	// 防御状态归类：死亡 > 招架 > 闪避（无敌帧 / 前摇闪避成功）> 命中（顺序与 ApplyDamageToActor 相同）
 	UZCAbilitySystemComponent* SourceASC = GetOwnerASC();
 	UZCCombatComponent* TargetCombat = TargetActor->FindComponentByClass<UZCCombatComponent>();
 	const IAbilitySystemInterface* TargetASI = Cast<IAbilitySystemInterface>(TargetActor);
@@ -729,10 +731,16 @@ EZCMeleeContactResult UZCCombatComponent::ResolveDefensedHit(AActor* TargetActor
 		return EZCMeleeContactResult::Miss;
 	}
 
+	// 前摇闪避成功：目标在本次前摇期间按下过闪避键（由闪避技能登记）；
+	// 无论此刻无敌帧是否还在，本次接触都按闪避成功（完美闪避）结算。每次接触只消费一次登记。
+	const bool bWindupDodgeSuccess = IsWindupDodgeRegisteredFor(TargetActor);
+	ClearWindupDodgeRegistration();
+
 	const EZCDefenseOutcome DefenseOutcome = ClassifyDefenseOutcome(
 		TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead),
 		TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Parrying),
-		TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Invincible));
+		TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Invincible),
+		bWindupDodgeSuccess);
 
 	switch (DefenseOutcome)
 	{
@@ -744,7 +752,7 @@ EZCMeleeContactResult UZCCombatComponent::ResolveDefensedHit(AActor* TargetActor
 		return EZCMeleeContactResult::Parried;
 
 	case EZCDefenseOutcome::DodgedByIFrame:
-		TargetCombat->NotifyAttackDodgedByIFrame(Owner);
+		TargetCombat->NotifyAttackDodgedByIFrame(Owner, bWindupDodgeSuccess);
 		return EZCMeleeContactResult::Dodged;
 
 	default:
@@ -781,7 +789,7 @@ EZCMeleeContactResult UZCCombatComponent::ResolveDefensedHit(AActor* TargetActor
 // 防御侧：完美闪避
 // ---------------------------------------------------------------------------
 
-void UZCCombatComponent::NotifyAttackDodgedByIFrame(AActor* Attacker)
+void UZCCombatComponent::NotifyAttackDodgedByIFrame(AActor* Attacker, bool bGuaranteedPerfect)
 {
 	UZCAbilitySystemComponent* ASC = GetOwnerASC();
 	AActor* Owner = GetOwner();
@@ -790,8 +798,9 @@ void UZCCombatComponent::NotifyAttackDodgedByIFrame(AActor* Attacker)
 		return;
 	}
 
+	// 前摇期间按下闪避键（bGuaranteedPerfect）或仍处于完美闪避窗口：都按完美闪避结算
 	const EZCDodgeOutcome DodgeOutcome = ClassifyDodgeOutcome(
-		ASC->HasMatchingGameplayTag(ZCGameplayTags::State_PerfectDodgeWindow));
+		bGuaranteedPerfect || ASC->HasMatchingGameplayTag(ZCGameplayTags::State_PerfectDodgeWindow));
 
 	if (DodgeOutcome == EZCDodgeOutcome::PerfectDodge)
 	{
@@ -801,8 +810,9 @@ void UZCCombatComponent::NotifyAttackDodgedByIFrame(AActor* Attacker)
 		// 完美闪避：按反击窗口时长重开/延长闪避反击窗口（覆盖起手时无条件开启的短缓存窗口）
 		OpenDodgeCounterWindow(DodgeCounterWindowDuration);
 
-		UE_LOG(LogZCCombat, Log, TEXT("[完美闪避] %s 在完美窗口中闪开了 %s 的攻击（反击窗口 %.2fs）"),
+		UE_LOG(LogZCCombat, Log, TEXT("[完美闪避] %s %s闪开了 %s 的攻击（反击窗口 %.2fs）"),
 			*Owner->GetName(),
+			bGuaranteedPerfect ? TEXT("在敌人前摇期间按下闪避，") : TEXT("在完美窗口中"),
 			Attacker ? *Attacker->GetName() : TEXT("未知"),
 			DodgeCounterWindowDuration);
 
@@ -814,6 +824,28 @@ void UZCCombatComponent::NotifyAttackDodgedByIFrame(AActor* Attacker)
 			*Owner->GetName(),
 			Attacker ? *Attacker->GetName() : TEXT("未知"));
 	}
+}
+
+void UZCCombatComponent::RegisterDodgeDuringWindup(AActor* DodgingActor)
+{
+	if (!DodgingActor)
+	{
+		return;
+	}
+
+	WindupDodgeActor = DodgingActor;
+	UE_LOG(LogZCCombat, Log, TEXT("[闪避] %s 在 %s 攻击前摇期间按下闪避：本次攻击按闪避成功处理"),
+		*DodgingActor->GetName(), GetOwner() ? *GetOwner()->GetName() : TEXT("未知"));
+}
+
+void UZCCombatComponent::ClearWindupDodgeRegistration()
+{
+	WindupDodgeActor = nullptr;
+}
+
+bool UZCCombatComponent::IsWindupDodgeRegisteredFor(const AActor* TargetActor) const
+{
+	return TargetActor && WindupDodgeActor.Get() == TargetActor;
 }
 
 void UZCCombatComponent::OpenDodgeCounterWindow(float Duration)

@@ -109,6 +109,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.0"))
 	float DodgeCounterInputWindow = 0.55f;
 
+	/**
+	 * 敌人攻击前摇（预警，State.EnemyWindup）期间按下闪避键是否直接算闪避成功（默认开启）：
+	 * 起手时给所有处于前摇的攻击者登记本次闪避，接触点确认时按完美闪避结算（即使无敌帧已过）
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge")
+	bool bGuaranteeDodgeDuringEnemyWindup = true;
+
 	/** 闪避动画混入时间（秒） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Dodge", meta = (ClampMin = "0.0"))
 	float BlendInTime = 0.05f;

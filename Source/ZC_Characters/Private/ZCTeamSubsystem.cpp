@@ -143,6 +143,22 @@ bool UZCTeamSubsystem::CanTriggerAssistParry(int32 SupportPoints, bool bEnemyWin
 	return bEnemyWindingUp && SupportPoints >= 1;
 }
 
+FVector UZCTeamSubsystem::ComputeSwitchEntryOffset(bool bReverseOrder, float BackOffset, float SideOffset)
+{
+	// 局部空间：X=角色前方，Y=角色右侧。
+	// 顺序（E）→ 右后方：(-Back, +Side)；逆序（Q）→ 左后方：(-Back, -Side)
+	const float Back = FMath::Max(BackOffset, 0.0f);
+	const float Side = FMath::Max(SideOffset, 0.0f);
+	return bReverseOrder ? FVector(-Back, -Side, 0.0f) : FVector(-Back, Side, 0.0f);
+}
+
+FVector UZCTeamSubsystem::ComputeSwitchEntryLocation(const FVector& OutgoingLocation, const FRotator& OutgoingRotation, bool bReverseOrder, float BackOffset, float SideOffset)
+{
+	const FRotator YawRotation(0.0f, OutgoingRotation.Yaw, 0.0f);
+	const FVector LocalOffset = ComputeSwitchEntryOffset(bReverseOrder, BackOffset, SideOffset);
+	return OutgoingLocation + YawRotation.RotateVector(LocalOffset);
+}
+
 // ---------------------------------------------------------------------------
 // 查询
 // ---------------------------------------------------------------------------
@@ -194,7 +210,7 @@ bool UZCTeamSubsystem::IsAssistThreatActive(const AZCPlayerCharacter* Member) co
 // 换人
 // ---------------------------------------------------------------------------
 
-bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex)
+bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 {
 	if (!TeamMembers.IsValidIndex(TargetIndex) || !TeamMembers.IsValidIndex(ActiveIndex))
 	{
@@ -249,19 +265,37 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex)
 
 	const int32 FromIndex = ActiveIndex;
 	const FTransform SwitchTransform = Outgoing->GetActorTransform();
+	const FRotator IncomingRotation(0.0f, SwitchTransform.Rotator().Yaw, 0.0f);
+	const FVector IncomingLocation = ComputeSwitchEntryLocation(
+		SwitchTransform.GetLocation(), IncomingRotation, bReverseOrder, SwitchInBackOffset, SwitchInSideOffset);
 
-	// 1) 下场角色：取消所有动作与窗口，停止位移，隐藏 + 关闭碰撞 + 停用移动
+	// 1) 下场角色：取消所有动作与窗口，停止位移；随后原地进入退场表现
+	//    （保持显示、播放退场动画 SwitchOut_Normal、关闭碰撞、无敌、停用移动，播完自动隐藏休眠）
 	Outgoing->PrepareForSwitchOut();
-	Outgoing->SetTeamDormant(true);
+	Outgoing->BeginSwitchOutExit();
 
-	// 2) 上场角色：传送到下场角色的位置与朝向，恢复显示/碰撞/移动
-	Incoming->SetActorLocationAndRotation(SwitchTransform.GetLocation(), SwitchTransform.Rotator(), false, nullptr, ETeleportType::TeleportPhysics);
+	// 2) 上场角色：移到入场位置（顺序=E 右后方 / 逆序=Q 左后方，面向与下场角色一致），恢复显示/碰撞/移动；
+	//    被替换角色不位移，因此恰好位于新角色的另一侧前方（顺序=左前方 / 逆序=右前方）
+	Incoming->SetActorLocationAndRotation(IncomingLocation, IncomingRotation, false, nullptr, ETeleportType::TeleportPhysics);
 	Incoming->SetTeamDormant(false);
 
 	// 3) 接管控制权：Possess 内部会自动 UnPossess 旧 Pawn（其 UnPossessed 摘掉旧输入映射），
-	//    并触发新 Pawn 的 PawnClientRestart（挂新输入映射、绑定输入、切换镜头到新 Pawn）
+	//    并触发新 Pawn 的 PawnClientRestart（挂新输入映射、绑定输入）。
+	//    镜头：临时关闭自动切镜头（否则 Possess 会直接硬切到新角色相机），Possess 后从旧相机平滑过渡到新角色相机
+	const bool bPrevAutoManageCamera = PlayerController->bAutoManageActiveCameraTarget;
+	PlayerController->bAutoManageActiveCameraTarget = false;
 	PlayerController->Possess(Incoming);
-	PlayerController->SetControlRotation(FRotator(0.0f, SwitchTransform.Rotator().Yaw, 0.0f));
+	PlayerController->bAutoManageActiveCameraTarget = bPrevAutoManageCamera;
+	PlayerController->SetControlRotation(FRotator(0.0f, IncomingRotation.Yaw, 0.0f));
+
+	if (SwitchCameraBlendTime > 0.0f)
+	{
+		PlayerController->SetViewTargetWithBlend(Incoming, SwitchCameraBlendTime, VTBlend_Cubic);
+	}
+	else
+	{
+		PlayerController->SetViewTarget(Incoming);
+	}
 
 	// 4) 全队共享资源随上场角色走（喧响值 / 支援点）；HP 与能量保持各自独立
 	TransferSharedResources(Outgoing, Incoming);
@@ -292,17 +326,19 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex)
 
 	OnTeamSwitched.Broadcast(FromIndex, TargetIndex);
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[小队] 换人 %d → %d：%s 接替 %s（%s，位置=%s）"),
-		FromIndex + 1, TargetIndex + 1, *Incoming->GetName(), *Outgoing->GetName(),
-		bAssistParry ? TEXT("换人弹刀") : TEXT("普通换人"),
-		*SwitchTransform.GetLocation().ToCompactString());
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] 换人 %d → %d（%s）：%s 从%s入场（位置=%s），%s 原地退场（%s）"),
+		FromIndex + 1, TargetIndex + 1, bReverseOrder ? TEXT("Q/逆序") : TEXT("E/顺序"),
+		*Incoming->GetName(), bReverseOrder ? TEXT("左后方") : TEXT("右后方"),
+		*IncomingLocation.ToCompactString(), *Outgoing->GetName(),
+		bAssistParry ? TEXT("换人弹刀/普通退场") : TEXT("普通退场"));
 
 #if !UE_BUILD_SHIPPING
 	if (GEngine)
 	{
 		GEngine->AddOnScreenDebugMessage(-1, 2.5f, bAssistParry ? FColor::Orange : FColor::Cyan,
-			FString::Printf(TEXT("[小队] %s 上场（%d/%d）%s"),
+			FString::Printf(TEXT("[小队] %s 上场（%d/%d，%s入场）%s"),
 				*Incoming->GetName(), TargetIndex + 1, TeamMembers.Num(),
+				bReverseOrder ? TEXT("左后方") : TEXT("右后方"),
 				bAssistParry ? TEXT(" 极限支援·换人弹刀！") : TEXT("")));
 	}
 #endif
@@ -318,7 +354,7 @@ bool UZCTeamSubsystem::SwitchNext()
 		return false;
 	}
 
-	// 找下一个存活队员（循环；跳过已阵亡的）
+	// 找下一个存活队员（顺序循环；跳过已阵亡的）
 	for (int32 Offset = 1; Offset < TeamCount; ++Offset)
 	{
 		const int32 Candidate = (ActiveIndex + Offset) % TeamCount;
@@ -326,7 +362,7 @@ bool UZCTeamSubsystem::SwitchNext()
 		const UZCAbilitySystemComponent* ASC = Member ? Member->GetZCAbilitySystemComponent() : nullptr;
 		if (ASC && !ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead))
 		{
-			return SwitchTo(Candidate);
+			return SwitchTo(Candidate, /*bReverseOrder=*/false);
 		}
 	}
 	return false;
@@ -340,6 +376,7 @@ bool UZCTeamSubsystem::SwitchPrevious()
 		return false;
 	}
 
+	// 找上一个存活队员（逆序循环；跳过已阵亡的）
 	for (int32 Offset = 1; Offset < TeamCount; ++Offset)
 	{
 		const int32 Candidate = (ActiveIndex - Offset + TeamCount) % TeamCount;
@@ -347,7 +384,7 @@ bool UZCTeamSubsystem::SwitchPrevious()
 		const UZCAbilitySystemComponent* ASC = Member ? Member->GetZCAbilitySystemComponent() : nullptr;
 		if (ASC && !ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead))
 		{
-			return SwitchTo(Candidate);
+			return SwitchTo(Candidate, /*bReverseOrder=*/true);
 		}
 	}
 	return false;

@@ -169,6 +169,8 @@ FZCCharacterSwitchData::FZCCharacterSwitchData()
 {
 	SwitchInNormalAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
 		MakeAnbiMeshAssetPath(TEXT("SK_Anbi08_Anbi_SwitchIn_Normal"))));
+	SwitchOutNormalAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
+		MakeAnbiMeshAssetPath(TEXT("SK_Anbi08_Anbi_SwitchOut_Normal"))));
 	AssistParryAnimation = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(
 		MakeAnbiMeshAssetPath(TEXT("SK_Anbi05_Anbi_Parry_H_00_SwitchIn_Attack_Ex"))));
 }

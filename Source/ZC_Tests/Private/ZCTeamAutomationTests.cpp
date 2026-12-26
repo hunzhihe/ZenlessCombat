@@ -238,6 +238,77 @@ bool FZCTeamAssistConfigTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("常规入场动画指向 SwitchIn_Normal"), SwitchInPath.Contains(TEXT("SwitchIn_Normal")));
 	TestTrue(TEXT("换人弹刀动画指向 Parry_H_00_SwitchIn_Attack_Ex"), AssistParryPath.Contains(TEXT("Parry_H_00_SwitchIn_Attack_Ex")));
 
+	FString SwitchOutPath;
+	TestTrue(TEXT("SwitchOutNormalAnimation 可读"), GetTeamSoftPathDefault(AZCPlayerCharacter::StaticClass(), TEXT("SwitchOutNormalAnimation"), SwitchOutPath));
+	TestTrue(TEXT("常规退场动画指向 SwitchOut_Normal"), SwitchOutPath.Contains(TEXT("SwitchOut_Normal")));
+
+	return true;
+}
+
+/**
+ * 换人表现编排回归（纯逻辑）：
+ *   - Q（逆序）：新角色从被替换角色左后方（-Back, -Side）冲出，被替换角色在其右前方；
+ *   - E（顺序）：新角色从被替换角色右后方（-Back, +Side）冲出，被替换角色在其左前方；
+ *   - 被替换角色不位移（原地退场），两者相对位置随朝向旋转正确。
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCTeamSwitchChoreographyTest,
+	"ZC.Team.SwitchChoreography",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FZCTeamSwitchChoreographyTest::RunTest(const FString& Parameters)
+{
+	const float Back = 150.0f;
+	const float Side = 120.0f;
+
+	// ---------- 局部偏移：X=前，Y=右 ----------
+	const FVector OrderOffset = UZCTeamSubsystem::ComputeSwitchEntryOffset(/*bReverseOrder=*/false, Back, Side);
+	TestEqual(TEXT("E 顺序入场：右后方 X=-Back"), static_cast<float>(OrderOffset.X), -Back);
+	TestEqual(TEXT("E 顺序入场：右后方 Y=+Side"), static_cast<float>(OrderOffset.Y), Side);
+
+	const FVector ReverseOffset = UZCTeamSubsystem::ComputeSwitchEntryOffset(/*bReverseOrder=*/true, Back, Side);
+	TestEqual(TEXT("Q 逆序入场：左后方 X=-Back"), static_cast<float>(ReverseOffset.X), -Back);
+	TestEqual(TEXT("Q 逆序入场：左后方 Y=-Side"), static_cast<float>(ReverseOffset.Y), -Side);
+
+	// 负偏移按 0 处理（不会把新角色传到前方）
+	const FVector ClampedOffset = UZCTeamSubsystem::ComputeSwitchEntryOffset(false, -10.0f, -20.0f);
+	TestEqual(TEXT("负偏移夹到 0（X）"), static_cast<float>(ClampedOffset.X), 0.0f);
+	TestEqual(TEXT("负偏移夹到 0（Y）"), static_cast<float>(ClampedOffset.Y), 0.0f);
+
+	// ---------- 世界位置（朝向 yaw=0：前=+X，右=+Y） ----------
+	const FVector OutgoingLocation(100.0f, 200.0f, 0.0f);
+	const FRotator OutgoingRotation(0.0f, 0.0f, 0.0f);
+	const FVector OrderIncoming = UZCTeamSubsystem::ComputeSwitchEntryLocation(OutgoingLocation, OutgoingRotation, false, Back, Side);
+	TestEqual(TEXT("E 顺序：新角色在被替换角色右后方（X）"), static_cast<float>(OrderIncoming.X), static_cast<float>(OutgoingLocation.X) - Back);
+	TestEqual(TEXT("E 顺序：新角色在被替换角色右后方（Y：角色右侧 +Side）"), static_cast<float>(OrderIncoming.Y), static_cast<float>(OutgoingLocation.Y) + Side);
+	// 被替换角色位于新角色左前方（新角色局部 +Forward*Back -Right*Side）
+	TestTrue(TEXT("E 顺序：被替换角色位于新角色左前方"),
+		(OrderIncoming + FVector(Back, -Side, 0.0f)).Equals(OutgoingLocation, 0.01f));
+
+	const FVector ReverseIncoming = UZCTeamSubsystem::ComputeSwitchEntryLocation(OutgoingLocation, OutgoingRotation, true, Back, Side);
+	TestEqual(TEXT("Q 逆序：新角色在被替换角色左后方（X）"), static_cast<float>(ReverseIncoming.X), static_cast<float>(OutgoingLocation.X) - Back);
+	TestEqual(TEXT("Q 逆序：新角色在被替换角色左后方（Y：角色左侧 -Side）"), static_cast<float>(ReverseIncoming.Y), static_cast<float>(OutgoingLocation.Y) - Side);
+	// 被替换角色位于新角色右前方（新角色局部 +Forward*Back +Right*Side）
+	TestTrue(TEXT("Q 逆序：被替换角色位于新角色右前方"),
+		(ReverseIncoming + FVector(Back, Side, 0.0f)).Equals(OutgoingLocation, 0.01f));
+
+	// ---------- 朝向旋转（yaw=90：前=+Y，右=-X） ----------
+	const FRotator Yaw90(0.0f, 90.0f, 0.0f);
+	const FVector RotatedReverse = UZCTeamSubsystem::ComputeSwitchEntryLocation(FVector::ZeroVector, Yaw90, true, Back, Side);
+	// 局部 (-Back, -Side) 旋转 90°：x = -(-Side) = +Side，y = -Back → 世界 (+Side, -Back)
+	TestTrue(TEXT("Q 逆序按朝向旋转（yaw 90 → (+Side, -Back)）"),
+		RotatedReverse.Equals(FVector(Side, -Back, 0.0f), 0.01f));
+
+	// ---------- 换人表现默认参数 ----------
+	float BackOffset = 0.0f;
+	float SideOffset = 0.0f;
+	float CameraBlend = 0.0f;
+	TestTrue(TEXT("SwitchInBackOffset 可读"), GetTeamFloatDefault(UZCTeamSubsystem::StaticClass(), TEXT("SwitchInBackOffset"), BackOffset));
+	TestTrue(TEXT("SwitchInSideOffset 可读"), GetTeamFloatDefault(UZCTeamSubsystem::StaticClass(), TEXT("SwitchInSideOffset"), SideOffset));
+	TestTrue(TEXT("SwitchCameraBlendTime 可读"), GetTeamFloatDefault(UZCTeamSubsystem::StaticClass(), TEXT("SwitchCameraBlendTime"), CameraBlend));
+	TestTrue(TEXT("入场后置距离 > 0"), BackOffset > 0.0f);
+	TestTrue(TEXT("入场侧置距离 > 0"), SideOffset > 0.0f);
+	TestTrue(TEXT("换人镜头过渡时长 > 0（相机向新角色过渡而非硬切）"), CameraBlend > 0.0f);
+
 	return true;
 }
 

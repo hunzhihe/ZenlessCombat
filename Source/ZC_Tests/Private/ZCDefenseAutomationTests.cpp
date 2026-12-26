@@ -43,6 +43,18 @@ namespace
 		return true;
 	}
 
+	/** 从类 CDO 上按反射读取 bool 属性（能力参数多为 protected，测试不直接访问成员） */
+	bool GetBoolDefault(const UClass* Class, const TCHAR* PropertyName, bool& OutValue)
+	{
+		const FBoolProperty* Property = Class ? FindFProperty<FBoolProperty>(Class, PropertyName) : nullptr;
+		if (!Property)
+		{
+			return false;
+		}
+		OutValue = Property->GetPropertyValue_InContainer(Class->GetDefaultObject());
+		return true;
+	}
+
 	/** 从类 CDO 上读取 TSoftObjectPtr 属性路径字符串 */
 	bool GetSoftPathDefault(const UClass* Class, const TCHAR* PropertyName, FString& OutPath)
 	{
@@ -101,6 +113,16 @@ bool FZCDefenseClassificationTest::RunTest(const FString& Parameters)
 		UZCCombatComponent::ClassifyDodgeOutcome(true), EZCDodgeOutcome::PerfectDodge);
 	TestEqual(TEXT("不在完美窗口 -> 普通无敌挡下"),
 		UZCCombatComponent::ClassifyDodgeOutcome(false), EZCDodgeOutcome::NormalBlock);
+
+	// 前摇闪避成功（敌人 0.4s 预警期间按下闪避键）：即使无敌帧已结束也按闪避成功处理
+	TestEqual(TEXT("前摇闪避成功（无无敌帧）-> 挡下（按闪避成功）"),
+		UZCCombatComponent::ClassifyDefenseOutcome(false, false, false, true), EOutcome::DodgedByIFrame);
+	TestEqual(TEXT("前摇闪避成功 + 无敌帧 -> 挡下"),
+		UZCCombatComponent::ClassifyDefenseOutcome(false, false, true, true), EOutcome::DodgedByIFrame);
+	TestEqual(TEXT("招架优先于前摇闪避成功 -> 弹刀"),
+		UZCCombatComponent::ClassifyDefenseOutcome(false, true, false, true), EOutcome::Parried);
+	TestEqual(TEXT("死亡优先于前摇闪避成功 -> 忽略"),
+		UZCCombatComponent::ClassifyDefenseOutcome(true, false, false, true), EOutcome::IgnoredByDead);
 
 	return true;
 }
@@ -258,6 +280,12 @@ bool FZCDefenseAbilityConfigTest::RunTest(const FString& Parameters)
 		PerfectWindow <= IFrame + KINDA_SMALL_NUMBER);
 	TestTrue(TEXT("前闪时长 > 0"), FrontDuration > 0.0f);
 	TestTrue(TEXT("后闪时长 > 0"), BackDuration > 0.0f);
+
+	// 前摇闪避规则：敌人前摇（0.4s 预警）期间按下闪避键即算闪避成功
+	bool bGuaranteeWindupDodge = false;
+	TestTrue(TEXT("闪避 bGuaranteeDodgeDuringEnemyWindup 可读"),
+		GetBoolDefault(UZCDodgeAbility::StaticClass(), TEXT("bGuaranteeDodgeDuringEnemyWindup"), bGuaranteeWindupDodge));
+	TestTrue(TEXT("闪避默认开启：敌人前摇期间按下闪避键即算闪避成功"), bGuaranteeWindupDodge);
 
 	FString Path;
 	TestTrue(TEXT("前闪动画软引用可读"),

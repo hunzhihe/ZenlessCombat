@@ -74,6 +74,16 @@ public:
 	 */
 	void PlaySwitchInAnimation(bool bAssistParry);
 
+	/**
+	 * 换人退场表现（被替换角色）：
+	 * 原地保持显示并播放退场动画（SwitchOut_Normal），退场期间无碰撞、无敌（State.Invincible）、停用移动；
+	 * 退场动画播完后自动隐藏并进入休眠（SetTeamDormant(true)）。返回退场持续时长（秒）。
+	 */
+	float BeginSwitchOutExit();
+
+	/** 取消尚未完成的退场（退场动画播完前又被换回场上时）：停计时、清无敌、停退场蒙太奇（幂等） */
+	void CancelSwitchOutExit();
+
 	// ---------------- 受击 ----------------
 	/**
 	 * 玩家被打断：先取消所有带 State.Attacking 的技能（连招技能结束时会自动停连招），
@@ -121,13 +131,15 @@ protected:
 	void Input_AttackStarted(const FInputActionValue& Value);
 	/** 闪避（左 Shift）：激活闪避技能 */
 	void Input_DodgeStarted(const FInputActionValue& Value);
-	/** 弹刀/格挡（Q）：激活弹刀技能 */
+	/** 弹刀/格挡（旧 Q 键已让位给换人；待换人弹刀新 GA 接入，当前未绑定按键）：激活弹刀技能 */
 	void Input_ParryStarted(const FInputActionValue& Value);
 	/** 分支技（鼠标右键）：能量不足 GA_Anbi_Branch_Normal，能量足够 GA_Anbi_Skill；不打断普攻攻击序列，可打断收招 */
 	void Input_BranchSkillStarted(const FInputActionValue& Value);
 	/** 终结技（R）：喧响值满值时释放 */
 	void Input_UltimateStarted(const FInputActionValue& Value);
-	/** 换人：循环切下一名队员（Tab） */
+	/** 换人：逆序切上一名队员（Q） */
+	void Input_TeamSwitchPrev(const FInputActionValue& Value);
+	/** 换人：顺序切下一名队员（E；Tab 保留为循环顺切） */
 	void Input_TeamSwitchNext(const FInputActionValue& Value);
 	/** 换人：直接切换 1 / 2 / 3 号位（数字键 1 / 2 / 3） */
 	void Input_TeamSwitchSlot1(const FInputActionValue& Value);
@@ -136,9 +148,10 @@ protected:
 
 	/**
 	 * 发起换人（延迟到下一帧执行）：Possess 换人会销毁当前正在处理输入的 InputComponent，
-	 * 不能在输入回调栈内直接销毁自己；TargetIndex 传 INDEX_NONE 表示循环切下一名。
+	 * 不能在输入回调栈内直接销毁自己；TargetIndex 传 INDEX_NONE 表示循环切下一名（顺序/逆序由 bReverseOrder 决定）。
+	 * @param bReverseOrder true=逆序（Q：上一名，入场从左后方冲出）；false=顺序（E：下一名，入场从右后方冲出）
 	 */
-	void RequestTeamSwitch(int32 TargetIndex);
+	void RequestTeamSwitch(int32 TargetIndex, bool bReverseOrder = false);
 
 	/** 连携 QTE 窗口变化：临时屏幕提示（正式 HUD 接入后由 CommonUI 订阅同一事件） */
 	UFUNCTION()
@@ -204,7 +217,7 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> DodgeAction;
 
-	/** 弹刀/格挡输入（Q） */
+	/** 弹刀/格挡输入（旧 Q 键）：换人键改为 Q/E 后暂未绑定按键，保留绑定代码待新弹刀 GA 接入 */
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ParryAction;
 
@@ -216,7 +229,10 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> UltimateAction;
 
-	/** 换人输入（Tab：下一名；1/2/3：直接切到对应槽位） */
+	/** 换人输入：Q=逆序上一名；E=顺序下一名（Tab 保留顺切别名）；1/2/3=直接切到对应槽位 */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> TeamSwitchPrevAction;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> TeamSwitchNextAction;
 
@@ -241,6 +257,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team")
 	TSoftObjectPtr<UAnimSequenceBase> SwitchInNormalAnimation;
 
+	/** 常规换人退场动画（默认 SK_Anbi08_Anbi_SwitchOut_Normal，0.93s；退场期间无碰撞、无敌） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team")
+	TSoftObjectPtr<UAnimSequenceBase> SwitchOutNormalAnimation;
+
 	/** 极限支援（换人弹刀）动画（默认 SK_Anbi05_Anbi_Parry_H_00_SwitchIn_Attack_Ex，2.90s） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team")
 	TSoftObjectPtr<UAnimSequenceBase> AssistParryAnimation;
@@ -256,6 +276,22 @@ protected:
 	/** 当前换人入场动画（动态蒙太奇，仅记录用） */
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> ActiveSwitchMontage;
+
+	/** 当前换人退场动画（动态蒙太奇，仅记录用） */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> ActiveSwitchOutMontage;
+
+	/** 退场计时器：退场动画播完 → FinishSwitchOutExit（隐藏休眠） */
+	FTimerHandle SwitchOutTimerHandle;
+
+	/** 退场期间是否由本角色挂上了无敌标签（结束/取消时按此移除，避免误清其他无敌来源） */
+	bool bSwitchOutInvincible = false;
+
+	/** 是否处于退场表现中（退场动画尚未播完） */
+	bool bIsSwitchingOut = false;
+
+	/** 退场表现结束：清理无敌、隐藏并休眠 */
+	void FinishSwitchOutExit();
 
 	// ---------------- 手感参数 ----------------
 	/** 鼠标灵敏度 */
