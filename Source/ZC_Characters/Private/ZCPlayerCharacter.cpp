@@ -182,7 +182,8 @@ void AZCPlayerCharacter::ApplyCharacterData()
 		// 默认喧嚣值满值（队伍共享值，测试终结技用；换人时仍由 TeamSubsystem 搬运）
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetDecibelAttribute(), Attributes.MaxDecibel);
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetMaxSupportPointsAttribute(), Attributes.MaxSupportPoints);
-		ASC->SetNumericAttributeBase(UZCAttributeSet::GetSupportPointsAttribute(), 0.0f);
+		// 初始支援点满值（与能量/喧嚣一致：开局即可在敌人前摇时按 Q/E 触发换人弹刀；消耗后换人时随共享资源搬运）
+		ASC->SetNumericAttributeBase(UZCAttributeSet::GetSupportPointsAttribute(), Attributes.MaxSupportPoints);
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetMaxDazeAttribute(), Attributes.MaxDaze);
 		ASC->SetNumericAttributeBase(UZCAttributeSet::GetDazeAttribute(), 0.0f);
 	}

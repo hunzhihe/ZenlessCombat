@@ -1933,6 +1933,8 @@ ThirdParty/
 - **测试与实测**：`ZC.CharacterData.Defaults` 增加 `AssistParry` 默认值（AMT_Parry_L/H、0.6/1.0/0.06/0.2、兜底>0）；`ZC.Team.SwitchRules` 增加轻→GA_Parry_L / 重→GA_Parry_H 选择断言；`ZC.Team.AssistConfig` 增加新标签、两 GA 的 Asset/Owned/Blocked 标签与默认蒙太奇/窗口、玩家 DefaultAbilities 授予断言；`ZC.AI.EnemyWindupDefaults` 增加轻重交替默认值断言；全量 63/63。无头 `-game` 实测（临时 Exec 已删）：第 1 次轻攻击前摇（0.4s）触发换人 → 消耗 1 支援点（6→5）→ `GA_Parry_L` 播 `AMT_Parry_L`（2.97s），接触点 `被招架（弹刀）` + 支援追击窗口开启，GA 继续播到下次换人被取消；第 2 次重攻击前摇 → `GA_Parry_H` 播 `AMT_Parry_H`（4.90s），`被招架（弹刀）` + 追击窗口开启，4.9s 后 `正常播完`。
 
 **敌人前摇改 1.0s（2026-12-27 晚）：**
+
+**换人弹刀触发排查（2026-12-27 晚）：** 玩家实测“敌人前摇期间按 Q/E 只触发普通换人”——日志显示角色初始支援点为 `0/6`（`ApplyCharacterData` 把 `SupportPoints` 置 0，只有上限 6），而 `CanTriggerAssistParry(支援点, 有前摇)` 要求支援点 ≥ 1，于是退化为普通换人。修复：`ApplyCharacterData` 把初始支援点设为满值（`Attributes.MaxSupportPoints`，与初始能量/喧嚣一致），开局即可按 Q/E 弹刀；每次弹刀仍消耗 1 点，换人时随共享资源搬运。
 - `AZCBaseEnemy::WindupTime` 默认 **0.4s → 1.0s**；前摇闪避（1.0s 内按闪避键 = 成功）、GameMode 提示与相关注释同步。
 - 换人弹刀招架窗口 `FZCAssistParryConfig::ParryWindow` **0.6s → 1.2s**（覆盖完整 1.0s 前摇 + 0.2s 余量：前摇刚开始就按换人，1.0s 后敌人出手仍在窗口内）；`UZCTeamSubsystem::AssistParryWindow`（旧窗口工具）同步 1.2。
 - 测试：`ZC.AI.EnemyWindupDefaults` 断言 1.0；`ZC.CharacterData.Defaults` / `ZC.Team.AssistConfig` 断言 1.2；全量 63/63。
