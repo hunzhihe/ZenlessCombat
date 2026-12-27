@@ -108,11 +108,26 @@ void AZCCombatCameraDirector::BeginTeamSwitch(AActor* FromActor, AActor* ToActor
 	SwitchStartTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
 	EnemyRefreshTimer = 0.0f;
 
+	// 捕获当前相机 POV 作为视角过渡起点（简化模式下从这一刻的画面平滑摆动/推到新角色主机位，而不是硬切）
+	if (bStateInitialized)
+	{
+		SwitchBlendStartLocation = CurrentCameraLocation;
+		SwitchBlendStartRotation = CurrentCameraRotation;
+		SwitchBlendStartFOV = CurrentFOV;
+	}
+	else if (CameraComponent)
+	{
+		SwitchBlendStartLocation = CameraComponent->GetComponentLocation();
+		SwitchBlendStartRotation = CameraComponent->GetComponentRotation();
+		SwitchBlendStartFOV = CurrentFOV;
+	}
+
 	UE_LOG(LogZCPresentation, Log,
-		TEXT("[相机] 换人镜头时间轴开始：%s → %s（先保持旧目标 %.2fs，过渡总时长 %.2fs，跟随速度 %.1f，旋转速度 %.1f，FOV %.0f）"),
+		TEXT("[相机] 换人镜头时间轴开始：%s → %s（先保持旧目标 %.2fs，过渡总时长 %.2fs，跟随速度 %.1f，旋转速度 %.1f，FOV %.0f%s）"),
 		ResolvedFrom ? *ResolvedFrom->GetName() : TEXT("无"), *ToActor->GetName(),
 		SwitchConfig.HoldOldTargetDelay, SwitchConfig.TransitionDuration,
-		SwitchConfig.SwitchFollowSpeed, SwitchConfig.SwitchRotationSpeed, SwitchConfig.SwitchFOV);
+		SwitchConfig.SwitchFollowSpeed, SwitchConfig.SwitchRotationSpeed, SwitchConfig.SwitchFOV,
+		bEnableExtraCameraEffects ? TEXT("") : TEXT("；简化模式：旧 POV → 新主机位 smootherstep 视角过渡"));
 }
 
 EZCCameraSwitchPhase AZCCombatCameraDirector::GetCurrentSwitchPhase() const
@@ -436,7 +451,7 @@ void AZCCombatCameraDirector::Tick(float DeltaSeconds)
 	}
 	const FVector LookAtLocation = ZCCameraMath::ComputeBlendedLookAt(Pivot, EnemyFocusLocation, CurrentLookAtWeight);
 
-	// ---------- 3) 期望位置 / 位置平滑 / 碰撞 ----------
+	// ---------- 3) 期望位置 / 位置平滑 / 碰撞 / 换人视角过渡 ----------
 	const FVector DesiredLocation = ZCCameraMath::ComputeOrbitCameraLocation(
 		Pivot, OrbitRotation, FollowConfig.OrbitDistance);
 
@@ -444,20 +459,53 @@ void AZCCombatCameraDirector::Tick(float DeltaSeconds)
 	const float FollowSpeed = bInSwitchBlend ? SwitchConfig.SwitchFollowSpeed : FollowConfig.FollowSpeed;
 	const float RotationSpeed = bInSwitchBlend ? SwitchConfig.SwitchRotationSpeed : FollowConfig.RotationSpeed;
 
-	// 简化模式：位置/旋转直接取期望值（无缓动、无碰撞缩进）—— 相机严格停在距角色 OrbitDistance 的球面环绕点上
-	const FVector SmoothedLocation = (bEnableExtraCameraEffects && bStateInitialized)
-		? ZCCameraMath::SmoothLocation(CurrentCameraLocation, DesiredLocation, FollowSpeed, DeltaSeconds)
-		: DesiredLocation;
-	const FVector FinalLocation = bEnableExtraCameraEffects
-		? ResolveCameraCollision(Pivot, SmoothedLocation)
-		: SmoothedLocation;
+	// 简化模式下的换人视角过渡：从 BeginTeamSwitch 捕获的旧相机 POV，按 TransitionDuration 以 smootherstep
+	// 缓缓摆到新角色主机位（位置直线插值、旋转四元数球面插值），而不是当帧硬切；日常跟随仍保持精确硬跟随
+	const bool bUseSwitchViewBlend = !bEnableExtraCameraEffects && bStateInitialized
+		&& bSwitchTransitionActive && SwitchConfig.bEnableSwitchTransition;
+	float SwitchViewAlpha = 0.0f;
+	if (bUseSwitchViewBlend)
+	{
+		// 先保持旧目标阶段 alpha=0（停在旧 POV），随后在 TransitionDuration 内 0 → 1
+		const float BlendElapsed = SwitchElapsed - FMath::Max(SwitchConfig.HoldOldTargetDelay, 0.0f);
+		SwitchViewAlpha = ZCCameraMath::ComputeSwitchBlendAlpha(BlendElapsed, SwitchConfig.TransitionDuration);
+	}
+
+	const FRotator TargetDesiredRotation = ZCCameraMath::ComputeLookAtRotation(DesiredLocation, LookAtLocation);
+
+	FVector FinalLocation = DesiredLocation;
+	FRotator TargetRotation = TargetDesiredRotation;
+	if (bEnableExtraCameraEffects)
+	{
+		// 完整模式：位置/旋转指数缓动 + 镜头碰撞缩进
+		const FVector SmoothedLocation = bStateInitialized
+			? ZCCameraMath::SmoothLocation(CurrentCameraLocation, DesiredLocation, FollowSpeed, DeltaSeconds)
+			: DesiredLocation;
+		FinalLocation = ResolveCameraCollision(Pivot, SmoothedLocation);
+		TargetRotation = ZCCameraMath::ComputeLookAtRotation(FinalLocation, LookAtLocation);
+	}
+	else if (bUseSwitchViewBlend)
+	{
+		FinalLocation = ZCCameraMath::ComputeSwitchBlendLocation(SwitchBlendStartLocation, DesiredLocation, SwitchViewAlpha);
+	}
 	CurrentCameraLocation = FinalLocation;
 
-	// ---------- 4) 旋转平滑（位置与旋转分开处理） ----------
-	const FRotator DesiredRotation = ZCCameraMath::ComputeLookAtRotation(FinalLocation, LookAtLocation);
-	CurrentCameraRotation = (bEnableExtraCameraEffects && bStateInitialized)
-		? ZCCameraMath::SmoothRotation(CurrentCameraRotation, DesiredRotation, RotationSpeed, DeltaSeconds)
-		: DesiredRotation;
+	// ---------- 4) 旋转（完整模式：RInterpTo；简化模式换人：球面插值过渡；其余：硬跟随） ----------
+	if (bEnableExtraCameraEffects)
+	{
+		CurrentCameraRotation = bStateInitialized
+			? ZCCameraMath::SmoothRotation(CurrentCameraRotation, TargetRotation, RotationSpeed, DeltaSeconds)
+			: TargetRotation;
+	}
+	else if (bUseSwitchViewBlend)
+	{
+		CurrentCameraRotation = ZCCameraMath::ComputeSwitchBlendRotation(
+			SwitchBlendStartRotation, TargetDesiredRotation, SwitchViewAlpha);
+	}
+	else
+	{
+		CurrentCameraRotation = TargetDesiredRotation;
+	}
 
 	// ---------- 5) FOV 过渡 ----------
 	if (bEnableExtraCameraEffects)

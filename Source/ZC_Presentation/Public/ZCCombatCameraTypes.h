@@ -296,6 +296,40 @@ namespace ZCCameraMath
 	}
 
 	/**
+	 * 换人视角过渡缓动系数（0→1）：smootherstep（t³(6t²−15t+10)），首尾速度与加速度均为 0，起止无顿挫。
+	 * Duration<=0 视为立即完成（返回 1）；Elapsed<=0 返回 0；Elapsed>=Duration 返回 1。
+	 */
+	inline float ComputeSwitchBlendAlpha(float Elapsed, float Duration)
+	{
+		if (Duration <= 0.0f)
+		{
+			return 1.0f;
+		}
+		if (Elapsed <= 0.0f)
+		{
+			return 0.0f;
+		}
+		if (Elapsed >= Duration)
+		{
+			return 1.0f;
+		}
+		const float T = Elapsed / Duration;
+		return T * T * T * (T * (T * 6.0f - 15.0f) + 10.0f);
+	}
+
+	/** 换人视角过渡位置插值：起点 → 目标点 按缓动后的 Alpha 直线插值 */
+	inline FVector ComputeSwitchBlendLocation(const FVector& StartLocation, const FVector& TargetLocation, float Alpha)
+	{
+		return FMath::Lerp(StartLocation, TargetLocation, FMath::Clamp(Alpha, 0.0f, 1.0f));
+	}
+
+	/** 换人视角过渡旋转插值：四元数球面插值（最短路径），大角度或跨越 ±180° 也不会翻转 */
+	inline FRotator ComputeSwitchBlendRotation(const FRotator& StartRotation, const FRotator& TargetRotation, float Alpha)
+	{
+		return FQuat::Slerp(StartRotation.Quaternion(), TargetRotation.Quaternion(), FMath::Clamp(Alpha, 0.0f, 1.0f)).Rotator();
+	}
+
+	/**
 	 * 换人过程中的目标 FOV：
 	 *   关闭过渡 / 未开始 → BaseFOV；保持旧目标阶段 → BaseFOV；
 	 *   过渡到新目标阶段 → SwitchFOV；过渡结束 → BaseFOV。

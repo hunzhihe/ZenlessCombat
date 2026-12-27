@@ -135,6 +135,11 @@ protected:
 	/** 换人过渡开始时间（世界时间秒） */
 	float SwitchStartTime = 0.0f;
 
+	/** 简化模式换人视角过渡起点：BeginTeamSwitch 时捕获的旧相机 POV（位置/旋转/FOV） */
+	FVector SwitchBlendStartLocation = FVector::ZeroVector;
+	FRotator SwitchBlendStartRotation = FRotator::ZeroRotator;
+	float SwitchBlendStartFOV = 75.0f;
+
 	/** 敌人焦点刷新计时 */
 	float EnemyRefreshTimer = 0.0f;
 

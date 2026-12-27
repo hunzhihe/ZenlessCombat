@@ -148,6 +148,44 @@ bool FZCCameraMathTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("P1 普通换人：FOV 保持主机位不变（SwitchFOV=BaseFOV=75）"),
 		ZCCameraMath::ComputeSwitchFOV(0.2f, true, 0.0f, 0.45f, 75.0f, 75.0f), 75.0f);
 
+	// ---------- 换人视角自然过渡（简化模式：smootherstep + 直线位置 + 球面旋转） ----------
+	TestTrue(TEXT("视角过渡起点 Alpha=0"), FMath::IsNearlyZero(ZCCameraMath::ComputeSwitchBlendAlpha(0.0f, 0.45f)));
+	TestTrue(TEXT("视角过渡负时间 Alpha=0"), FMath::IsNearlyZero(ZCCameraMath::ComputeSwitchBlendAlpha(-0.1f, 0.45f)));
+	TestTrue(TEXT("视角过渡中点（0.225s）Alpha≈0.5"),
+		FMath::IsNearlyEqual(ZCCameraMath::ComputeSwitchBlendAlpha(0.225f, 0.45f), 0.5f, 0.001f));
+	TestTrue(TEXT("视角过渡到点 Alpha=1"), FMath::IsNearlyEqual(ZCCameraMath::ComputeSwitchBlendAlpha(0.45f, 0.45f), 1.0f, 0.0001f));
+	TestTrue(TEXT("视角过渡超时 Alpha=1"), FMath::IsNearlyEqual(ZCCameraMath::ComputeSwitchBlendAlpha(0.6f, 0.45f), 1.0f, 0.0001f));
+	TestTrue(TEXT("视角过渡时长为 0 立即完成（Alpha=1）"),
+		FMath::IsNearlyEqual(ZCCameraMath::ComputeSwitchBlendAlpha(0.0f, 0.0f), 1.0f, 0.0001f));
+	// smootherstep 缓入缓出：前 1/4 进度小于线性（0.25），后 3/4 进度大于线性（0.75）
+	const float QuarterAlpha = ZCCameraMath::ComputeSwitchBlendAlpha(0.1125f, 0.45f);
+	const float ThreeQuarterAlpha = ZCCameraMath::ComputeSwitchBlendAlpha(0.3375f, 0.45f);
+	TestTrue(TEXT("视角过渡起步慢（前 1/4 进度 < 0.25）"), QuarterAlpha < 0.25f && QuarterAlpha > 0.0f);
+	TestTrue(TEXT("视角过渡收尾慢（3/4 进度 > 0.75）"), ThreeQuarterAlpha > 0.75f && ThreeQuarterAlpha < 1.0f);
+	TestTrue(TEXT("视角过渡曲线单调递增"),
+		ZCCameraMath::ComputeSwitchBlendAlpha(0.1f, 0.45f) < ZCCameraMath::ComputeSwitchBlendAlpha(0.2f, 0.45f)
+		&& ZCCameraMath::ComputeSwitchBlendAlpha(0.2f, 0.45f) < ZCCameraMath::ComputeSwitchBlendAlpha(0.3f, 0.45f));
+
+	const FVector BlendStart(0.0f, 0.0f, 0.0f);
+	const FVector BlendTarget(100.0f, 200.0f, 300.0f);
+	TestTrue(TEXT("视角过渡位置插值：Alpha=0 → 起点"), ZCCameraMath::ComputeSwitchBlendLocation(BlendStart, BlendTarget, 0.0f).Equals(BlendStart, 0.01f));
+	TestTrue(TEXT("视角过渡位置插值：Alpha=1 → 目标"), ZCCameraMath::ComputeSwitchBlendLocation(BlendStart, BlendTarget, 1.0f).Equals(BlendTarget, 0.01f));
+	TestTrue(TEXT("视角过渡位置插值：Alpha=0.5 → 中点"),
+		ZCCameraMath::ComputeSwitchBlendLocation(BlendStart, BlendTarget, 0.5f).Equals(FVector(50.0f, 100.0f, 150.0f), 0.01f));
+	TestTrue(TEXT("视角过渡位置插值：Alpha 越界夹到 [0,1]"),
+		ZCCameraMath::ComputeSwitchBlendLocation(BlendStart, BlendTarget, 1.5f).Equals(BlendTarget, 0.01f)
+		&& ZCCameraMath::ComputeSwitchBlendLocation(BlendStart, BlendTarget, -0.5f).Equals(BlendStart, 0.01f));
+
+	const FRotator RotStart(0.0f, 0.0f, 0.0f);
+	const FRotator RotTarget(0.0f, 90.0f, 0.0f);
+	const FRotator RotMid = ZCCameraMath::ComputeSwitchBlendRotation(RotStart, RotTarget, 0.5f);
+	TestTrue(TEXT("视角过渡旋转球面插值：Yaw 0→90 中点 ≈ 45"),
+		FMath::IsNearlyEqual(RotMid.Yaw, 45.0f, 0.05f) && FMath::IsNearlyZero(RotMid.Pitch, 0.05f));
+	// 最短路径：350° → 10° 应经过 0°（中点 ≈ 0°），而不是绕远路到 180°
+	const FRotator RotMidShortest = ZCCameraMath::ComputeSwitchBlendRotation(FRotator(0.0f, 350.0f, 0.0f), FRotator(0.0f, 10.0f, 0.0f), 0.5f);
+	TestTrue(TEXT("视角过渡旋转走最短路径（350°→10° 中点≈0°）"),
+		FMath::Abs(FMath::FindDeltaAngleDegrees(0.0f, RotMidShortest.Yaw)) < 0.1f);
+
 	// ---------- 镜头震动 ----------
 	const FVector ShakeEnd = ZCCameraMath::ComputeShakeLocationOffset(0.3f, 0.3f, 10.0f, 20.0f, 1);
 	TestTrue(TEXT("震动到点归零"), ShakeEnd.IsNearlyZero());
