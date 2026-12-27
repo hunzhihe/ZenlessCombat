@@ -84,7 +84,7 @@ public:
 
 	/**
 	 * 换人入场期间移动输入到达取消时刻时调用：以 SwitchInMoveCancelBlendTime（默认 0.08s）短混出停掉入场蒙太奇，
-	 * 让基础移动状态机（Walk/Run 根运动）接管。推进时机由 Input_Move 按 SwitchInMoveCancelTime（默认 1.0s）把关。
+	 * 让基础移动状态机（Walk/Run 根运动）接管。推进时机由 Input_Move 按 SwitchInMoveCancelTime（默认 0.5s）把关。
 	 */
 	void InterruptSwitchInAnimationForMove();
 
@@ -311,9 +311,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.0"))
 	float SwitchInMoveCancelBlendTime = 0.08f;
 
-	/** 入场期间推着方向键时，入场蒙太奇播到该时刻（秒，默认 1.0s）后才开始淡出 */
+	/** 入场期间推着方向键时，入场蒙太奇播到该时刻（秒，默认 0.5s）后才开始淡出 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.0"))
-	float SwitchInMoveCancelTime = 1.0f;
+	float SwitchInMoveCancelTime = 0.5f;
 
 	/** 退场蒙太奇播放倍率 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.05", ClampMax = "4.0"))

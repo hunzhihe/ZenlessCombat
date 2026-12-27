@@ -911,9 +911,9 @@ void AZCPlayerCharacter::Input_Move(const FInputActionValue& Value)
 		}
 	}
 
-	// 换人入场期间推动/按住方向键：入场蒙太奇先播到 SwitchInMoveCancelTime（默认 1.0s），
+	// 换人入场期间推动/按住方向键：入场蒙太奇先播到 SwitchInMoveCancelTime（默认 0.5s），
 	// 到达后再用 SwitchInMoveCancelBlendTime（默认 0.08s）短混出淡出入场，让移动状态机接管；
-	// 未到 1.0s 不打断（继续播前 1 秒入场），超过 1.0s 才按方向键则立即淡出
+	// 未到 0.5s 不打断（继续播前 0.5 秒入场），超过 0.5s 才按方向键则立即淡出
 	if (ActiveSwitchMontage)
 	{
 		const UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
