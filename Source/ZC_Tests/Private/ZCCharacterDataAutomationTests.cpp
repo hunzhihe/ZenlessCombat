@@ -157,7 +157,7 @@ bool FZCCharacterDataDefaultsTest::RunTest(const FString& Parameters)
 	// 换人弹刀（GA_Parry_L / GA_Parry_H）
 	TestTrue(TEXT("轻攻击弹刀蒙太奇指向 AMT_Parry_L"), Data->AssistParry.LightParryMontage.ToString().Contains(TEXT("AMT_Parry_L")));
 	TestTrue(TEXT("重攻击弹刀蒙太奇指向 AMT_Parry_H"), Data->AssistParry.HeavyParryMontage.ToString().Contains(TEXT("AMT_Parry_H")));
-	TestEqual(TEXT("换人弹刀招架窗口 0.6"), Data->AssistParry.ParryWindow, 0.6f);
+	TestEqual(TEXT("换人弹刀招架窗口 1.2（覆盖完整 1.0s 前摇）"), Data->AssistParry.ParryWindow, 1.2f);
 	TestEqual(TEXT("换人弹刀播放倍率 1.0"), Data->AssistParry.PlayRate, 1.0f);
 	TestEqual(TEXT("换人弹刀混入 0.06"), Data->AssistParry.BlendInTime, 0.06f);
 	TestEqual(TEXT("换人弹刀混出 0.2"), Data->AssistParry.BlendOutTime, 0.2f);

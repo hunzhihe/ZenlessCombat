@@ -60,7 +60,7 @@ struct ZC_COMBAT_API FZCDodgeAbilityConfig
 	float DodgeCounterInputWindow = 0.55f;
 
 	/**
-	 * 敌人攻击前摇（预警，默认 0.4s，State.EnemyWindup）期间按下闪避键是否直接算闪避成功：
+	 * 敌人攻击前摇（预警，默认 1.0s，State.EnemyWindup）期间按下闪避键是否直接算闪避成功：
 	 * 开启时闪避起手会给所有处于前摇的攻击者登记"前摇期间已闪避"，
 	 * 本次攻击接触点确认时无论无敌帧是否结束，都按完美闪避结算（开闪避反击窗口）。
 	 */
@@ -121,9 +121,12 @@ struct ZC_COMBAT_API FZCAssistParryConfig
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画")
 	TSoftObjectPtr<UAnimMontage> HeavyParryMontage;
 
-	/** 招架判定窗口（秒，从 GA 起手开始计）：窗口内被敌人命中即弹刀成功（默认 0.6s，与原换人弹刀窗口一致） */
+	/**
+	 * 招架判定窗口（秒，从 GA 起手开始计）：窗口内被敌人命中即弹刀成功。
+	 * 默认 1.2s：覆盖敌人完整 1.0s 前摇（前摇刚开始就按换人，1.0s 后敌人出手时仍在窗口内）+ 0.2s 余量
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "时序", meta = (ClampMin = "0.05"))
-	float ParryWindow = 0.6f;
+	float ParryWindow = 1.2f;
 
 	/** 弹刀蒙太奇播放倍率 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "参数", meta = (ClampMin = "0.05", ClampMax = "4.0"))

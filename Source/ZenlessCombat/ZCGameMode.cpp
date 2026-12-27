@@ -49,7 +49,7 @@ void AZCGameMode::StartPlay()
 	if (GEngine)
 	{
 		GEngine->AddOnScreenDebugMessage(-1, 14.0f, FColor::Cyan,
-			TEXT("[ZC 阶段五] WASD移动 / 左键 普攻·连携·支援突击 / 左Shift 闪避（敌人前摇 0.4s 内按闪避=闪避成功） / Q 逆序换人 / E 顺序换人 / 右键 分支技 / R 终结技 / 1·2·3 选人 | ZCDebugFillResources / ZCDebugTeam"));
+			TEXT("[ZC 阶段五] WASD移动 / 左键 普攻·连携·支援突击 / 左Shift 闪避（敌人前摇 1.0s 内按闪避=闪避成功） / Q 逆序换人 / E 顺序换人 / 右键 分支技 / R 终结技 / 1·2·3 选人 | ZCDebugFillResources / ZCDebugTeam"));
 	}
 #endif
 }

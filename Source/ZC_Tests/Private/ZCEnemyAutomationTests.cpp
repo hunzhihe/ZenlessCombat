@@ -80,7 +80,7 @@ bool FZCEnemyWindupDefaultsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("AttackTriggerRange 可读"), GetEnemyFloatDefault(AZCBaseEnemy::StaticClass(), TEXT("AttackTriggerRange"), TriggerRange));
 	TestTrue(TEXT("RecoverTime 可读"), GetEnemyFloatDefault(AZCBaseEnemy::StaticClass(), TEXT("RecoverTime"), RecoverTime));
 	TestTrue(TEXT("攻击前摇时长 > 0（玩家有可读的预警窗口）"), WindupTime > 0.0f);
-	TestEqual(TEXT("攻击前摇时长为 0.4s（这 0.4s 内按闪避键即算闪避成功）"), WindupTime, 0.4f);
+	TestEqual(TEXT("攻击前摇时长为 1.0s（这 1.0s 内按闪避键即算闪避成功）"), WindupTime, 1.0f);
 	TestTrue(TEXT("攻击触发距离 > 0"), TriggerRange > 0.0f);
 	TestTrue(TEXT("收招时长 > 0"), RecoverTime > 0.0f);
 
