@@ -162,6 +162,13 @@ bool FZCCharacterDataDefaultsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("换人弹刀混入 0.06"), Data->AssistParry.BlendInTime, 0.06f);
 	TestEqual(TEXT("换人弹刀混出 0.2"), Data->AssistParry.BlendOutTime, 0.2f);
 	TestTrue(TEXT("换人弹刀兜底时长 > 0"), Data->AssistParry.FallbackDuration > 0.0f);
+	TestTrue(TEXT("重击弹刀等待姿势指向 AMT_Parry_Start"), Data->AssistParry.HeavyStartMontage.ToString().Contains(TEXT("AMT_Parry_Start")));
+	TestEqual(TEXT("重击弹刀恢复播放时间点 1.0"), Data->AssistParry.HeavyResumeTime, 1.0f);
+	TestEqual(TEXT("重击弹刀定格/击退时长 1.0"), Data->AssistParry.HeavyFreezeDuration, 1.0f);
+	TestEqual(TEXT("重击弹刀击退距离 200"), Data->AssistParry.HeavyKnockbackDistance, 200.0f);
+	TestEqual(TEXT("重击弹刀等待超时 2.0"), Data->AssistParry.HeavyWaitTimeout, 2.0f);
+	TestEqual(TEXT("轻击弹刀出发距离默认 0（自动按 AMT_Parry_L 根位移算）"), Data->AssistParry.LightParryApproachDistanceOverride, 0.0f);
+	TestEqual(TEXT("轻击弹刀兜底出发距离 220"), Data->AssistParry.FallbackApproachDistance, 220.0f);
 
 	TestEqual(TEXT("连携伤害倍率 2.5"), Data->ChainAttack.ChainDamageMultiplier, 2.5f);
 	TestEqual(TEXT("连携失衡倍率 1.0"), Data->ChainAttack.ChainDazeMultiplier, 1.0f);

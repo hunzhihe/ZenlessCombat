@@ -40,6 +40,7 @@ FZCAssistParryConfig::FZCAssistParryConfig()
 	};
 	LightParryMontage = TSoftObjectPtr<UAnimMontage>(MakeMontagePath(TEXT("AMT_Parry_L")));
 	HeavyParryMontage = TSoftObjectPtr<UAnimMontage>(MakeMontagePath(TEXT("AMT_Parry_H")));
+	HeavyStartMontage = TSoftObjectPtr<UAnimMontage>(MakeMontagePath(TEXT("AMT_Parry_Start")));
 }
 
 FZCChainAttackConfig::FZCChainAttackConfig()

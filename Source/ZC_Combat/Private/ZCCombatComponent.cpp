@@ -692,12 +692,26 @@ EZCMeleeContactResult UZCCombatComponent::ResolveMeleeContact(AActor* TargetActo
 	}
 
 	// 几何判定：锁定目标必须落在本次武器扫掠范围内，否则视为落空（走位闪开）
+	// 重攻击（CombatComponent->bUseHeavyAttackRange=true）使用放大的 HeavyAttackRange / HeavyAttackRadius
 	MeleeTrace->ResetHitCache();
 	const FVector Forward = Owner->GetActorForwardVector();
 	const FVector Start = Owner->GetActorLocation() + Forward * ForwardOffset;
-	const FVector End = Start + Forward * FMath::Max(AttackRange, 1.0f);
-	const TArray<AActor*> Overlaps = MeleeTrace->SweepOnce(Start, End, AttackRadius, Owner);
-	if (!Overlaps.Contains(TargetActor))
+	const FVector End = Start + Forward * FMath::Max(GetCurrentAttackRange(), 1.0f);
+	const TArray<AActor*> Overlaps = MeleeTrace->SweepOnce(Start, End, GetCurrentAttackRadius(), Owner);
+	bool bInSweepRange = Overlaps.Contains(TargetActor);
+	if (!bInSweepRange)
+	{
+		// 换人弹刀（极限支援）豁免：B 在 A 正后方冲来/停在敌人重击判定最远处，招架窗口内直接按招架成功结算，
+		// 不受本次扫掠几何限制（轻击弹刀 B 距敌人较远、敌人轻击判定够不到时仍能弹开）
+		const IAbilitySystemInterface* TargetASI = Cast<IAbilitySystemInterface>(TargetActor);
+		const UAbilitySystemComponent* TargetASC = TargetASI ? TargetASI->GetAbilitySystemComponent() : nullptr;
+		if (TargetASC && TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_Parrying)
+			&& TargetASC->HasMatchingGameplayTag(ZCGameplayTags::State_AssistParry))
+		{
+			bInSweepRange = true;
+		}
+	}
+	if (!bInSweepRange)
 	{
 		// 落空也消耗前摇闪避登记，避免残留到下一次攻击
 		ClearWindupDodgeRegistration();

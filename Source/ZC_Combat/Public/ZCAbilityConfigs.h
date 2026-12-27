@@ -140,6 +140,39 @@ struct ZC_COMBAT_API FZCAssistParryConfig
 	/** 蒙太奇缺失/加载失败时的兜底时长（秒） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "参数", meta = (ClampMin = "0.1"))
 	float FallbackDuration = 3.0f;
+
+	// ---------------- 轻击弹刀（GA_Parry_L）：B 从 A 正后方出发的位移距离 ----------------
+	/**
+	 * 轻击弹刀 B 的出发距离（cm，B 位于 A 正后方该距离处，AMT_Parry_L 的根运动位移走完恰好到达 A 原位置）。
+	 * 0 = 自动按整段 AMT_Parry_L 的根运动总位移计算（实测约 222cm）；> 0 时用该值覆盖。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "轻击弹刀", meta = (ClampMin = "0.0"))
+	float LightParryApproachDistanceOverride = 0.0f;
+
+	/** 根运动总位移自动计算失败时的兜底距离（cm，默认 220，对应 AMT_Parry_L） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "轻击弹刀", meta = (ClampMin = "0.0"))
+	float FallbackApproachDistance = 220.0f;
+
+	// ---------------- 重击弹刀（GA_Parry_H）：等待姿势 → 定格击退 1 秒 → 恢复播放 ----------------
+	/** 重击弹刀等待姿势蒙太奇（默认 AMT_Parry_Start；只取开头姿势定格，蒙太奇本身不播放走时） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "重击弹刀")
+	TSoftObjectPtr<UAnimMontage> HeavyStartMontage;
+
+	/** 重击弹刀：AMT_Parry_H 恢复播放的起始时间点（秒，攻击序列第 1 秒的时刻 = 1.0） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "重击弹刀", meta = (ClampMin = "0.0"))
+	float HeavyResumeTime = 1.0f;
+
+	/** 重击弹刀：在恢复时间点定格（被重击击退）的时长（秒，默认 1.0） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "重击弹刀", meta = (ClampMin = "0.0"))
+	float HeavyFreezeDuration = 1.0f;
+
+	/** 重击弹刀：定格期间被击退的距离（cm，默认 200） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "重击弹刀", meta = (ClampMin = "0.0"))
+	float HeavyKnockbackDistance = 200.0f;
+
+	/** 重击弹刀：等待敌人攻击判定到达（招架成功）的最长等待时间（秒；超时则从 0 秒正常播放 AMT_Parry_H） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "重击弹刀", meta = (ClampMin = "0.1"))
+	float HeavyWaitTimeout = 2.0f;
 };
 
 // ---------------- 连携技 ----------------

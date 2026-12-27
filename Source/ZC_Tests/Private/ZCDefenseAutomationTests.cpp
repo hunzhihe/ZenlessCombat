@@ -327,6 +327,14 @@ bool FZCDefenseComponentDefaultsTest::RunTest(const FString& Parameters)
 	}
 
 	TestTrue(TEXT("闪避反击窗口时长 > 0（完美闪避后可接反击）"), CombatCDO->DodgeCounterWindowDuration > 0.0f);
+	// 重击判定放大（换人弹刀重击站位与命中用）
+	TestTrue(TEXT("重击判定范围默认放大（HeavyAttackRange=560 > 轻击 200）"),
+		FMath::IsNearlyEqual(CombatCDO->HeavyAttackRange, 560.0f, 0.1f) && CombatCDO->HeavyAttackRange > CombatCDO->AttackRange);
+	TestTrue(TEXT("重击判定半径默认放大（HeavyAttackRadius=60 > 轻击 25）"),
+		FMath::IsNearlyEqual(CombatCDO->HeavyAttackRadius, 60.0f, 0.1f) && CombatCDO->HeavyAttackRadius > CombatCDO->AttackRadius);
+	TestFalse(TEXT("默认不使用重击判定范围（由敌人 EnterWindup 按轻重切换）"), CombatCDO->bUseHeavyAttackRange);
+	TestTrue(TEXT("默认当前判定最远 = ForwardOffset + AttackRange"),
+		FMath::IsNearlyEqual(CombatCDO->GetCurrentAttackMaxReach(), CombatCDO->ForwardOffset + CombatCDO->AttackRange, 0.01f));
 	TestTrue(TEXT("弹刀硬直时长 > 0（弹刀成功可打断敌人）"), CombatCDO->ParryStaggerDuration > 0.0f);
 
 	return true;

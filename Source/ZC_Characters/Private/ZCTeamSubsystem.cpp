@@ -15,6 +15,7 @@
 #include "ZCAttributeSet.h"
 #include "ZCAbilitySystemComponent.h"
 #include "ZCBaseCharacter.h"
+#include "ZCCombatComponent.h"
 #include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 #include "ZCPlayerCharacter.h"
@@ -191,6 +192,30 @@ FVector UZCTeamSubsystem::ComputeSwitchEntryLocation(const FVector& OutgoingLoca
 	return OutgoingLocation + YawRotation.RotateVector(LocalOffset);
 }
 
+FVector UZCTeamSubsystem::ComputeLightParryApproachLocation(const FVector& OutgoingLocation, const FVector& OutgoingForward, float ApproachDistance)
+{
+	const FVector Forward = OutgoingForward.GetSafeNormal2D();
+	const float Distance = FMath::Max(ApproachDistance, 0.0f);
+	// 水平正后方（俯仰不影响站位）
+	return OutgoingLocation - Forward * Distance;
+}
+
+FVector UZCTeamSubsystem::ComputeHeavyParryStandLocation(const FVector& OutgoingLocation, const FVector& OutgoingForward, const FVector& EnemyLocation, const FVector& EnemyForward, float HeavyAttackMaxReach)
+{
+	const FVector OutForward = OutgoingForward.GetSafeNormal2D();
+	const FVector EnemyFwd = EnemyForward.GetSafeNormal2D();
+	if (OutForward.IsNearlyZero() || EnemyFwd.IsNearlyZero())
+	{
+		return OutgoingLocation;
+	}
+
+	// 敌人前向攻击判定轴的最远点（轴上末端，不含球半径）
+	const FVector FarthestPoint = EnemyLocation + EnemyFwd * FMath::Max(HeavyAttackMaxReach, 0.0f);
+	// 把最远点投影到 A 的正后方轴：B = A - OutForward * d
+	const float Distance = FMath::Max(0.0f, FVector::DotProduct(FarthestPoint - OutgoingLocation, -OutForward));
+	return OutgoingLocation - OutForward * Distance;
+}
+
 // ---------------------------------------------------------------------------
 // 查询
 // ---------------------------------------------------------------------------
@@ -214,18 +239,24 @@ bool UZCTeamSubsystem::IsAssistThreatActive(const AZCPlayerCharacter* Member) co
 bool UZCTeamSubsystem::FindAssistThreat(const AZCPlayerCharacter* Member, bool& bOutHeavy) const
 {
 	bOutHeavy = false;
+	return FindAssistThreatActor(Member, bOutHeavy) != nullptr;
+}
+
+AActor* UZCTeamSubsystem::FindAssistThreatActor(const AZCPlayerCharacter* Member, bool& bOutHeavy) const
+{
+	bOutHeavy = false;
 
 	const UWorld* World = GetWorld();
 	if (!World || !Member)
 	{
-		return false;
+		return nullptr;
 	}
 
-	bool bFoundAny = false;
+	AActor* FirstLightThreat = nullptr;
 	const FVector MemberLocation = Member->GetActorLocation();
 	for (TActorIterator<AActor> It(const_cast<UWorld*>(World)); It; ++It)
 	{
-		const AActor* Actor = *It;
+		AActor* Actor = *It;
 		if (!Actor || Actor == Member)
 		{
 			continue;
@@ -244,15 +275,18 @@ bool UZCTeamSubsystem::FindAssistThreat(const AZCPlayerCharacter* Member, bool& 
 			continue;
 		}
 
-		bFoundAny = true;
-		// 重攻击前摇优先（同时有轻/重多个前摇时选重弹刀 GA）
+		// 重攻击前摇优先（同时有轻/重多个前摇时选重弹刀 GA / 重击弹刀站位）
 		if (ASC->HasMatchingGameplayTag(ZCGameplayTags::State_EnemyWindup_Heavy))
 		{
 			bOutHeavy = true;
-			break;
+			return Actor;
+		}
+		if (!FirstLightThreat)
+		{
+			FirstLightThreat = Actor;
 		}
 	}
-	return bFoundAny;
+	return FirstLightThreat;
 }
 
 // ---------------------------------------------------------------------------
@@ -295,10 +329,11 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	const bool bOutgoingAlive = OutgoingASC && !OutgoingASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead);
 	const bool bIncomingAlive = IncomingASC && !IncomingASC->HasMatchingGameplayTag(ZCGameplayTags::State_Dead);
 
-	// 锁定动作：终结技 / 连携 / 支援突击 期间不可换人（可取消的普通攻击、特殊技、闪避、招架、收招可被换人取消）
+	// 锁定动作：终结技 / 连携 / 支援突击 / 重击弹刀定格击退 期间不可换人（可取消的普通攻击、特殊技、闪避、招架、收招可被换人取消）
 	const bool bOutgoingLocked = OutgoingASC && (OutgoingASC->HasMatchingGameplayTag(ZCGameplayTags::State_Ultimating)
 		|| OutgoingASC->HasMatchingGameplayTag(ZCGameplayTags::State_ChainAttacking)
-		|| OutgoingASC->HasMatchingGameplayTag(ZCGameplayTags::State_AssistAttacking));
+		|| OutgoingASC->HasMatchingGameplayTag(ZCGameplayTags::State_AssistAttacking)
+		|| OutgoingASC->HasMatchingGameplayTag(ZCGameplayTags::State_AssistParryKnockback));
 
 	if (!CanSwitchCharacter(ActiveIndex, TargetIndex, TeamMembers.Num(), bOutgoingAlive, bIncomingAlive, bOutgoingLocked))
 	{
@@ -315,7 +350,8 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	const UZCAttributeSet* OutgoingAttributes = Outgoing->GetZCAttributeSet();
 	const int32 SupportPoints = OutgoingAttributes ? FMath::FloorToInt(OutgoingAttributes->GetSupportPoints()) : 0;
 	bool bEnemyHeavyWindup = false;
-	const bool bEnemyWindingUp = FindAssistThreat(Outgoing, bEnemyHeavyWindup);
+	AActor* ThreatActor = FindAssistThreatActor(Outgoing, bEnemyHeavyWindup);
+	const bool bEnemyWindingUp = ThreatActor != nullptr;
 	const bool bAssistParry = CanTriggerAssistParry(SupportPoints, bEnemyWindingUp);
 	const TSubclassOf<UZCGameplayAbility> AssistParryAbilityClass = SelectAssistParryAbilityClass(bEnemyHeavyWindup);
 
@@ -328,9 +364,38 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 
 	const int32 FromIndex = ActiveIndex;
 	const FTransform SwitchTransform = Outgoing->GetActorTransform();
+	const FVector OutgoingLocation = SwitchTransform.GetLocation();
+	const FVector OutgoingForward = SwitchTransform.GetRotation().GetForwardVector();
 	const FRotator IncomingRotation(0.0f, SwitchTransform.Rotator().Yaw, 0.0f);
-	const FVector IncomingLocation = ComputeSwitchEntryLocation(
-		SwitchTransform.GetLocation(), IncomingRotation, bReverseOrder, SwitchInBackOffset, SwitchInSideOffset);
+	FVector IncomingLocation = ComputeSwitchEntryLocation(
+		OutgoingLocation, IncomingRotation, bReverseOrder, SwitchInBackOffset, SwitchInSideOffset);
+
+	// 换人弹刀不走普通换人的左/右后侧入场，B 的落点按弹刀类型单独计算（A 始终原地播放退场蒙太奇）：
+	//   轻击弹刀（GA_Parry_L）：B 在 A 正后方，距离 = AMT_Parry_L 整段根运动位移（走完恰好到达 A 原位置）
+	//   重击弹刀（GA_Parry_H）：B 在 A 正后方、敌人前向攻击判定的最远处（重击判定已放大：ForwardOffset + HeavyAttackRange）
+	if (bAssistParry)
+	{
+		if (bEnemyHeavyWindup && ThreatActor)
+		{
+			const UZCCombatComponent* EnemyCombat = ThreatActor->FindComponentByClass<UZCCombatComponent>();
+			const float HeavyMaxReach = EnemyCombat ? EnemyCombat->GetCurrentAttackMaxReach() : 0.0f;
+			IncomingLocation = ComputeHeavyParryStandLocation(
+				OutgoingLocation, OutgoingForward,
+				ThreatActor->GetActorLocation(), ThreatActor->GetActorForwardVector(), HeavyMaxReach);
+			UE_LOG(LogZCCharacter, Log,
+				TEXT("[支援] 重击弹刀站位：B 在 A 正后方、敌人（%s）攻击判定最远处 —— A=%s B=%s（距 A %.0f cm，敌人判定最远 %.0f cm）"),
+				*ThreatActor->GetName(), *OutgoingLocation.ToCompactString(), *IncomingLocation.ToCompactString(),
+				FVector::Dist2D(OutgoingLocation, IncomingLocation), HeavyMaxReach);
+		}
+		else
+		{
+			const float ApproachDistance = Incoming->GetAssistParryLightApproachDistance();
+			IncomingLocation = ComputeLightParryApproachLocation(OutgoingLocation, OutgoingForward, ApproachDistance);
+			UE_LOG(LogZCCharacter, Log,
+				TEXT("[支援] 轻击弹刀站位：B 在 A 正后方 %.0f cm（AMT_Parry_L 整段根位移）—— A=%s B=%s（走完恰好到 A 原位置）"),
+				ApproachDistance, *OutgoingLocation.ToCompactString(), *IncomingLocation.ToCompactString());
+		}
+	}
 
 	// 记录旧角色此刻的移动档位（walk/run）：新角色开始移动时继承（A 奔跑换人后 B 也直接奔跑，反之行走）
 	const bool bOutgoingWasRunning = Outgoing->IsRunningLocomotion();
@@ -346,7 +411,11 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	Incoming->SetTeamDormant(false);
 
 	// 继承旧角色的移动档位：B 入场后一旦按住/推动方向键开始移动，就按 A 当时的 walk/run 档位起步
-	Incoming->InheritLocomotionState(bOutgoingWasRunning);
+	// （换人弹刀由弹刀 GA 接管动作，不继承移动档位）
+	if (!bAssistParry)
+	{
+		Incoming->InheritLocomotionState(bOutgoingWasRunning);
+	}
 
 	// 3) 接管控制权：Possess 内部会自动 UnPossess 旧 Pawn（其 UnPossessed 摘掉旧输入映射），
 	//    并触发新 Pawn 的 PawnClientRestart（挂新输入映射、绑定输入）。
@@ -373,7 +442,8 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	//    —— GA 自己播弹刀蒙太奇（AMT_Parry_L / AMT_Parry_H）并开启招架窗口（State.Parrying + State.AssistParry）
 	if (bAssistParry)
 	{
-		Outgoing->BeginSwitchOutExit();
+		// A 原地播放退场蒙太奇（不产生根运动位移：保持 MOVE_None，CMC 丢弃根运动）
+		Outgoing->BeginSwitchOutExit(/*bApplyRootMotion=*/false);
 
 		UZCAttributeSet* IncomingAttributes = Incoming->GetZCAttributeSet();
 		UZCAbilitySystemComponent* IncomingParryASC = Incoming->GetZCAbilitySystemComponent();

@@ -6,13 +6,16 @@
 #include "AbilitySystemInterface.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "Animation/AnimationAsset.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "TimerManager.h"
 #include "ZCAbilityConfigs.h"
 #include "ZCAbilitySystemComponent.h"
 #include "ZCCharacterDataAsset.h"
+#include "ZCCombatComponent.h"
 #include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 
@@ -39,18 +42,24 @@ UZCAssistParryAbility::UZCAssistParryAbility()
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_Attacking);
 	ActivationOwnedTags.AddTag(ZCGameplayTags::State_AssistParrying);
 
-	// 默认配置（子类构造时再按自重/轻覆盖蒙太奇）
+	// 默认配置（子类构造时再按重/轻覆盖蒙太奇）
 	ApplyConfig(FZCAssistParryConfig());
 }
 
 void UZCAssistParryAbility::ApplyConfig(const FZCAssistParryConfig& Config)
 {
 	ParryMontage = Config.LightParryMontage;
+	HeavyStartMontage = Config.HeavyStartMontage;
 	ParryWindow = FMath::Max(Config.ParryWindow, 0.05f);
 	PlayRate = FMath::Clamp(Config.PlayRate, 0.05f, 4.0f);
 	BlendInTime = FMath::Max(Config.BlendInTime, 0.0f);
 	BlendOutTime = FMath::Max(Config.BlendOutTime, 0.0f);
 	FallbackDuration = FMath::Max(Config.FallbackDuration, 0.1f);
+	HeavyResumeTime = FMath::Max(Config.HeavyResumeTime, 0.0f);
+	HeavyFreezeDuration = FMath::Max(Config.HeavyFreezeDuration, 0.0f);
+	HeavyKnockbackDistance = FMath::Max(Config.HeavyKnockbackDistance, 0.0f);
+	HeavyWaitTimeout = FMath::Max(Config.HeavyWaitTimeout, 0.1f);
+	FallbackApproachDistance = FMath::Max(Config.FallbackApproachDistance, 0.0f);
 }
 
 void UZCAssistParryAbility::ApplyCharacterData(const UZCCharacterDataAsset& Data)
@@ -58,6 +67,71 @@ void UZCAssistParryAbility::ApplyCharacterData(const UZCCharacterDataAsset& Data
 	const FZCAssistParryConfig& Config = Data.AssistParry;
 	ApplyConfig(Config);
 	ParryMontage = IsHeavyParry() ? Config.HeavyParryMontage : Config.LightParryMontage;
+}
+
+UZCAssistParryAbility* UZCAssistParryAbility::FindActiveAssistParry(const AActor* Owner)
+{
+	if (!Owner)
+	{
+		return nullptr;
+	}
+
+	const IAbilitySystemInterface* AbilitySystemInterface = Cast<IAbilitySystemInterface>(Owner);
+	const UZCAbilitySystemComponent* ASC = AbilitySystemInterface
+		? Cast<UZCAbilitySystemComponent>(AbilitySystemInterface->GetAbilitySystemComponent())
+		: nullptr;
+	if (!ASC)
+	{
+		return nullptr;
+	}
+
+	for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
+	{
+		if (!Spec.IsActive())
+		{
+			continue;
+		}
+
+		UZCAssistParryAbility* Ability = Cast<UZCAssistParryAbility>(Spec.GetPrimaryInstance());
+		if (Ability && Ability->IsActive())
+		{
+			return Ability;
+		}
+	}
+	return nullptr;
+}
+
+float UZCAssistParryAbility::ComputeKnockbackDistance(float Elapsed, float Duration, float Distance)
+{
+	if (Distance <= 0.0f || Elapsed <= 0.0f)
+	{
+		return 0.0f;
+	}
+	if (Duration <= 0.0f || Elapsed >= Duration)
+	{
+		return Distance;
+	}
+	// 先快后慢（ease-out）：被重击击退的冲击感 —— 1 - (1 - t)^2
+	const float T = Elapsed / Duration;
+	return Distance * (1.0f - (1.0f - T) * (1.0f - T));
+}
+
+float UZCAssistParryAbility::ComputeMontageRootMotionDistance(const UAnimMontage* Montage)
+{
+	if (!Montage)
+	{
+		return 0.0f;
+	}
+
+	const float Length = Montage->GetPlayLength();
+	if (Length <= KINDA_SMALL_NUMBER)
+	{
+		return 0.0f;
+	}
+
+	// 引擎蒙太奇轨道根运动提取：内部按段顺序处理多段动画的根运动累积
+	const FTransform RootMotion = Montage->ExtractRootMotionFromTrackRange(0.0f, Length, FAnimExtractContext());
+	return RootMotion.GetLocation().Size2D();
 }
 
 UZCAbilitySystemComponent* UZCAssistParryAbility::GetOwnerZCASC() const
@@ -72,6 +146,15 @@ UZCAbilitySystemComponent* UZCAssistParryAbility::GetOwnerZCASC() const
 	if (const IAbilitySystemInterface* ASI = Cast<IAbilitySystemInterface>(GetAvatarCharacter()))
 	{
 		return Cast<UZCAbilitySystemComponent>(ASI->GetAbilitySystemComponent());
+	}
+	return nullptr;
+}
+
+UZCCombatComponent* UZCAssistParryAbility::GetOwnerCombat() const
+{
+	if (const ACharacter* Avatar = GetAvatarCharacter())
+	{
+		return Avatar->FindComponentByClass<UZCCombatComponent>();
 	}
 	return nullptr;
 }
@@ -102,26 +185,35 @@ void UZCAssistParryAbility::ActivateAbility(
 	ASC->CancelAbilitiesByTag(ZCGameplayTags::Ability_Parry);
 	ASC->CancelAbilitiesByTag(ZCGameplayTags::Ability_Dodge);
 
-	// 播放对应弹刀蒙太奇（独占槽位：清掉残留蒙太奇，完整播完）
+	bParrySucceeded = false;
+	ActiveParryMontage = nullptr;
+	ActiveWaitMontage = nullptr;
+
+	// 先绑定弹刀成功回调（重击弹刀依赖它启动定格/击退）
+	BindParrySuccess();
+
+	// 招架窗口：loose 标签（窗口内敌人攻击命中 → 伤害层归类为招架 → NotifyAttackParried 消费并清掉）
+	StartParryWindow();
+
+	// 子类表现序列（轻击：整段 AMT_Parry_L；重击：AMT_Parry_Start 开头姿势定格等待）
+	BeginParrySequence();
+
+	UE_LOG(LogZCCombat, Log, TEXT("[换人弹刀] %s 触发 %s（%s攻击，招架窗口 %.2fs，蒙太奇=%s）"),
+		*Avatar->GetName(), *GetName(), IsHeavyParry() ? TEXT("重") : TEXT("轻"),
+		ParryWindow, ParryMontage.IsNull() ? TEXT("无") : *ParryMontage.ToString());
+}
+
+void UZCAssistParryAbility::BeginParrySequence()
+{
+	// 默认（轻击弹刀）：从头完整播放 ParryMontage（AMT_Parry_L），播完结束 GA
 	UAnimMontage* Montage = ParryMontage.LoadSynchronous();
+	ActiveParryMontage = Montage;
+
 	float Duration = FMath::Max(FallbackDuration, 0.1f);
 	if (Montage)
 	{
 		Duration = FMath::Max(Montage->GetPlayLength() / PlayRate, 0.1f);
-		if (USkeletalMeshComponent* Mesh = Avatar->GetMesh())
-		{
-			if (UAnimInstance* AnimInstance = Mesh->GetAnimInstance())
-			{
-				ActiveParryMontage = Montage;
-				AnimInstance->Montage_PlayWithBlendSettings(
-					Montage,
-					FMontageBlendSettings(BlendInTime),
-					PlayRate,
-					EMontagePlayReturnType::MontageLength,
-					0.0f,
-					/*bStopAllMontages=*/true);
-			}
-		}
+		PlayMontageAt(Montage, 0.0f, /*bPauseAtStart=*/false, BlendInTime);
 	}
 	else
 	{
@@ -129,7 +221,31 @@ void UZCAssistParryAbility::ActivateAbility(
 			*GetName());
 	}
 
-	// 招架窗口：loose 标签（窗口内敌人攻击命中 → 伤害层归类为招架 → NotifyAttackParried 消费并清掉）
+	SetEndTimer(Duration);
+
+	UE_LOG(LogZCCombat, Log, TEXT("[换人弹刀] %s 从头播放 %s（时长 %.2fs，倍率 %.2f，混入 %.2fs）"),
+		*GetName(), Montage ? *Montage->GetName() : TEXT("无"), Duration, PlayRate, BlendInTime);
+}
+
+void UZCAssistParryAbility::HandleOwnerParrySuccess(AActor* Attacker)
+{
+	if (!IsActive())
+	{
+		return;
+	}
+
+	bParrySucceeded = true;
+	OnParrySuccess(Attacker);
+}
+
+void UZCAssistParryAbility::StartParryWindow()
+{
+	UZCAbilitySystemComponent* ASC = GetOwnerZCASC();
+	if (!ASC)
+	{
+		return;
+	}
+
 	ASC->AddLooseGameplayTag(ZCGameplayTags::State_Parrying);
 	ASC->AddLooseGameplayTag(ZCGameplayTags::State_AssistParry);
 
@@ -140,18 +256,7 @@ void UZCAssistParryAbility::ActivateAbility(
 			FTimerDelegate::CreateUObject(this, &UZCAssistParryAbility::ClearParryWindow),
 			FMath::Max(ParryWindow, 0.05f),
 			false);
-
-		World->GetTimerManager().SetTimer(
-			ParryEndTimerHandle,
-			FTimerDelegate::CreateUObject(this, &UZCAssistParryAbility::FinishParryMontage),
-			Duration,
-			false);
 	}
-
-	UE_LOG(LogZCCombat, Log,
-		TEXT("[换人弹刀] %s 触发 %s（%s攻击，蒙太奇=%s，时长 %.2fs，招架窗口 %.2fs，倍率 %.2f，混入 %.2fs）"),
-		*Avatar->GetName(), *GetName(), IsHeavyParry() ? TEXT("重") : TEXT("轻"),
-		Montage ? *Montage->GetName() : TEXT("无"), Duration, ParryWindow, PlayRate, BlendInTime);
 }
 
 void UZCAssistParryAbility::ClearParryWindow()
@@ -171,8 +276,103 @@ void UZCAssistParryAbility::ClearParryWindow()
 
 	if (bWindowStillOpen && IsActive())
 	{
-		UE_LOG(LogZCCombat, Log, TEXT("[换人弹刀] %s %s 招架窗口结束（%.2fs 内未弹到攻击，蒙太奇继续播完）"),
+		UE_LOG(LogZCCombat, Log, TEXT("[换人弹刀] %s %s 招架窗口结束（%.2fs 内未弹到攻击）"),
 			*GetName(), IsHeavyParry() ? TEXT("GA_Parry_H") : TEXT("GA_Parry_L"), ParryWindow);
+	}
+}
+
+void UZCAssistParryAbility::BindParrySuccess()
+{
+	if (UZCCombatComponent* Combat = GetOwnerCombat())
+	{
+		Combat->OnParrySuccess.AddUniqueDynamic(this, &UZCAssistParryAbility::HandleOwnerParrySuccess);
+	}
+}
+
+void UZCAssistParryAbility::UnbindParrySuccess()
+{
+	if (UZCCombatComponent* Combat = GetOwnerCombat())
+	{
+		Combat->OnParrySuccess.RemoveDynamic(this, &UZCAssistParryAbility::HandleOwnerParrySuccess);
+	}
+}
+
+void UZCAssistParryAbility::PlayMontageAt(UAnimMontage* Montage, float FromTime, bool bPauseAtStart, float BlendIn)
+{
+	if (!Montage)
+	{
+		return;
+	}
+
+	ACharacter* Avatar = GetAvatarCharacter();
+	USkeletalMeshComponent* Mesh = Avatar ? Avatar->GetMesh() : nullptr;
+	UAnimInstance* AnimInstance = Mesh ? Mesh->GetAnimInstance() : nullptr;
+	if (!AnimInstance)
+	{
+		return;
+	}
+
+	// 起点夹到蒙太奇有效范围内（留出一点余量，避免直接落在结尾被判定为播完）
+	const float EndTime = FMath::Max(Montage->GetPlayLength() - 0.01f, 0.0f);
+	const float StartTime = FMath::Clamp(FromTime, 0.0f, EndTime);
+
+	AnimInstance->Montage_PlayWithBlendSettings(
+		Montage,
+		FMontageBlendSettings(FMath::Max(BlendIn, 0.0f)),
+		PlayRate,
+		EMontagePlayReturnType::MontageLength,
+		StartTime,
+		/*bStopAllMontages=*/true);
+
+	if (bPauseAtStart)
+	{
+		// 只取该时刻的姿势：设置位置后立刻暂停蒙太奇（不走时、不推进根运动）
+		AnimInstance->Montage_SetPosition(Montage, StartTime);
+		AnimInstance->Montage_Pause(Montage);
+	}
+}
+
+void UZCAssistParryAbility::StopMontageSafe(UAnimMontage* Montage, float OutBlendTime)
+{
+	if (!Montage)
+	{
+		return;
+	}
+
+	if (ACharacter* Avatar = GetAvatarCharacter())
+	{
+		if (USkeletalMeshComponent* Mesh = Avatar->GetMesh())
+		{
+			if (UAnimInstance* AnimInstance = Mesh->GetAnimInstance())
+			{
+				// 不判断 Montage_IsPlaying：定格中的蒙太奇（Pause 后 bPlaying=false）也需要能停掉
+				AnimInstance->Montage_Stop(FMath::Max(OutBlendTime, 0.0f), Montage);
+			}
+		}
+	}
+}
+
+void UZCAssistParryAbility::ClearAllTimers()
+{
+	if (UWorld* World = GetWorld())
+	{
+		FTimerManager& TimerManager = World->GetTimerManager();
+		TimerManager.ClearTimer(ParryWindowTimerHandle);
+		TimerManager.ClearTimer(ParryEndTimerHandle);
+		TimerManager.ClearTimer(ParryWaitTimerHandle);
+	}
+}
+
+void UZCAssistParryAbility::SetEndTimer(float Seconds)
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ParryEndTimerHandle);
+		World->GetTimerManager().SetTimer(
+			ParryEndTimerHandle,
+			FTimerDelegate::CreateUObject(this, &UZCAssistParryAbility::FinishParryMontage),
+			FMath::Max(Seconds, 0.05f),
+			false);
 	}
 }
 
@@ -184,28 +384,25 @@ void UZCAssistParryAbility::FinishParryMontage()
 	}
 }
 
-void UZCAssistParryAbility::StopParryMontage(float OutBlendTime)
+void UZCAssistParryAbility::CancelForFollowUpAttack()
 {
-	if (!ActiveParryMontage)
+	if (!IsActive())
 	{
 		return;
 	}
 
-	if (ACharacter* Avatar = GetAvatarCharacter())
+	// 追击输入触发：0 秒硬停弹刀蒙太奇（不与随后激活的 GA_Anbi_RushAttack 交叉混合），清理计时与待播状态
+	ClearAllTimers();
+	StopMontageSafe(ActiveParryMontage, 0.0f);
+	if (ActiveWaitMontage && ActiveWaitMontage != ActiveParryMontage)
 	{
-		if (USkeletalMeshComponent* Mesh = Avatar->GetMesh())
-		{
-			if (UAnimInstance* AnimInstance = Mesh->GetAnimInstance())
-			{
-				if (AnimInstance->Montage_IsPlaying(ActiveParryMontage))
-				{
-					AnimInstance->Montage_Stop(FMath::Max(OutBlendTime, 0.0f), ActiveParryMontage);
-				}
-			}
-		}
+		StopMontageSafe(ActiveWaitMontage, 0.0f);
 	}
-
 	ActiveParryMontage = nullptr;
+	ActiveWaitMontage = nullptr;
+
+	// EndAbility 会解绑委托、移除 State.Attacking / State.AssistParrying 等 OwnedTags（之后 RushAttack 才可激活）
+	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, /*bWasCancelled=*/true);
 }
 
 void UZCAssistParryAbility::EndAbility(
@@ -215,21 +412,27 @@ void UZCAssistParryAbility::EndAbility(
 	bool bReplicateEndAbility,
 	bool bWasCancelled)
 {
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(ParryWindowTimerHandle);
-		World->GetTimerManager().ClearTimer(ParryEndTimerHandle);
-	}
+	ClearAllTimers();
+	UnbindParrySuccess();
 
-	// 清理 loose 窗口标签（正常/取消都要清，避免 State.Parrying 残留）
+	// 清理 loose 窗口标签（正常/取消都要清，避免 State.Parrying / State.AssistParry 残留）
 	if (UZCAbilitySystemComponent* ASC = GetOwnerZCASC())
 	{
 		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_Parrying);
 		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_AssistParry);
 	}
 
-	// 被取消/中断时停掉还没播完的弹刀蒙太奇（正常播完时 Montage_IsPlaying 已为 false，不会重复停）
-	StopParryMontage(BlendOutTime);
+	// 被取消/中断时停掉还没播完的弹刀蒙太奇（正常播完时已自行结束，Montage_Stop 对不存在实例为空操作）
+	if (ActiveParryMontage)
+	{
+		StopMontageSafe(ActiveParryMontage, BlendOutTime);
+		ActiveParryMontage = nullptr;
+	}
+	if (ActiveWaitMontage)
+	{
+		StopMontageSafe(ActiveWaitMontage, BlendOutTime);
+		ActiveWaitMontage = nullptr;
+	}
 
 	UE_LOG(LogZCCombat, Log, TEXT("[换人弹刀] %s 结束（%s）"),
 		*GetName(), bWasCancelled ? TEXT("被取消/中断") : TEXT("正常播完"));

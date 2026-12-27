@@ -208,6 +208,12 @@ void AZCBaseEnemy::EnterWindup(AActor* Target, float DistanceToPlayer)
 	}
 	const bool bHeavyWindup = IsCurrentAttackHeavy();
 
+	// 重攻击判定范围放大（方便测试）：轻攻击用 CombatComponent 默认范围（190 / 30），重攻击切换到 HeavyAttackRange / HeavyAttackRadius
+	if (CombatComponent)
+	{
+		CombatComponent->bUseHeavyAttackRange = bHeavyWindup;
+	}
+
 	// 前摇标签：闪避/弹刀判定与后续 UI 预警都读它；重攻击额外挂 State.EnemyWindup.Heavy 供换人弹刀选 GA_Parry_H
 	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
 	{
@@ -228,9 +234,11 @@ void AZCBaseEnemy::EnterWindup(AActor* Target, float DistanceToPlayer)
 	ShowWindupIndicator();
 	OnAttackWindupStarted.Broadcast(WindupTime);
 
-	UE_LOG(LogZCAI, Log, TEXT("[敌人攻击] %s 前摇开始（%s攻击，预警 %.2fs，距离 %.0f cm，锁定目标=%s）"),
+	UE_LOG(LogZCAI, Log, TEXT("[敌人攻击] %s 前摇开始（%s攻击，预警 %.2fs，距离 %.0f cm，锁定目标=%s，判定范围 %.0f/半径 %.0f）"),
 		*GetName(), bHeavyWindup ? TEXT("重") : TEXT("轻"), WindupTime, DistanceToPlayer,
-		Target ? *Target->GetName() : TEXT("无"));
+		Target ? *Target->GetName() : TEXT("无"),
+		CombatComponent ? CombatComponent->GetCurrentAttackRange() : 0.0f,
+		CombatComponent ? CombatComponent->GetCurrentAttackRadius() : 0.0f);
 }
 
 void AZCBaseEnemy::ExecuteAttack()

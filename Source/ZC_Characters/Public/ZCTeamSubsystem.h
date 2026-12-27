@@ -6,6 +6,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "ZCTeamSubsystem.generated.h"
 
+class AActor;
 class AZCPlayerCharacter;
 class AZCBaseCharacter;
 class UZCGameplayAbility;
@@ -102,6 +103,12 @@ public:
 	 */
 	bool FindAssistThreat(const AZCPlayerCharacter* Member, bool& bOutHeavy) const;
 
+	/**
+	 * 查找指定角色附近的前摇威胁并返回威胁 Actor（重攻击前摇优先；距离 ≤ AssistThreatRange）。
+	 * bOutHeavy 输出选中的威胁是否重攻击前摇。无威胁返回 nullptr。
+	 */
+	AActor* FindAssistThreatActor(const AZCPlayerCharacter* Member, bool& bOutHeavy) const;
+
 	// ---------------- 纯逻辑规则 ----------------
 	/**
 	 * 能否换人：双方索引合法且不同，当前角色与目标角色均存活，当前角色不处于锁定动作
@@ -134,6 +141,20 @@ public:
 
 	/** 纯逻辑：按被替换角色的位置与朝向计算新角色入场位置 */
 	static FVector ComputeSwitchEntryLocation(const FVector& OutgoingLocation, const FRotator& OutgoingRotation, bool bReverseOrder, float BackOffset, float SideOffset);
+
+	/**
+	 * 纯逻辑：轻击弹刀（GA_Parry_L）B 的站位 —— A 正后方 ApproachDistance 处（ApproachDistance = AMT_Parry_L 整段根位移）。
+	 * B 从该点朝 A 朝向方向播放 AMT_Parry_L，根位移走完恰好落在 A 原位置（A 原地播放退场蒙太奇不动）。
+	 */
+	static FVector ComputeLightParryApproachLocation(const FVector& OutgoingLocation, const FVector& OutgoingForward, float ApproachDistance);
+
+	/**
+	 * 纯逻辑：重击弹刀（GA_Parry_H）B 的站位 —— A 正后方，且位于敌人前向攻击判定的最远处。
+	 * 敌人前向判定轴最远点 P = EnemyLocation + EnemyForward * HeavyAttackMaxReach（含 ForwardOffset 的轴末端，不含半径）；
+	 * 把 P 投影到 A 的正后方轴上：d = max(0, dot(P − A, −AForward))，B = A + (−AForward) * d。
+	 * 典型（A、敌人、P 共线且 A 面向敌人）时 d = HeavyAttackMaxReach − dist(E, A)，即 B 落在判定轴末端。
+	 */
+	static FVector ComputeHeavyParryStandLocation(const FVector& OutgoingLocation, const FVector& OutgoingForward, const FVector& EnemyLocation, const FVector& EnemyForward, float HeavyAttackMaxReach);
 
 	/** 换人成功广播（UI / 表现层订阅：刷新队伍栏高亮等） */
 	UPROPERTY(BlueprintAssignable, Category = "ZC|Team")

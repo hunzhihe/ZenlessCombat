@@ -106,11 +106,22 @@ public:
 
 	/**
 	 * 换人退场表现（被替换角色）：
-	 * 保持显示并播放退场动画（SwitchOut_Normal），退场期间无碰撞、无敌（State.Invincible），
-	 * 切换到飞行移动模式（MOVE_Flying）承载根运动真实移动角色（无控制器，不响应输入）；
+	 * 保持显示并播放退场动画（SwitchOut_Normal），退场期间无碰撞、无敌（State.Invincible）；
+	 *   bApplyRootMotion=true（普通换人）：切到 MOVE_Flying，由退场蒙太奇根运动真实带走角色；
+	 *   bApplyRootMotion=false（换人弹刀）：保持 MOVE_None，原地播放退场蒙太奇（不产生位移）；
 	 * 退场动画播完后自动隐藏并进入休眠（SetTeamDormant(true)）。返回退场持续时长（秒）。
 	 */
-	float BeginSwitchOutExit();
+	float BeginSwitchOutExit(bool bApplyRootMotion = true);
+
+	/**
+	 * 轻击弹刀（GA_Parry_L）B 的出发距离（cm）：B 位于 A 正后方该距离处，
+	 * 走完 AMT_Parry_L 整段根运动位移后恰好到达 A 原位置。
+	 * 计算顺序：配置 LightParryApproachDistanceOverride（>0 时覆盖）→ 蒙太奇根运动总位移 → FallbackApproachDistance。
+	 */
+	float GetAssistParryLightApproachDistance() const;
+
+	/** 重击弹刀定格/击退 1 秒期间（State.AssistParryKnockback）：所有操作输入无效 */
+	bool IsAssistParryKnockbackLocked() const;
 
 	/** 取消尚未完成的退场（待退场或退场动画播完前又被换回场上时）：停计时、清无敌、停退场蒙太奇（幂等） */
 	void CancelSwitchOutExit();
@@ -151,7 +162,6 @@ public:
 	/** 调试用：打印三人小队状态（槽位、上场、HP、能量、喧响、支援点） */
 	UFUNCTION(Exec)
 	void ZCDebugTeam();
-
 
 
 protected:

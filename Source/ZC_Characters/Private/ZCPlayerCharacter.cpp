@@ -33,7 +33,9 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "ZCAssistAttackAbility.h"
+#include "ZCAssistParryAbility.h"
 #include "ZCAttributeSet.h"
+#include "ZCAbilityConfigs.h"
 #include "ZCAbilitySystemComponent.h"
 #include "ZCChainAttackAbility.h"
 #include "ZCCharacterDataAsset.h"
@@ -428,7 +430,7 @@ void AZCPlayerCharacter::ScheduleSwitchOutExit(float Delay)
 	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 将在 %.2fs 后开始退场（等新角色入场动画播完）"), *GetName(), Delay);
 }
 
-float AZCPlayerCharacter::BeginSwitchOutExit()
+float AZCPlayerCharacter::BeginSwitchOutExit(bool bApplyRootMotion)
 {
 	// 退场表现：保持显示、关闭碰撞、无敌，播放退场动画（SwitchOut_Normal），由动画根运动带走角色。
 	// 两个会让退场“原地播动画、没有位移”的引擎坑（均已实测定位）：
@@ -446,7 +448,10 @@ float AZCPlayerCharacter::BeginSwitchOutExit()
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
 		Movement->StopMovementImmediately();
-		Movement->SetMovementMode(MOVE_Flying);
+		// 普通换人：MOVE_Flying 承载退场蒙太奇根运动真实位移；
+		// 换人弹刀（bApplyRootMotion=false）：保持 MOVE_None —— CMC 在 MOVE_None 下直接清空根运动，
+		// 退场蒙太奇原地播放不产生位移（A 原地退场，B 才从后方冲过来）
+		Movement->SetMovementMode(bApplyRootMotion ? MOVE_Flying : MOVE_None);
 	}
 
 	// 待退场阶段已挂过则复用；换人弹刀等直接调用本函数的路径在这里补挂
@@ -497,8 +502,9 @@ float AZCPlayerCharacter::BeginSwitchOutExit()
 		FMath::Max(ExitDuration, 0.05f),
 		false);
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 进入退场表现（无碰撞/无敌/根运动位移，%.2fs 后隐藏休眠，蒙太奇=%s，倍率 %.2f，混入 %.2fs）"),
-		*GetName(), ExitDuration, Montage ? *Montage->GetName() : TEXT("无"), Rate, SwitchOutBlendInTime);
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 进入退场表现（无碰撞/无敌，%s，%.2fs 后隐藏休眠，蒙太奇=%s，倍率 %.2f，混入 %.2fs）"),
+		*GetName(), bApplyRootMotion ? TEXT("根运动位移") : TEXT("原地播放"),
+		ExitDuration, Montage ? *Montage->GetName() : TEXT("无"), Rate, SwitchOutBlendInTime);
 
 	return ExitDuration;
 }
@@ -618,6 +624,42 @@ float AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
 	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 播放换人入场蒙太奇：%s（%.2fs，倍率 %.2f，混入 %.2fs；与旧角色退场同步）"),
 		*GetName(), *Montage->GetName(), Duration, Rate, SwitchInBlendInTime);
 	return Duration;
+}
+
+float AZCPlayerCharacter::GetAssistParryLightApproachDistance() const
+{
+	const UZCCharacterDataAsset* Data = ResolveCharacterData();
+	if (!Data)
+	{
+		return 220.0f;
+	}
+
+	const FZCAssistParryConfig& Config = Data->AssistParry;
+	if (Config.LightParryApproachDistanceOverride > 0.0f)
+	{
+		return Config.LightParryApproachDistanceOverride;
+	}
+
+	TSoftObjectPtr<UAnimMontage> MontagePtr = Config.LightParryMontage;
+	if (const UAnimMontage* Montage = MontagePtr.LoadSynchronous())
+	{
+		// 整段 AMT_Parry_L 根运动总位移：B 从 A 正后方该距离出发，终点恰好落到 A 原位置
+		const float Distance = UZCAssistParryAbility::ComputeMontageRootMotionDistance(Montage);
+		if (Distance > 1.0f)
+		{
+			return Distance;
+		}
+	}
+	return FMath::Max(Config.FallbackApproachDistance, 0.0f);
+}
+
+bool AZCPlayerCharacter::IsAssistParryKnockbackLocked() const
+{
+	if (const UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
+	{
+		return ASC->HasMatchingGameplayTag(ZCGameplayTags::State_AssistParryKnockback);
+	}
+	return false;
 }
 
 void AZCPlayerCharacter::StopSwitchInAnimationImmediately()
@@ -930,10 +972,12 @@ void AZCPlayerCharacter::Input_Move(const FInputActionValue& Value)
 		return;
 	}
 
-	// 受击硬直期间（受击 GA OwnedTag State.Hit）不接受移动输入：位移只由受击蒙太奇根运动提供
+	// 受击硬直期间（受击 GA OwnedTag State.Hit）/ 重击弹刀定格击退 1 秒期间（State.AssistParryKnockback）
+	// 不接受移动输入：位移只由受击蒙太奇根运动 / 击退位移提供
 	if (const UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
 	{
-		if (ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Hit))
+		if (ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Hit)
+			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_AssistParryKnockback))
 		{
 			return;
 		}
@@ -966,6 +1010,10 @@ void AZCPlayerCharacter::Input_Look(const FInputActionValue& Value)
 
 void AZCPlayerCharacter::Input_JumpStarted(const FInputActionValue& Value)
 {
+	if (IsAssistParryKnockbackLocked())
+	{
+		return;
+	}
 	Jump();
 }
 
@@ -1079,6 +1127,13 @@ void AZCPlayerCharacter::ZCToggleTrail()
 
 void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 {
+	// 重击弹刀定格/击退 1 秒期间：全输入无效（攻击键直接吞掉，不缓存、不进槽位）
+	if (IsAssistParryKnockbackLocked())
+	{
+		UE_LOG(LogZCCharacter, Log, TEXT("[输入] 左键无效：重击弹刀定格/击退中（输入锁定）"));
+		return;
+	}
+
 	// 换人后立刻按攻击：先把还在播的入场蒙太奇 0 秒硬停，避免入场姿势与攻击第 1 段混合导致姿态异常
 	StopSwitchInAnimationImmediately();
 
@@ -1141,10 +1196,30 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 		bChainAttackAvailable ? 1 : 0, bAssistFollowUpAvailable ? 1 : 0, bDodgeCounterAvailable ? 1 : 0,
 		bCharacterSpecificAvailable ? 1 : 0, bDashAttackAvailable ? 1 : 0);
 
-	// 支援追击：换人弹刀成功后的窗口内按左键 → 支援突击（高威力/高失衡/重击，锁定动作）
+	// 支援追击：换人弹刀成功后的窗口内按左键 → GA_RushAttack（GA_Anbi_RushAttack，AMT_RushAttack）
+	// 弹刀 GA 仍在播（L/H）时：先问它是否已进入可追击阶段 —— 重击弹刀在定格/击退 1 秒内返回 false（此前输入无效）；
+	// 轻击弹刀（或重击已恢复播放）→ 0 秒停掉弹刀蒙太奇并结束弹刀 GA，再激活 GA_RushAttack
 	if (LastAttackInputSlot == EZCAttackInputSlot::AssistFollowUp)
 	{
-		ASC->TryActivateAbilityByClassSafe(UZCAssistAttackAbility::StaticClass());
+		if (UZCAssistParryAbility* ActiveParry = UZCAssistParryAbility::FindActiveAssistParry(this))
+		{
+			if (!ActiveParry->CanTriggerFollowUpAttack())
+			{
+				UE_LOG(LogZCCharacter, Log, TEXT("[输入] 左键已忽略：%s 尚未进入可追击阶段（重击弹刀定格/击退中）"),
+					*ActiveParry->GetName());
+				return;
+			}
+			ActiveParry->CancelForFollowUpAttack();
+		}
+
+		const bool bActivated = ASC->TryActivateAbilityByClassSafe(UGA_Anbi_RushAttack::StaticClass());
+		UE_LOG(LogZCCharacter, Log, TEXT("[输入] 左键 -> 支援追击：%s GA_Anbi_RushAttack（AMT_RushAttack）"),
+			bActivated ? TEXT("触发") : TEXT("激活失败"));
+		if (bActivated && CombatComponent)
+		{
+			// 追击窗口在成功释放后消耗（一次弹刀成功只换一次追击）
+			CombatComponent->ConsumeAssistFollowUpWindow();
+		}
 		return;
 	}
 
@@ -1166,6 +1241,11 @@ void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 
 void AZCPlayerCharacter::Input_DodgeStarted(const FInputActionValue& Value)
 {
+	if (IsAssistParryKnockbackLocked())
+	{
+		return;
+	}
+
 	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
 	if (!ASC)
 	{
@@ -1178,6 +1258,11 @@ void AZCPlayerCharacter::Input_DodgeStarted(const FInputActionValue& Value)
 
 void AZCPlayerCharacter::Input_ParryStarted(const FInputActionValue& Value)
 {
+	if (IsAssistParryKnockbackLocked())
+	{
+		return;
+	}
+
 	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
 	if (!ASC)
 	{
@@ -1190,6 +1275,11 @@ void AZCPlayerCharacter::Input_ParryStarted(const FInputActionValue& Value)
 
 void AZCPlayerCharacter::Input_UltimateStarted(const FInputActionValue& Value)
 {
+	if (IsAssistParryKnockbackLocked())
+	{
+		return;
+	}
+
 	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
 	if (!ASC)
 	{
@@ -1213,6 +1303,12 @@ void AZCPlayerCharacter::Input_UltimateStarted(const FInputActionValue& Value)
 
 void AZCPlayerCharacter::Input_BranchSkillStarted(const FInputActionValue& Value)
 {
+	// 重击弹刀定格/击退 1 秒期间：全输入无效（右键吞掉，也不打断入场/弹刀状态）
+	if (IsAssistParryKnockbackLocked())
+	{
+		return;
+	}
+
 	// 换人后立刻按右键分支技：同样先硬停入场蒙太奇，避免入场姿势与分支技首段混合
 	StopSwitchInAnimationImmediately();
 
@@ -1294,6 +1390,12 @@ void AZCPlayerCharacter::Input_TeamSwitchSlot3(const FInputActionValue& Value)
 
 void AZCPlayerCharacter::RequestTeamSwitch(int32 TargetIndex, bool bReverseOrder)
 {
+	// 重击弹刀定格/击退 1 秒期间：全输入无效（换人也吞掉）
+	if (IsAssistParryKnockbackLocked())
+	{
+		return;
+	}
+
 	UWorld* World = GetWorld();
 	if (!World)
 	{

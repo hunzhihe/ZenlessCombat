@@ -153,6 +153,46 @@ bool FZCTeamSwitchRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("重攻击前摇 → GA_Parry_H"),
 		UZCTeamSubsystem::SelectAssistParryAbilityClass(true) == TSubclassOf<UZCGameplayAbility>(UGA_Parry_H::StaticClass()));
 
+	// ---------- 弹刀站位（纯逻辑） ----------
+	// 场景：敌人在原点面向 +X（朝 A）；A 在 (300,0,0) 面向 -X（朝敌人），重击判定最远 580（ForwardOffset 20 + HeavyAttackRange 560）
+	const FVector EnemyLoc(0.0f, 0.0f, 0.0f);
+	const FVector EnemyFwd(1.0f, 0.0f, 0.0f);
+	const FVector ALoc(300.0f, 0.0f, 0.0f);
+	const FVector AFwd(-1.0f, 0.0f, 0.0f);
+
+	// 重击弹刀：B 在 A 正后方且落在敌人前向判定最远处（沿 +X 到 580）
+	const FVector HeavyStand = UZCTeamSubsystem::ComputeHeavyParryStandLocation(ALoc, AFwd, EnemyLoc, EnemyFwd, 580.0f);
+	TestTrue(TEXT("重击弹刀：B 位于 A 正后方并落在敌人判定轴最远处 (580,0,0)"),
+		HeavyStand.Equals(FVector(580.0f, 0.0f, 0.0f), 0.01f));
+	TestTrue(TEXT("重击弹刀：B 距 A = 最远判定 580 − 敌人到 A 300 = 280"),
+		FMath::IsNearlyEqual(static_cast<float>(FVector::Dist2D(HeavyStand, ALoc)), 280.0f, 0.1f));
+	// A 超出判定最远 → d 夹到 0，B 落在 A 处
+	const FVector ABehind(700.0f, 0.0f, 0.0f);
+	const FVector ClampedStand = UZCTeamSubsystem::ComputeHeavyParryStandLocation(ABehind, AFwd, EnemyLoc, EnemyFwd, 580.0f);
+	TestTrue(TEXT("重击弹刀：A 超出判定最远时 B 落在 A 处（距离夹到 0）"), ClampedStand.Equals(ABehind, 0.01f));
+	// 方向向量未归一化也能得到一致结果
+	const FVector HeavyStandLongFwd = UZCTeamSubsystem::ComputeHeavyParryStandLocation(ALoc, FVector(-5.0f, 0.0f, 0.0f), EnemyLoc, FVector(3.0f, 0.0f, 0.0f), 580.0f);
+	TestTrue(TEXT("重击弹刀：方向向量自动归一化"), HeavyStandLongFwd.Equals(HeavyStand, 0.01f));
+
+	// 轻击弹刀：B 位于 A 正后方 222cm（A 面向 -X → B 在 +X 方向）→ (522,0,0)
+	const FVector LightStart = UZCTeamSubsystem::ComputeLightParryApproachLocation(ALoc, AFwd, 222.0f);
+	TestTrue(TEXT("轻击弹刀：B 位于 A 正后方 222cm (522,0,0)"), LightStart.Equals(FVector(522.0f, 0.0f, 0.0f), 0.01f));
+	TestTrue(TEXT("轻击弹刀：B 到 A 的距离 = 出发距离"),
+		FMath::IsNearlyEqual(static_cast<float>(FVector::Dist2D(LightStart, ALoc)), 222.0f, 0.01f));
+
+	// ---------- 重击弹刀击退曲线（纯逻辑） ----------
+	TestTrue(TEXT("击退距离：Elapsed=0 → 0"), FMath::IsNearlyZero(UZCAssistParryAbility::ComputeKnockbackDistance(0.0f, 1.0f, 200.0f)));
+	TestTrue(TEXT("击退距离：Elapsed=0.5s（中点）→ 150（先快后慢 ease-out）"),
+		FMath::IsNearlyEqual(UZCAssistParryAbility::ComputeKnockbackDistance(0.5f, 1.0f, 200.0f), 150.0f, 0.01f));
+	TestTrue(TEXT("击退距离：Elapsed=1.0s → 200"), FMath::IsNearlyEqual(UZCAssistParryAbility::ComputeKnockbackDistance(1.0f, 1.0f, 200.0f), 200.0f, 0.01f));
+	TestTrue(TEXT("击退距离：超时夹到 200"), FMath::IsNearlyEqual(UZCAssistParryAbility::ComputeKnockbackDistance(2.0f, 1.0f, 200.0f), 200.0f, 0.01f));
+	TestTrue(TEXT("击退距离：负时间 → 0"), FMath::IsNearlyZero(UZCAssistParryAbility::ComputeKnockbackDistance(-0.5f, 1.0f, 200.0f)));
+	TestTrue(TEXT("击退距离：距离为 0 → 0"), FMath::IsNearlyZero(UZCAssistParryAbility::ComputeKnockbackDistance(0.5f, 1.0f, 0.0f)));
+	TestTrue(TEXT("击退距离：时长 0 → 立即到位"), FMath::IsNearlyEqual(UZCAssistParryAbility::ComputeKnockbackDistance(0.1f, 0.0f, 200.0f), 200.0f, 0.01f));
+	TestTrue(TEXT("击退曲线单调递增（0.3s < 0.6s）"),
+		UZCAssistParryAbility::ComputeKnockbackDistance(0.6f, 1.0f, 200.0f) > UZCAssistParryAbility::ComputeKnockbackDistance(0.3f, 1.0f, 200.0f));
+	TestTrue(TEXT("蒙太奇根位移：空蒙太奇返回 0"), FMath::IsNearlyZero(UZCAssistParryAbility::ComputeMontageRootMotionDistance(nullptr)));
+
 	return true;
 }
 
@@ -178,6 +218,7 @@ bool FZCTeamAssistConfigTest::RunTest(const FString& Parameters)
 		{ ZCGameplayTags::State_AssistAttacking, TEXT("State.AssistAttacking") },
 		{ ZCGameplayTags::State_AssistParry, TEXT("State.AssistParry") },
 		{ ZCGameplayTags::State_AssistParrying, TEXT("State.AssistParrying") },
+		{ ZCGameplayTags::State_AssistParryKnockback, TEXT("State.AssistParryKnockback") },
 		{ ZCGameplayTags::State_EnemyWindup_Heavy, TEXT("State.EnemyWindup.Heavy") },
 	};
 	for (const FEntry& Entry : Entries)
@@ -277,11 +318,18 @@ bool FZCTeamAssistConfigTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("GA_Parry_L 被 State.Attacking 阻挡（防重入）"), BlockedTags.HasTag(ZCGameplayTags::State_Attacking));
 		TestTrue(TEXT("GA_Parry_L 默认蒙太奇指向 AMT_Parry_L"), ParryLCDO->ParryMontage.ToString().Contains(TEXT("AMT_Parry_L")));
 		TestEqual(TEXT("弹刀招架窗口默认 0.6s"), ParryLCDO->ParryWindow, 0.6f);
+		TestTrue(TEXT("GA_Parry_L 默认允许追击（弹刀成功后窗口内左键 → GA_RushAttack）"), ParryLCDO->CanTriggerFollowUpAttack());
 	}
 	if (ParryHCDO)
 	{
 		TestTrue(TEXT("GA_Parry_H 为重攻击弹刀"), ParryHCDO->IsHeavyParry());
 		TestTrue(TEXT("GA_Parry_H 默认蒙太奇指向 AMT_Parry_H"), ParryHCDO->ParryMontage.ToString().Contains(TEXT("AMT_Parry_H")));
+		TestTrue(TEXT("GA_Parry_H 等待姿势默认指向 AMT_Parry_Start"), ParryHCDO->HeavyStartMontage.ToString().Contains(TEXT("AMT_Parry_Start")));
+		TestEqual(TEXT("GA_Parry_H 恢复播放时间点默认 1.0s"), ParryHCDO->HeavyResumeTime, 1.0f);
+		TestEqual(TEXT("GA_Parry_H 定格/击退时长默认 1.0s"), ParryHCDO->HeavyFreezeDuration, 1.0f);
+		TestEqual(TEXT("GA_Parry_H 击退距离默认 200cm"), ParryHCDO->HeavyKnockbackDistance, 200.0f);
+		TestEqual(TEXT("GA_Parry_H 等待超时默认 2.0s"), ParryHCDO->HeavyWaitTimeout, 2.0f);
+		TestFalse(TEXT("GA_Parry_H 起手（等待/定格击退期间）不允许追击输入"), ParryHCDO->CanTriggerFollowUpAttack());
 	}
 
 	// ---------- 玩家：默认授予支援突击 + 换人弹刀 GA + 换人动画配置 ----------

@@ -385,6 +385,33 @@ public:
 	float AttackRadius = 25.0f;
 
 	/**
+	 * 重攻击判定范围放大（敌人重攻击时使用；方便测试观察重击弹刀/大型敌人表现）：
+	 * 当 bUseHeavyAttackRange=true 时，ResolveMeleeContact 改用 HeavyAttackRange / HeavyAttackRadius 做扫掠。
+	 * 默认 560 / 60（轻攻击仍用 AttackRange=190 / AttackRadius=30，由敌人构造设定）。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Attack", meta = (ClampMin = "0.0"))
+	float HeavyAttackRange = 560.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Attack", meta = (ClampMin = "1.0"))
+	float HeavyAttackRadius = 60.0f;
+
+	/** 当前是否使用重击判定范围（AZCBaseEnemy::EnterWindup 按本次前摇轻重设置；玩家攻击保持 false） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Attack")
+	bool bUseHeavyAttackRange = false;
+
+	/** 当前生效的判定轴长度（不含 ForwardOffset） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Attack")
+	float GetCurrentAttackRange() const { return bUseHeavyAttackRange ? HeavyAttackRange : AttackRange; }
+
+	/** 当前生效的判定球半径 */
+	UFUNCTION(BlueprintPure, Category = "ZC|Attack")
+	float GetCurrentAttackRadius() const { return bUseHeavyAttackRange ? HeavyAttackRadius : AttackRadius; }
+
+	/** 当前生效的判定最远距离（从 Owner 中心沿前向到判定轴末端）：ForwardOffset + 生效范围 */
+	UFUNCTION(BlueprintPure, Category = "ZC|Attack")
+	float GetCurrentAttackMaxReach() const { return ForwardOffset + GetCurrentAttackRange(); }
+
+	/**
 	 * 武器 Socket 名前缀：自动收集骨骼网格上所有以此开头的插槽作为采样点。
 	 * 默认 Anbi 长刀沿刀身排了 6 个插槽（Anbi_Weapon_02插槽 / _0 ~ _4），
 	 * 全部采样才能覆盖整把刀，避免只用一个点导致刀身扫过却没判定。
