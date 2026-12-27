@@ -107,8 +107,8 @@ public:
 	/**
 	 * 换人退场表现（被替换角色）：
 	 * 保持显示并播放退场动画（SwitchOut_Normal），退场期间无碰撞、无敌（State.Invincible）；
-	 *   bApplyRootMotion=true（普通换人）：切到 MOVE_Flying，由退场蒙太奇根运动真实带走角色；
-	 *   bApplyRootMotion=false（换人弹刀）：保持 MOVE_None，原地播放退场蒙太奇（不产生位移）；
+	 *   bApplyRootMotion=true（普通换人 / 轻击弹刀 GA_Parry_L）：切到 MOVE_Flying，由退场蒙太奇根运动真实带走角色；
+	 *   bApplyRootMotion=false（重击弹刀 GA_Parry_H）：保持 MOVE_None，原地播放退场蒙太奇（不产生位移）；
 	 * 退场动画播完后自动隐藏并进入休眠（SetTeamDormant(true)）。返回退场持续时长（秒）。
 	 */
 	float BeginSwitchOutExit(bool bApplyRootMotion = true);
