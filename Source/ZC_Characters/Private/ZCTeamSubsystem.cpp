@@ -44,6 +44,7 @@ void UZCTeamSubsystem::Deinitialize()
 	AssistParryMember = nullptr;
 	TeamMembers.Reset();
 	ActiveIndex = INDEX_NONE;
+	LastSwitchTimeSeconds = -1000000.0f;
 
 	Super::Deinitialize();
 }
@@ -74,6 +75,7 @@ bool UZCTeamSubsystem::InitializeTeam(AZCPlayerCharacter* Leader)
 	TeamMembers.Reset();
 	TeamMembers.Add(Leader);
 	ActiveIndex = 0;
+	LastSwitchTimeSeconds = -1000000.0f;
 
 	// 其余队员：用 Leader 的实际职业（含蓝图子类）生成，先放到 Leader 侧后方，
 	// 隐藏 + 关闭碰撞 + 停用移动，等待换人时传送到上场角色位置
@@ -140,6 +142,27 @@ bool UZCTeamSubsystem::CanSwitchCharacter(int32 FromIndex, int32 ToIndex, int32 
 bool UZCTeamSubsystem::CanTriggerAssistParry(int32 SupportPoints, bool bEnemyWindingUp)
 {
 	return bEnemyWindingUp && SupportPoints >= 1;
+}
+
+bool UZCTeamSubsystem::IsSwitchCooldownActive(float NowSeconds, float LastSwitchTimeSeconds, float CooldownSeconds)
+{
+	if (CooldownSeconds <= 0.0f)
+	{
+		return false;
+	}
+	const float Elapsed = NowSeconds - LastSwitchTimeSeconds;
+	// Elapsed < 0 视为无效/尚未换过（初始极值或时间回退），不处于冷却
+	return Elapsed >= 0.0f && Elapsed < CooldownSeconds;
+}
+
+float UZCTeamSubsystem::GetSwitchCooldownRemaining() const
+{
+	const float NowSeconds = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+	if (!IsSwitchCooldownActive(NowSeconds, LastSwitchTimeSeconds, SwitchCooldown))
+	{
+		return 0.0f;
+	}
+	return FMath::Max(0.0f, SwitchCooldown - (NowSeconds - LastSwitchTimeSeconds));
 }
 
 FVector UZCTeamSubsystem::ComputeSwitchEntryOffset(bool bReverseOrder, float BackOffset, float SideOffset)
@@ -218,6 +241,17 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	if (TargetIndex == ActiveIndex)
 	{
 		return false;
+	}
+
+	// 换人冷却：一次成功换人后 SwitchCooldown 秒内拒绝再次换人（防止误触/连按连续换人）
+	{
+		const float NowSeconds = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+		if (IsSwitchCooldownActive(NowSeconds, LastSwitchTimeSeconds, SwitchCooldown))
+		{
+			UE_LOG(LogZCCharacter, Log, TEXT("[小队] 换人被拒绝（%d → %d）：换人冷却中（剩余 %.2fs）"),
+				ActiveIndex + 1, TargetIndex + 1, GetSwitchCooldownRemaining());
+			return false;
+		}
 	}
 
 	AZCPlayerCharacter* Outgoing = TeamMembers[ActiveIndex].Get();
@@ -341,6 +375,9 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	}
 #endif
 
+	// 记录成功换人时间：本次换人起 SwitchCooldown 秒内拒绝再次换人
+	LastSwitchTimeSeconds = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] 换人冷却开始：%.2fs 内不可再次换人"), SwitchCooldown);
 	return true;
 }
 

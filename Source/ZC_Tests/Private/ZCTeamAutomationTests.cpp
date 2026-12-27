@@ -129,6 +129,21 @@ bool FZCTeamSwitchRulesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("负支援点视为无资源"),
 		UZCTeamSubsystem::CanTriggerAssistParry(-1, true));
 
+	// ---------- 换人冷却（1 秒） ----------
+	const UZCTeamSubsystem* TeamCDO = GetDefault<UZCTeamSubsystem>();
+	TestNotNull(TEXT("小队子系统 CDO 存在"), TeamCDO);
+	if (TeamCDO)
+	{
+		TestTrue(TEXT("换人冷却默认 1.0 秒"), FMath::IsNearlyEqual(TeamCDO->SwitchCooldown, 1.0f, 0.001f));
+	}
+	TestTrue(TEXT("刚换人（间隔 0s）处于冷却"), UZCTeamSubsystem::IsSwitchCooldownActive(10.0f, 10.0f, 1.0f));
+	TestTrue(TEXT("间隔 0.5s 仍处于冷却"), UZCTeamSubsystem::IsSwitchCooldownActive(10.5f, 10.0f, 1.0f));
+	TestTrue(TEXT("间隔 0.99s 仍处于冷却"), UZCTeamSubsystem::IsSwitchCooldownActive(10.99f, 10.0f, 1.0f));
+	TestFalse(TEXT("间隔 1.0s 冷却结束可换人"), UZCTeamSubsystem::IsSwitchCooldownActive(11.0f, 10.0f, 1.0f));
+	TestFalse(TEXT("间隔 2.0s 不在冷却"), UZCTeamSubsystem::IsSwitchCooldownActive(12.0f, 10.0f, 1.0f));
+	TestFalse(TEXT("上次换人时间晚于当前时间（无效）不算冷却"), UZCTeamSubsystem::IsSwitchCooldownActive(9.0f, 10.0f, 1.0f));
+	TestFalse(TEXT("冷却为 0 时始终可换人"), UZCTeamSubsystem::IsSwitchCooldownActive(10.0f, 10.0f, 0.0f));
+
 	return true;
 }
 

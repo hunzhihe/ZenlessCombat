@@ -614,6 +614,37 @@ float AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
 	return Duration;
 }
 
+void AZCPlayerCharacter::StopSwitchInAnimationImmediately()
+{
+	if (!ActiveSwitchMontage)
+	{
+		return;
+	}
+
+	UAnimMontage* MontageToStop = ActiveSwitchMontage;
+	ActiveSwitchMontage = nullptr;
+
+	if (USkeletalMeshComponent* MeshComponent = GetMesh())
+	{
+		if (UAnimInstance* AnimInstance = MeshComponent->GetAnimInstance())
+		{
+			if (AnimInstance->Montage_IsPlaying(MontageToStop))
+			{
+				// 0 秒混出：入场姿势当帧从槽位移除，不与随后播放的攻击第 1 段交叉混合
+				AnimInstance->Montage_Stop(0.0f, MontageToStop);
+				UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 攻击输入打断入场蒙太奇 %s（0 秒硬停，不混出）"),
+					*GetName(), *MontageToStop->GetName());
+			}
+		}
+	}
+
+	// 清掉入场蒙太奇上一帧产生的根运动速度：后续位移交给攻击蒙太奇自身根运动
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->StopMovementImmediately();
+	}
+}
+
 void AZCPlayerCharacter::CreateRuntimeInputAssets()
 {
 	if (MoveAction || LookAction || JumpAction || AttackAction || DodgeAction || ParryAction || UltimateAction
@@ -984,6 +1015,9 @@ void AZCPlayerCharacter::ZCToggleTrail()
 
 void AZCPlayerCharacter::Input_AttackStarted(const FInputActionValue& Value)
 {
+	// 换人后立刻按攻击：先把还在播的入场蒙太奇 0 秒硬停，避免入场姿势与攻击第 1 段混合导致姿态异常
+	StopSwitchInAnimationImmediately();
+
 	// 连携技 QTE：重击失衡敌人后窗口开启，窗口内按攻击键优先触发连携（高于连招/闪避反击）
 	const bool bChainAttackAvailable = CombatComponent && CombatComponent->IsChainAttackWindowOpen();
 	if (bChainAttackAvailable)
@@ -1115,6 +1149,9 @@ void AZCPlayerCharacter::Input_UltimateStarted(const FInputActionValue& Value)
 
 void AZCPlayerCharacter::Input_BranchSkillStarted(const FInputActionValue& Value)
 {
+	// 换人后立刻按右键分支技：同样先硬停入场蒙太奇，避免入场姿势与分支技首段混合
+	StopSwitchInAnimationImmediately();
+
 	UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent();
 	if (!ASC || !CombatComponent)
 	{

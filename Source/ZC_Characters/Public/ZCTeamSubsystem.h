@@ -72,6 +72,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ZC|Team")
 	bool IsTeamInitialized() const { return TeamMembers.Num() > 0; }
 
+	/** 当前换人冷却剩余秒数（0 = 可换人；供 UI/调试显示） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Team")
+	float GetSwitchCooldownRemaining() const;
+
 	UFUNCTION(BlueprintPure, Category = "ZC|Team")
 	int32 GetTeamSize() const { return TeamMembers.Num(); }
 
@@ -100,6 +104,12 @@ public:
 
 	/** 是否触发极限支援（换人弹刀）：敌人前摇中且支援点 ≥ 1 */
 	static bool CanTriggerAssistParry(int32 SupportPoints, bool bEnemyWindingUp);
+
+	/**
+	 * 纯逻辑：换人冷却是否生效（上次成功换人距今 < Cooldown 秒则拒绝换人）。
+	 * 时间使用世界时间秒；LastSwitchTime 初始为极小值，保证开局即可换人。
+	 */
+	static bool IsSwitchCooldownActive(float NowSeconds, float LastSwitchTimeSeconds, float CooldownSeconds);
 
 	/**
 	 * 纯逻辑：换人入场位置相对被替换角色的局部偏移（X=角色前方，Y=角色右侧）。
@@ -133,6 +143,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Team|Switch", meta = (ClampMin = "0.0"))
 	float SwitchInSideOffset = 120.0f;
 
+	/** 换人冷却（秒）：一次换人成功后，冷却时间内拒绝再次换人（默认 1.0s；0 = 无冷却） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Team|Switch", meta = (ClampMin = "0.0"))
+	float SwitchCooldown = 1.0f;
+
 	/** 调试：打印当前小队状态（槽位、上场、HP、能量、喧响值、支援点、是否死亡） */
 	void LogTeamStatus() const;
 
@@ -152,6 +166,9 @@ protected:
 
 	/** 当前上场槽位 */
 	int32 ActiveIndex = INDEX_NONE;
+
+	/** 上一次成功换人的世界时间（秒）；初始极小值保证开局可换人 */
+	float LastSwitchTimeSeconds = -1000000.0f;
 
 	/** 换人弹刀窗口计时 */
 	FTimerHandle AssistParryTimerHandle;

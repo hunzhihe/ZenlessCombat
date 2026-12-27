@@ -76,6 +76,13 @@ public:
 	float PlaySwitchInAnimation(bool bAssistParry);
 
 	/**
+	 * 立即硬停尚未播完的换人入场蒙太奇（0 秒混出、不交叉淡出）并停掉入场根运动速度。
+	 * 用途：换人后立刻按攻击键时，先清掉入场姿势再播攻击蒙太奇，
+	 * 避免入场蒙太奇以 0.2s 混出与攻击第 1 段同时叠加导致姿势异常。
+	 */
+	void StopSwitchInAnimationImmediately();
+
+	/**
 	 * 普通换人待退场（P1：B 先播入场动画，之后 A 才播放退场动画）：
 	 * 保持显示站定、关闭碰撞、无敌（State.Invincible）、停用移动，先不播退场蒙太奇；等待 ScheduleSwitchOutExit。
 	 */
