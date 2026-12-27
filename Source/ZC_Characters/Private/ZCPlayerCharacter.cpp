@@ -234,6 +234,7 @@ void AZCPlayerCharacter::ApplyCharacterData()
 	SwitchInBlendInTime = Data->Switch.SwitchInBlendInTime;
 	SwitchInBlendOutTime = Data->Switch.SwitchInBlendOutTime;
 	SwitchInMoveCancelBlendTime = Data->Switch.SwitchInMoveCancelBlendTime;
+	SwitchInMoveCancelTime = Data->Switch.SwitchInMoveCancelTime;
 	SwitchOutPlayRate = Data->Switch.SwitchOutPlayRate;
 	SwitchOutBlendInTime = Data->Switch.SwitchOutBlendInTime;
 	SwitchOutBlendOutTime = Data->Switch.SwitchOutBlendOutTime;
@@ -661,12 +662,13 @@ void AZCPlayerCharacter::InterruptSwitchInAnimationForMove()
 		{
 			if (AnimInstance->Montage_IsPlaying(MontageToStop))
 			{
-				// 短混出：入场姿势快速淡出，移动状态机（Walk/Run）的根运动立刻接管；
+				// 短混出：入场姿势快速淡出，移动状态机（Walk/Run）的根运动接管；
 				// 不清速度，让当前根运动平滑过渡到移动根运动，避免停顿感
 				const float BlendOutTime = FMath::Max(SwitchInMoveCancelBlendTime, 0.0f);
+				const float MontagePosition = AnimInstance->Montage_GetPosition(MontageToStop);
 				AnimInstance->Montage_Stop(BlendOutTime, MontageToStop);
-				UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 移动输入打断入场蒙太奇 %s（混出 %.2fs，立即恢复移动）"),
-					*GetName(), *MontageToStop->GetName(), BlendOutTime);
+				UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 移动输入使入场蒙太奇 %s 在 %.2fs 处开始 %.2fs 混出（恢复移动）"),
+					*GetName(), *MontageToStop->GetName(), MontagePosition, BlendOutTime);
 			}
 		}
 	}
@@ -909,10 +911,17 @@ void AZCPlayerCharacter::Input_Move(const FInputActionValue& Value)
 		}
 	}
 
-	// 换人入场期间推动方向键：立刻短混出打断入场蒙太奇，让移动状态机接管，不必等入场动画播完才能移动
+	// 换人入场期间推动/按住方向键：入场蒙太奇先播到 SwitchInMoveCancelTime（默认 1.0s），
+	// 到达后再用 SwitchInMoveCancelBlendTime（默认 0.08s）短混出淡出入场，让移动状态机接管；
+	// 未到 1.0s 不打断（继续播前 1 秒入场），超过 1.0s 才按方向键则立即淡出
 	if (ActiveSwitchMontage)
 	{
-		InterruptSwitchInAnimationForMove();
+		const UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+		const float MontagePosition = AnimInstance ? AnimInstance->Montage_GetPosition(ActiveSwitchMontage) : 0.0f;
+		if (MontagePosition >= FMath::Max(SwitchInMoveCancelTime, 0.0f))
+		{
+			InterruptSwitchInAnimationForMove();
+		}
 	}
 
 	// 只取控制器的 Yaw：相机俯仰不应影响移动方向
