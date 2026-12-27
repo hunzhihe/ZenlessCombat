@@ -83,6 +83,12 @@ public:
 	void StopSwitchInAnimationImmediately();
 
 	/**
+	 * 换人入场期间检测到移动输入时调用：以 SwitchInMoveCancelBlendTime（默认 0.08s）短混出停掉入场蒙太奇，
+	 * 让基础移动状态机（Walk/Run 根运动）立刻接管，不必等完整入场动画播完才能移动。
+	 */
+	void InterruptSwitchInAnimationForMove();
+
+	/**
 	 * 普通换人待退场（P1：A 退场与 B 入场同步）：
 	 * 保持显示站定、关闭碰撞、无敌（State.Invincible）、停用移动，先不播退场蒙太奇；
 	 * 由 SwitchTo 紧接着调用 BeginSwitchOutExit 与入场同步播放退场。
@@ -300,6 +306,10 @@ protected:
 	/** 入场动画混出时间（秒；弹刀动态蒙太奇混出 / 入场取消时停用） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.0"))
 	float SwitchInBlendOutTime = 0.2f;
+
+	/** 入场动画被移动输入打断时的快速混出时间（秒，默认 0.08s：越小移动恢复越快） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.0"))
+	float SwitchInMoveCancelBlendTime = 0.08f;
 
 	/** 退场蒙太奇播放倍率 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Team", meta = (ClampMin = "0.05", ClampMax = "4.0"))

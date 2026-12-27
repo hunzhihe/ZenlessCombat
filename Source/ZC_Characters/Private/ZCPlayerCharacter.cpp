@@ -233,6 +233,7 @@ void AZCPlayerCharacter::ApplyCharacterData()
 	SwitchInPlayRate = Data->Switch.SwitchInPlayRate;
 	SwitchInBlendInTime = Data->Switch.SwitchInBlendInTime;
 	SwitchInBlendOutTime = Data->Switch.SwitchInBlendOutTime;
+	SwitchInMoveCancelBlendTime = Data->Switch.SwitchInMoveCancelBlendTime;
 	SwitchOutPlayRate = Data->Switch.SwitchOutPlayRate;
 	SwitchOutBlendInTime = Data->Switch.SwitchOutBlendInTime;
 	SwitchOutBlendOutTime = Data->Switch.SwitchOutBlendOutTime;
@@ -644,6 +645,33 @@ void AZCPlayerCharacter::StopSwitchInAnimationImmediately()
 	}
 }
 
+void AZCPlayerCharacter::InterruptSwitchInAnimationForMove()
+{
+	if (!ActiveSwitchMontage)
+	{
+		return;
+	}
+
+	UAnimMontage* MontageToStop = ActiveSwitchMontage;
+	ActiveSwitchMontage = nullptr;
+
+	if (USkeletalMeshComponent* MeshComponent = GetMesh())
+	{
+		if (UAnimInstance* AnimInstance = MeshComponent->GetAnimInstance())
+		{
+			if (AnimInstance->Montage_IsPlaying(MontageToStop))
+			{
+				// 短混出：入场姿势快速淡出，移动状态机（Walk/Run）的根运动立刻接管；
+				// 不清速度，让当前根运动平滑过渡到移动根运动，避免停顿感
+				const float BlendOutTime = FMath::Max(SwitchInMoveCancelBlendTime, 0.0f);
+				AnimInstance->Montage_Stop(BlendOutTime, MontageToStop);
+				UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 移动输入打断入场蒙太奇 %s（混出 %.2fs，立即恢复移动）"),
+					*GetName(), *MontageToStop->GetName(), BlendOutTime);
+			}
+		}
+	}
+}
+
 void AZCPlayerCharacter::CreateRuntimeInputAssets()
 {
 	if (MoveAction || LookAction || JumpAction || AttackAction || DodgeAction || ParryAction || UltimateAction
@@ -879,6 +907,12 @@ void AZCPlayerCharacter::Input_Move(const FInputActionValue& Value)
 		{
 			return;
 		}
+	}
+
+	// 换人入场期间推动方向键：立刻短混出打断入场蒙太奇，让移动状态机接管，不必等入场动画播完才能移动
+	if (ActiveSwitchMontage)
+	{
+		InterruptSwitchInAnimationForMove();
 	}
 
 	// 只取控制器的 Yaw：相机俯仰不应影响移动方向

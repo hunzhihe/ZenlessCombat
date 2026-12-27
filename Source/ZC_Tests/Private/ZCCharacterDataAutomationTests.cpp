@@ -136,6 +136,7 @@ bool FZCCharacterDataDefaultsTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("入场蒙太奇倍率 1.0"), Data->Switch.SwitchInPlayRate, 1.0f);
 	TestEqual(TEXT("入场蒙太奇混入 0.06"), Data->Switch.SwitchInBlendInTime, 0.06f);
 	TestEqual(TEXT("入场蒙太奇混出 0.2"), Data->Switch.SwitchInBlendOutTime, 0.2f);
+	TestEqual(TEXT("入场被移动打断的快速混出 0.08"), Data->Switch.SwitchInMoveCancelBlendTime, 0.08f);
 	TestEqual(TEXT("退场蒙太奇倍率 1.0"), Data->Switch.SwitchOutPlayRate, 1.0f);
 	TestEqual(TEXT("退场蒙太奇混入 0.06"), Data->Switch.SwitchOutBlendInTime, 0.06f);
 	TestEqual(TEXT("退场蒙太奇混出 0.2"), Data->Switch.SwitchOutBlendOutTime, 0.2f);
