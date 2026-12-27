@@ -425,18 +425,22 @@ void AZCPlayerCharacter::ScheduleSwitchOutExit(float Delay)
 float AZCPlayerCharacter::BeginSwitchOutExit()
 {
 	// 退场表现：保持显示、关闭碰撞、无敌，播放退场动画（SwitchOut_Normal），由动画根运动带走角色。
-	// 关键：待退场阶段调用过 DisableMovement()（MOVE_None），若这里不恢复 MOVE_Walking，
-	// 引擎 UCharacterMovementComponent::PerformMovement 开头遇到 MOVE_None 会直接 RootMotionParams.Clear()，
-	// 根运动被吞掉 —— 表现就是“原地播退场动画、没有位移”。
-	// 恢复 MOVE_Walking 后：A 已被 UnPossess 没有控制器，CMC 只在“无控制器且正在播放根运动”时调用
-	// ControlledCharacterMove，因此不会响应任何移动输入，只会按退场动画的根运动位移。
+	// 两个会让退场“原地播动画、没有位移”的引擎坑（均已实测定位）：
+	//   1) 待退场阶段调过 DisableMovement()（MOVE_None）—— PerformMovement 开头遇到 MOVE_None 直接
+	//      RootMotionParams.Clear() 吞掉根运动，所以这里必须切出 MOVE_None；
+	//   2) 退场期间无碰撞（SetActorEnableCollision(false) → 胶囊 IsQueryCollisionEnabled()=false），
+	//      而 PhysWalking 开头遇到“碰撞未启用”会直接 return（并保持 Walking），同样不产生位移。
+	// 因此改用 MOVE_Flying 承载根运动：不做地面查询、不受重力、不依赖碰撞启用，
+	// 只由 ApplyRootMotionToVelocity 按退场动画根位移移动（实测 0.93s 位移约 454cm）。
+	// A 已被 UnPossess 没有控制器，CMC 只在“无控制器且正在播放根运动”时调用 ControlledCharacterMove，
+	// 不会响应任何移动输入；退场结束 SetTeamDormant(true) 再停用移动并隐藏。
 	bSwitchOutPendingExit = false;
 	SetActorEnableCollision(false);
 
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
 		Movement->StopMovementImmediately();
-		Movement->SetMovementMode(MOVE_Walking);
+		Movement->SetMovementMode(MOVE_Flying);
 	}
 
 	// 待退场阶段已挂过则复用；换人弹刀等直接调用本函数的路径在这里补挂

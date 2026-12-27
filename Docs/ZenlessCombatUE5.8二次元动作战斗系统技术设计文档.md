@@ -1910,7 +1910,10 @@ ThirdParty/
   - 换人弹刀（`bAssistParry`）保持 A 立即退场、B 播 `Parry_H` 弹刀动画并开启招架窗口，后续新弹刀 GA 接入再调整。
 - 测试更新 `ZC.Camera.Math`（默认俯仰 -45°、正后方 45°/600cm 位置、任意视角距离恒定 600cm、正上方俯视继承、换人立即切 B 阶段）与 `ZC.Camera.Defaults`（OrbitDistance=600 / DefaultPitch=-45 / HoldOldTargetDelay=0 / SwitchFOV=BaseFOV），全量 63/63。
 - **测试期简化镜头（`AZCCombatCameraDirector::bEnableExtraCameraEffects` 默认 `false`）**：关闭全部额外镜头动作 —— FOV 推拉/过渡（恒定 `BaseFOV`）、镜头震动、敌人焦点构图（观察点恒为角色支点）、镜头碰撞缩进（不做球扫掠拉回）、位置/旋转缓动（严格落在 600cm 球面环绕点）；仅保留主机位环绕 + 鼠标视角 + 换人视角继承。调通基础表现后把该开关设为 `true` 即恢复全部效果。
-- **退场无位移修复（根运动被 CMC 吞掉）**：`SK_Anbi08_Anbi_SwitchOut_Normal` 本身开启了根运动且有约 666cm 累计位移（`extract_root_track_transform` 实测，终点约 -544cm）；根因是 `PrepareSwitchOutStandby()` / `BeginSwitchOutExit()` 调用了 `DisableMovement()` 把移动模式设为 `MOVE_None`，而引擎 `UCharacterMovementComponent::PerformMovement` 开头对 `MOVE_None` 直接 `RootMotionParams.Clear()`（只消费不应用），导致退场蒙太奇原地播放。修复：`BeginSwitchOutExit()` 在播放退场蒙太奇前 `StopMovementImmediately() + SetMovementMode(MOVE_Walking)`；A 已被 `UnPossess` 无控制器，CMC 仅在“无控制器且播放根运动”时走 `ControlledCharacterMove`，因此不会响应输入，仅按根运动位移。待退场阶段仍保持 `MOVE_None` 站定。
+- **退场无位移修复（两个引擎坑）**：`SK_Anbi08_Anbi_SwitchOut_Normal` 本身开启了根运动（`extract_root_track_transform` 实测累计约 666cm、净位移约 454cm）。
+  1. 第一层：`PrepareSwitchOutStandby()` / `BeginSwitchOutExit()` 调 `DisableMovement()` 设为 `MOVE_None`，`UCharacterMovementComponent::PerformMovement` 开头对 `MOVE_None` 直接 `RootMotionParams.Clear()` 吞掉根运动。
+  2. 第二层（第一次修复后仍原地）：`BeginSwitchOutExit` 改 `MOVE_Walking` 后，因退场期间 `SetActorEnableCollision(false)` 使胶囊 `IsQueryCollisionEnabled()==false`，`UCharacterMovementComponent::PhysWalking` 开头 `if (!UpdatedComponent->IsQueryCollisionEnabled()) { SetMovementMode(MOVE_Walking); return; }` 直接返回不位移（实测日志：速度已按根运动变化但位置恒为 0）。
+  3. 最终修复：`BeginSwitchOutExit()` 在播放退场蒙太奇前 `StopMovementImmediately() + SetMovementMode(MOVE_Flying)` —— Flying 不做地面查询、不受重力、不依赖碰撞启用，由 `ApplyRootMotionToVelocity` 按根运动位移。无头 `-game`（`-DisablePlugins=AdvanceFrontUI`，`-ExecCmds` 触发换人）实测 A 位置从 (-297,-380,148) → (-751,-380,148)，净位移 454cm（先向前约 130cm 再向后回撤），全程 Z 不变。A 已被 `UnPossess` 无控制器，CMC 仅因 `!Controller && IsPlayingRootMotion()` 走 `ControlledCharacterMove`，不响应输入；退场结束 `SetTeamDormant(true)` 停用移动并隐藏。待退场阶段仍保持 `MOVE_None` 站定。
 
 
 ## 阶段六：敌人和 Boss
