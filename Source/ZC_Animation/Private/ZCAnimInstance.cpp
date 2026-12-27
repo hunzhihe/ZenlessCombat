@@ -194,9 +194,19 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	// 起步段：静止 -> 移动的上升沿
 	if (bIsMoving && !bWasMovingLastFrame)
 	{
-		bPlayWalkStart = true;
-		WalkStartTimer = WalkStartDuration;
-		UE_LOG(LogTemp, Log, TEXT("[Locomotion] 起步，播放 Walk_Start（%.2fs）"), WalkStartDuration);
+		if (bShouldRun)
+		{
+			// 换人继承奔跑档：跳过 Walk_Start 起步段，直接进入奔跑状态（否则会先播 1.17s 起步像走路再转跑）
+			bPlayWalkStart = false;
+			WalkStartTimer = 0.0f;
+			UE_LOG(LogTemp, Log, TEXT("[Locomotion] 继承奔跑档直接起跑，跳过 Walk_Start"));
+		}
+		else
+		{
+			bPlayWalkStart = true;
+			WalkStartTimer = WalkStartDuration;
+			UE_LOG(LogTemp, Log, TEXT("[Locomotion] 起步，播放 Walk_Start（%.2fs）"), WalkStartDuration);
+		}
 	}
 
 	if (WalkStartTimer > 0.0f)
