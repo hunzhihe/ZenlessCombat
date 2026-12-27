@@ -369,9 +369,8 @@ void AZCPlayerCharacter::SetTeamDormant(bool bDormant)
 
 void AZCPlayerCharacter::PrepareSwitchOutStandby()
 {
-	// P1 普通换人：B 先播入场动画，之后 A 才播放退场动画。
-	// 待退场期间 A 保持显示站定，但关闭碰撞、无敌、停用移动
-	// （避免被 B 的入场根运动撞开、被敌人攻击命中，或被玩家输入再次操控）。
+	// P1 普通换人：B 入场与 A 退场同步开始；本函数先把 A 置为待退场（保持显示站定、关闭碰撞、无敌、停用移动，
+	// 避免被 B 的入场根运动撞开、被敌人攻击命中，或被玩家输入再次操控），随后由 SwitchTo 立即调用 BeginSwitchOutExit。
 	bSwitchOutPendingExit = true;
 	SetActorEnableCollision(false);
 
@@ -391,7 +390,7 @@ void AZCPlayerCharacter::PrepareSwitchOutStandby()
 		}
 	}
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 进入待退场（保持显示/无碰撞/无敌/停用移动，等新角色入场动画播完再播退场）"),
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 进入待退场（保持显示/无碰撞/无敌/停用移动，即将与入场同步退场）"),
 		*GetName());
 }
 
@@ -609,7 +608,7 @@ float AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
 			/*bStopAllMontages=*/true);
 	}
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 播放换人入场蒙太奇：%s（%.2fs，倍率 %.2f，混入 %.2fs；播完后旧角色退场）"),
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 播放换人入场蒙太奇：%s（%.2fs，倍率 %.2f，混入 %.2fs；与旧角色退场同步）"),
 		*GetName(), *Montage->GetName(), Duration, Rate, SwitchInBlendInTime);
 	return Duration;
 }

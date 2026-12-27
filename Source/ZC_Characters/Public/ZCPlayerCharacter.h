@@ -83,15 +83,13 @@ public:
 	void StopSwitchInAnimationImmediately();
 
 	/**
-	 * 普通换人待退场（P1：B 先播入场动画，之后 A 才播放退场动画）：
-	 * 保持显示站定、关闭碰撞、无敌（State.Invincible）、停用移动，先不播退场蒙太奇；等待 ScheduleSwitchOutExit。
+	 * 普通换人待退场（P1：A 退场与 B 入场同步）：
+	 * 保持显示站定、关闭碰撞、无敌（State.Invincible）、停用移动，先不播退场蒙太奇；
+	 * 由 SwitchTo 紧接着调用 BeginSwitchOutExit 与入场同步播放退场。
 	 */
 	void PrepareSwitchOutStandby();
 
-	/**
-	 * 延迟 Delay 秒后开始退场表现（Delay <= 0 立即开始）；
-	 * 用于普通换人在 B 的入场动画播完后再让 A 播放退场动画。
-	 */
+	/** 可选：延迟 Delay 秒后开始退场表现（Delay <= 0 立即开始；默认换人流程同步调用 BeginSwitchOutExit） */
 	void ScheduleSwitchOutExit(float Delay);
 
 	/**
@@ -327,13 +325,13 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> ActiveSwitchOutMontage;
 
-	/** 退场计时器：待退场延迟（等 B 入场结束）与退场动画播完（FinishSwitchOutExit）共用 */
+	/** 退场计时器：退场播完（FinishSwitchOutExit）与可选延迟调度共用 */
 	FTimerHandle SwitchOutTimerHandle;
 
 	/** 退场期间是否由本角色挂上了无敌标签（结束/取消时按此移除，避免误清其他无敌来源） */
 	bool bSwitchOutInvincible = false;
 
-	/** 是否处于待退场（A 保持显示/无碰撞/无敌，等待 B 入场动画播完再播退场，P1 普通换人） */
+	/** 是否处于待退场（A 保持显示/无碰撞/无敌，等待立即同步退场） */
 	bool bSwitchOutPendingExit = false;
 
 	/** 是否处于退场表现中（退场动画尚未播完） */

@@ -303,7 +303,7 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 		SwitchTransform.GetLocation(), IncomingRotation, bReverseOrder, SwitchInBackOffset, SwitchInSideOffset);
 
 	// 1) 下场角色：取消所有动作与窗口，停止位移；进入待退场（保持显示站定、无碰撞、无敌、停用移动），
-	//    普通换人时先不播退场 —— 等 B 的入场动画播完后再开始 A 的退场表现（P1 表现顺序：B 入场 → A 退场）
+	//    普通换人时与 B 的入场同步播放退场（在下方 OnTeamSwitched 之后一起触发）
 	Outgoing->PrepareForSwitchOut();
 	Outgoing->PrepareSwitchOutStandby();
 
@@ -331,8 +331,8 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	OnTeamSwitched.Broadcast(FromIndex, TargetIndex);
 
 	// 5) 换人表现顺序：
-	//    P1 普通换人：B 先播入场蒙太奇 AMT_SwitchIn_Normal，播完之后 A 才播放退场蒙太奇 AMT_SwitchOut_Normal
-	//    （A 待退期间保持显示/无碰撞/无敌/停用移动）；换人弹刀则 A 立即退场，B 播 Parry_H 弹刀动画 + 招架窗口
+	//    P1 普通换人：B 入场蒙太奇 AMT_SwitchIn_Normal 与 A 退场蒙太奇 AMT_SwitchOut_Normal 同步开始播放
+	//    （A 待退期间保持显示/无碰撞/无敌/停用移动，退场由根运动带走）；换人弹刀同样 A 立即退场，B 播 Parry_H 弹刀动画 + 招架窗口
 	if (bAssistParry)
 	{
 		Outgoing->BeginSwitchOutExit();
@@ -353,15 +353,16 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	}
 	else
 	{
-		const float EnterDuration = Incoming->PlaySwitchInAnimation(false);
-		Outgoing->ScheduleSwitchOutExit(EnterDuration);
+		// P1 普通换人：B 入场与 A 退场同步开始（不再等 B 入场播完再退场）
+		Incoming->PlaySwitchInAnimation(false);
+		Outgoing->BeginSwitchOutExit();
 	}
 
 	UE_LOG(LogZCCharacter, Log, TEXT("[小队] 换人 %d → %d（%s）：%s 从%s入场（位置=%s），%s %s（%s）"),
 		FromIndex + 1, TargetIndex + 1, bReverseOrder ? TEXT("Q/逆序") : TEXT("E/顺序"),
 		*Incoming->GetName(), bReverseOrder ? TEXT("左后方") : TEXT("右后方"),
 		*IncomingLocation.ToCompactString(), *Outgoing->GetName(),
-		bAssistParry ? TEXT("立即退场") : TEXT("待入场播完后退场"),
+		bAssistParry ? TEXT("立即退场") : TEXT("与入场同步退场"),
 		bAssistParry ? TEXT("换人弹刀") : TEXT("普通换人"));
 
 #if !UE_BUILD_SHIPPING

@@ -1903,10 +1903,10 @@ ThirdParty/
 
 - **主机位（A / B 通用）**：相机位于角色正后方 45° 俯视（`DefaultPitch=-45°`）、距离 600cm（`OrbitDistance=600`）；鼠标移动改变 `ControlRotation`（Yaw + Pitch），相机绕角色做**球面环绕**，相对角色距离恒为 600cm；俯仰下限 `-89°` 允许把视角拉到角色正上方俯视。位置 = `Pivot - OrbitRotation.Vector() * 600`，朝向 = 看向 `Pivot`（与敌人焦点按权重混合）。
 - **按下换人键后的相机**：`OnTeamSwitched` 先于动画广播 → `UZCCameraSubsystem::HandleTeamSwitched` → `BeginTeamSwitch(A, B)`；`HoldOldTargetDelay=0` 使跟随目标立即切到 B 的主机位，位置按 `SwitchFollowSpeed=6.5` 平滑到 B 的 600cm 环绕点（0.45s 过渡），FOV 保持 75 不变。**视角继承**：`UZCTeamSubsystem::SwitchTo` 在 `Possess` 前后保存/恢复 `ControlRotation`，相机导演用同一个 `ControlRotation + DefaultPitch` 计算 B 的环绕角 —— 换人前鼠标把视角从正后方 45° 拉到正上方，换人后 B 的主机位仍是正上方俯视（Yaw、Pitch 均继承）。
-- **换人表现顺序（B 先入场，A 后退场）**：
-  - `AZCPlayerCharacter::PrepareSwitchOutStandby()`：A 取消动作后进入待退场（保持显示站定、关闭碰撞、无敌 `State.Invincible`、停用移动、不播退场蒙太奇）。
-  - `PlaySwitchInAnimation(false)` 改为返回入场时长（`AMT_SwitchIn_Normal` 长度 / 倍率 = 1.7667s），B 先播放该入场蒙太奇。
-  - `ScheduleSwitchOutExit(EnterDuration)`：等 B 入场动画播完后（1.7667s）才调 `BeginSwitchOutExit()` 播放 A 的退场蒙太奇 `AMT_SwitchOut_Normal`（0.9333s），播完隐藏休眠；退场中/待退场若被换回场上则 `CancelSwitchOutExit()` 清计时、无敌与蒙太奇。
+- **换人表现顺序（A 退场与 B 入场同步）**：
+  - `AZCPlayerCharacter::PrepareSwitchOutStandby()`：A 取消动作后进入待退场（保持显示站定、关闭碰撞、无敌 `State.Invincible`、停用移动、暂不播退场蒙太奇）。
+  - `SwitchTo` 普通换人分支：`Incoming->PlaySwitchInAnimation(false)` 播放 B 入场蒙太奇 `AMT_SwitchIn_Normal`（1.7667s），同一帧紧接着 `Outgoing->BeginSwitchOutExit()` 播放 A 退场蒙太奇 `AMT_SwitchOut_Normal`（0.9333s，根运动位移约 454cm），两者同步开始；A 播完自动隐藏休眠（B 入场剩余时间继续播）。
+  - 退场中/待退场若被换回场上则 `CancelSwitchOutExit()` 清计时、无敌、退场蒙太奇，并恢复 `MOVE_Walking`。`ScheduleSwitchOutExit(Delay)` 仍保留为可选延迟调度工具（默认流程不再延迟等待）。
   - 换人弹刀（`bAssistParry`）保持 A 立即退场、B 播 `Parry_H` 弹刀动画并开启招架窗口，后续新弹刀 GA 接入再调整。
 - 测试更新 `ZC.Camera.Math`（默认俯仰 -45°、正后方 45°/600cm 位置、任意视角距离恒定 600cm、正上方俯视继承、换人立即切 B 阶段）与 `ZC.Camera.Defaults`（OrbitDistance=600 / DefaultPitch=-45 / HoldOldTargetDelay=0 / SwitchFOV=BaseFOV），全量 63/63。
 - **测试期简化镜头（`AZCCombatCameraDirector::bEnableExtraCameraEffects` 默认 `false`）**：关闭全部额外镜头动作 —— FOV 推拉/过渡（恒定 `BaseFOV`）、镜头震动、敌人焦点构图（观察点恒为角色支点）、镜头碰撞缩进（不做球扫掠拉回）、位置/旋转缓动（严格落在 600cm 球面环绕点）；仅保留主机位环绕 + 鼠标视角 + 换人视角继承。调通基础表现后把该开关设为 `true` 即恢复全部效果。
