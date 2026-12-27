@@ -50,8 +50,8 @@ void AZCCombatCameraDirector::BeginPlay()
 	}
 
 	UE_LOG(LogZCPresentation, Log,
-		TEXT("[相机] 导演就绪：后置 %.0f / 侧置 %.0f / 高度 %.0f，跟随速度 %.1f，FOV %.0f，换人过渡 %.2fs（先保持旧目标 %.2fs，速度 %.1f，FOV %.0f）"),
-		FollowConfig.BackDistance, FollowConfig.SideOffset, FollowConfig.HeightOffset,
+		TEXT("[相机] 导演就绪：主机位环绕 %.0fcm / 默认俯仰 %.0f°（正后方 45° 俯视），跟随速度 %.1f，FOV %.0f，换人过渡 %.2fs（先保持旧目标 %.2fs，速度 %.1f，FOV %.0f）"),
+		FollowConfig.OrbitDistance, FollowConfig.DefaultPitch,
 		FollowConfig.FollowSpeed, FollowConfig.BaseFOV,
 		SwitchConfig.TransitionDuration, SwitchConfig.HoldOldTargetDelay,
 		SwitchConfig.SwitchFollowSpeed, SwitchConfig.SwitchFOV);
@@ -382,7 +382,9 @@ void AZCCombatCameraDirector::Tick(float DeltaSeconds)
 
 	// ---------- 2) 支点、视角环绕、敌人焦点 ----------
 	const FVector TargetLocation = Target->GetActorLocation();
-	const FRotator OrbitRotation = ZCCameraMath::ClampOrbitRotation(PlayerController->GetControlRotation(), FollowConfig.MinPitch, FollowConfig.MaxPitch);
+	// 鼠标控制旋转 + 主机位默认俯仰（-45°）= 当前环绕角；换人后控制旋转保持不变 → 视角自动继承
+	const FRotator OrbitRotation = ZCCameraMath::ComputeOrbitRotation(
+		PlayerController->GetControlRotation(), FollowConfig.DefaultPitch, FollowConfig.MinPitch, FollowConfig.MaxPitch);
 	const FVector Pivot = TargetLocation + FVector(0.0f, 0.0f, FollowConfig.PivotHeightOffset);
 
 	EnemyRefreshTimer -= DeltaSeconds;
@@ -418,7 +420,7 @@ void AZCCombatCameraDirector::Tick(float DeltaSeconds)
 
 	// ---------- 3) 期望位置 / 位置平滑 / 碰撞 ----------
 	const FVector DesiredLocation = ZCCameraMath::ComputeOrbitCameraLocation(
-		Pivot, OrbitRotation, FollowConfig.BackDistance, FollowConfig.SideOffset, FollowConfig.HeightOffset);
+		Pivot, OrbitRotation, FollowConfig.OrbitDistance);
 
 	const bool bInSwitchBlend = (SwitchPhase == EZCCameraSwitchPhase::BlendingToNewTarget);
 	const float FollowSpeed = bInSwitchBlend ? SwitchConfig.SwitchFollowSpeed : FollowConfig.FollowSpeed;

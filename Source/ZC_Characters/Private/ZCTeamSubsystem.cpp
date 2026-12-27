@@ -268,10 +268,10 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	const FVector IncomingLocation = ComputeSwitchEntryLocation(
 		SwitchTransform.GetLocation(), IncomingRotation, bReverseOrder, SwitchInBackOffset, SwitchInSideOffset);
 
-	// 1) 下场角色：取消所有动作与窗口，停止位移；随后原地进入退场表现
-	//    （保持显示、播放退场动画 SwitchOut_Normal、关闭碰撞、无敌、停用移动，播完自动隐藏休眠）
+	// 1) 下场角色：取消所有动作与窗口，停止位移；进入待退场（保持显示站定、无碰撞、无敌、停用移动），
+	//    普通换人时先不播退场 —— 等 B 的入场动画播完后再开始 A 的退场表现（P1 表现顺序：B 入场 → A 退场）
 	Outgoing->PrepareForSwitchOut();
-	Outgoing->BeginSwitchOutExit();
+	Outgoing->PrepareSwitchOutStandby();
 
 	// 2) 上场角色：移到入场位置（顺序=E 右后方 / 逆序=Q 左后方，面向与下场角色一致），恢复显示/碰撞/移动；
 	//    被替换角色不位移，因此恰好位于新角色的另一侧前方（顺序=左前方 / 逆序=右前方）
@@ -280,10 +280,10 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 
 	// 3) 接管控制权：Possess 内部会自动 UnPossess 旧 Pawn（其 UnPossessed 摘掉旧输入映射），
 	//    并触发新 Pawn 的 PawnClientRestart（挂新输入映射、绑定输入）。
-	//    镜头由表现层独立相机系统接管（UZCCameraSubsystem 已关闭 PlayerController 自动切镜头并持有 ViewTarget=相机导演），
-	//    换人在下方 OnTeamSwitched.Broadcast 后由相机导演按时间轴缓动到新角色。
-	//    注意：Possess 内部会把 ControlRotation 重置为新 Pawn 朝向（Pitch 归 0），这里恢复换人前的视角角，
-	//    保证相机导演沿用玩家当前环绕角（例如俯视）平滑跟到新角色，不会突然落回水平视角。
+	//    镜头由表现层独立相机系统接管（UZCCameraSubsystem 已关闭 PlayerController 自动切镜头并持有 ViewTarget=相机导演）：
+	//    P1 普通换人：按下换人键后相机立即切到 B 的主机位（同样 600cm 环绕距离 + 当前环绕视角），
+	//    视角继承靠"Possess 前后保存/恢复 ControlRotation"实现（Possess 会把俯仰归零；
+	//    相机导演用 ControlRotation + 默认 -45° 俯仰计算环绕角，所以换人前鼠标拉到正上方，换人后 B 仍是正上方俯视）。
 	const FRotator ControlRotationBeforeSwitch = PlayerController->GetControlRotation();
 	PlayerController->Possess(Incoming);
 	PlayerController->SetControlRotation(ControlRotationBeforeSwitch);
@@ -293,9 +293,16 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 
 	ActiveIndex = TargetIndex;
 
-	// 5) 换人弹刀：消耗 1 支援点 + 播 Parry_H 换人弹刀动画 + 开启招架窗口；否则播普通入场动画
+	// 通知表现层（相机系统）换人：相机立即切到 B 的主机位并继承当前视角
+	OnTeamSwitched.Broadcast(FromIndex, TargetIndex);
+
+	// 5) 换人表现顺序：
+	//    P1 普通换人：B 先播入场蒙太奇 AMT_SwitchIn_Normal，播完之后 A 才播放退场蒙太奇 AMT_SwitchOut_Normal
+	//    （A 待退期间保持显示/无碰撞/无敌/停用移动）；换人弹刀则 A 立即退场，B 播 Parry_H 弹刀动画 + 招架窗口
 	if (bAssistParry)
 	{
+		Outgoing->BeginSwitchOutExit();
+
 		UZCAttributeSet* IncomingAttributes = Incoming->GetZCAttributeSet();
 		UZCAbilitySystemComponent* IncomingASCWritable = Incoming->GetZCAbilitySystemComponent();
 		if (IncomingAttributes && IncomingASCWritable)
@@ -312,16 +319,16 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	}
 	else
 	{
-		Incoming->PlaySwitchInAnimation(false);
+		const float EnterDuration = Incoming->PlaySwitchInAnimation(false);
+		Outgoing->ScheduleSwitchOutExit(EnterDuration);
 	}
 
-	OnTeamSwitched.Broadcast(FromIndex, TargetIndex);
-
-	UE_LOG(LogZCCharacter, Log, TEXT("[小队] 换人 %d → %d（%s）：%s 从%s入场（位置=%s），%s 原地退场（%s）"),
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] 换人 %d → %d（%s）：%s 从%s入场（位置=%s），%s %s（%s）"),
 		FromIndex + 1, TargetIndex + 1, bReverseOrder ? TEXT("Q/逆序") : TEXT("E/顺序"),
 		*Incoming->GetName(), bReverseOrder ? TEXT("左后方") : TEXT("右后方"),
 		*IncomingLocation.ToCompactString(), *Outgoing->GetName(),
-		bAssistParry ? TEXT("换人弹刀/普通退场") : TEXT("普通退场"));
+		bAssistParry ? TEXT("立即退场") : TEXT("待入场播完后退场"),
+		bAssistParry ? TEXT("换人弹刀") : TEXT("普通换人"));
 
 #if !UE_BUILD_SHIPPING
 	if (GEngine)

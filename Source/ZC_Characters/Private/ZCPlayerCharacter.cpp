@@ -367,9 +367,12 @@ void AZCPlayerCharacter::SetTeamDormant(bool bDormant)
 	}
 }
 
-float AZCPlayerCharacter::BeginSwitchOutExit()
+void AZCPlayerCharacter::PrepareSwitchOutStandby()
 {
-	// 退场表现：原地保持显示、关闭碰撞、无敌、停用移动，播放退场动画（SwitchOut_Normal）
+	// P1 普通换人：B 先播入场动画，之后 A 才播放退场动画。
+	// 待退场期间 A 保持显示站定，但关闭碰撞、无敌、停用移动
+	// （避免被 B 的入场根运动撞开、被敌人攻击命中，或被玩家输入再次操控）。
+	bSwitchOutPendingExit = true;
 	SetActorEnableCollision(false);
 
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
@@ -378,11 +381,67 @@ float AZCPlayerCharacter::BeginSwitchOutExit()
 		Movement->DisableMovement();
 	}
 
-	// 退场期间无敌（State.Invincible：伤害结算层直接丢弃伤害 / 受击 GA 被阻挡）
+	// 待退场/退场期间统一无敌（State.Invincible：伤害结算层直接丢弃伤害 / 受击 GA 被阻挡）
 	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
 	{
-		ASC->AddLooseGameplayTag(ZCGameplayTags::State_Invincible);
-		bSwitchOutInvincible = true;
+		if (!bSwitchOutInvincible)
+		{
+			ASC->AddLooseGameplayTag(ZCGameplayTags::State_Invincible);
+			bSwitchOutInvincible = true;
+		}
+	}
+
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 进入待退场（保持显示/无碰撞/无敌/停用移动，等新角色入场动画播完再播退场）"),
+		*GetName());
+}
+
+void AZCPlayerCharacter::ScheduleSwitchOutExit(float Delay)
+{
+	if (!GetWorld())
+	{
+		BeginSwitchOutExit();
+		return;
+	}
+
+	GetWorldTimerManager().ClearTimer(SwitchOutTimerHandle);
+	if (Delay <= KINDA_SMALL_NUMBER)
+	{
+		BeginSwitchOutExit();
+		return;
+	}
+
+	GetWorldTimerManager().SetTimer(
+		SwitchOutTimerHandle,
+		FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			BeginSwitchOutExit();
+		}),
+		Delay,
+		false);
+
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 将在 %.2fs 后开始退场（等新角色入场动画播完）"), *GetName(), Delay);
+}
+
+float AZCPlayerCharacter::BeginSwitchOutExit()
+{
+	// 退场表现：原地保持显示、关闭碰撞、无敌、停用移动，播放退场动画（SwitchOut_Normal）
+	bSwitchOutPendingExit = false;
+	SetActorEnableCollision(false);
+
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->StopMovementImmediately();
+		Movement->DisableMovement();
+	}
+
+	// 待退场阶段已挂过则复用；换人弹刀等直接调用本函数的路径在这里补挂
+	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
+	{
+		if (!bSwitchOutInvincible)
+		{
+			ASC->AddLooseGameplayTag(ZCGameplayTags::State_Invincible);
+			bSwitchOutInvincible = true;
+		}
 	}
 
 	// 默认按退场蒙太奇长度 / 播放倍率；缺蒙太奇时用 SwitchOutFallbackDuration（默认 0.9333s）兜底
@@ -461,10 +520,13 @@ void AZCPlayerCharacter::CancelSwitchOutExit()
 		ActiveSwitchOutMontage = nullptr;
 	}
 
-	if (bIsSwitchingOut)
+	if (bIsSwitchingOut || bSwitchOutPendingExit)
 	{
+		const bool bWasExiting = bIsSwitchingOut;
 		bIsSwitchingOut = false;
-		UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 取消未完成的退场表现（重新上场/被唤醒）"), *GetName());
+		bSwitchOutPendingExit = false;
+		UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 取消未完成的%s（重新上场/被唤醒）"),
+			*GetName(), bWasExiting ? TEXT("退场表现") : TEXT("待退场"));
 	}
 }
 
@@ -488,7 +550,7 @@ void AZCPlayerCharacter::FinishSwitchOutExit()
 	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 退场表现结束：隐藏并休眠"), *GetName());
 }
 
-void AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
+float AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
 {
 	USkeletalMeshComponent* MeshComponent = GetMesh();
 	UAnimInstance* AnimInstance = MeshComponent ? MeshComponent->GetAnimInstance() : nullptr;
@@ -500,7 +562,7 @@ void AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
 		if (!Sequence)
 		{
 			UE_LOG(LogZCCharacter, Warning, TEXT("[小队] %s 找不到换人弹刀动画，跳过播放"), *GetName());
-			return;
+			return 0.0f;
 		}
 
 		if (AnimInstance)
@@ -509,9 +571,10 @@ void AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
 				Sequence, TEXT("DefaultSlot"), SwitchInBlendInTime, SwitchInBlendOutTime, 1.0f, 1);
 		}
 
+		const float Duration = Sequence->GetPlayLength();
 		UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 播放换人弹刀动画：%s（%.2fs）"),
-			*GetName(), *Sequence->GetName(), Sequence->GetPlayLength());
-		return;
+			*GetName(), *Sequence->GetName(), Duration);
+		return Duration;
 	}
 
 	// 常规入场：播放入场蒙太奇 AMT_SwitchIn_Normal（独占槽位，混入/倍率可调）
@@ -519,10 +582,11 @@ void AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
 	if (!Montage)
 	{
 		UE_LOG(LogZCCharacter, Warning, TEXT("[小队] %s 找不到入场蒙太奇（AMT_SwitchIn_Normal），跳过播放"), *GetName());
-		return;
+		return 0.0f;
 	}
 
 	const float Rate = FMath::Clamp(SwitchInPlayRate, 0.05f, 4.0f);
+	const float Duration = FMath::Max(Montage->GetPlayLength() / Rate, 0.05f);
 	if (AnimInstance)
 	{
 		ActiveSwitchMontage = Montage;
@@ -536,8 +600,9 @@ void AZCPlayerCharacter::PlaySwitchInAnimation(bool bAssistParry)
 			/*bStopAllMontages=*/true);
 	}
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 播放换人入场蒙太奇：%s（%.2fs，倍率 %.2f，混入 %.2fs）"),
-		*GetName(), *Montage->GetName(), Montage->GetPlayLength(), Rate, SwitchInBlendInTime);
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 播放换人入场蒙太奇：%s（%.2fs，倍率 %.2f，混入 %.2fs；播完后旧角色退场）"),
+		*GetName(), *Montage->GetName(), Duration, Rate, SwitchInBlendInTime);
+	return Duration;
 }
 
 void AZCPlayerCharacter::CreateRuntimeInputAssets()

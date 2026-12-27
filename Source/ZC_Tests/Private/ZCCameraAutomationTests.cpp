@@ -40,32 +40,68 @@ bool FZCCameraMathTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("旋转平滑 Δt=0 保持不动"),
 		ZCCameraMath::SmoothRotation(FRotator(5.0f, 10.0f, 0.0f), FRotator::ZeroRotator, 12.0f, 0.0f).Equals(FRotator(5.0f, 10.0f, 0.0f)));
 
-	// ---------- 俯仰限制 ----------
-	const FRotator Clamped = ZCCameraMath::ClampOrbitRotation(FRotator(-120.0f, 30.0f, 15.0f), -80.0f, 30.0f);
-	TestEqual(TEXT("俯仰下限钳制（-120 → -80）"), static_cast<float>(Clamped.Pitch), -80.0f);
-	TestEqual(TEXT("环绕旋转 Roll 归零"), static_cast<float>(Clamped.Roll), 0.0f);
-	const FRotator ClampedHigh = ZCCameraMath::ClampOrbitRotation(FRotator(60.0f, 30.0f, 0.0f), -80.0f, 30.0f);
-	TestEqual(TEXT("俯仰上限钳制（60 → 30）"), static_cast<float>(ClampedHigh.Pitch), 30.0f);
+	// ---------- 主机位环绕角：默认 -45° 正后方俯视 + 鼠标控制旋转 ----------
+	const FRotator DefaultOrbit = ZCCameraMath::ComputeOrbitRotation(FRotator(0.0f, 0.0f, 0.0f), -45.0f, -89.0f, 30.0f);
+	TestEqual(TEXT("默认主机位俯仰 = -45°（正后方 45° 俯视）"), static_cast<float>(DefaultOrbit.Pitch), -45.0f);
+	TestEqual(TEXT("默认主机位 Yaw 跟随控制旋转（0）"), static_cast<float>(DefaultOrbit.Yaw), 0.0f);
+	TestEqual(TEXT("环绕角 Roll 归零"), static_cast<float>(DefaultOrbit.Roll), 0.0f);
 
-	// ---------- 环绕位置 ----------
+	// 鼠标向下拉到角色正上方：控制俯仰约 -44° → 环绕俯仰夹到 -89°（允许俯视正上方）
+	const FRotator TopDownOrbit = ZCCameraMath::ComputeOrbitRotation(FRotator(-44.0f, 30.0f, 15.0f), -45.0f, -89.0f, 30.0f);
+	TestEqual(TEXT("鼠标拉到正上方：俯仰 -44 + (-45) → 夹到 -89°"), static_cast<float>(TopDownOrbit.Pitch), -89.0f);
+	TestEqual(TEXT("俯仰钳制不影响 Yaw（30°）"), static_cast<float>(TopDownOrbit.Yaw), 30.0f);
+	TestEqual(TEXT("俯仰钳制 Roll 归零"), static_cast<float>(TopDownOrbit.Roll), 0.0f);
+
+	// 上限钳制：控制俯仰 89 + (-45) = 44 → 夹到 30°
+	const FRotator HighOrbit = ZCCameraMath::ComputeOrbitRotation(FRotator(89.0f, 0.0f, 0.0f), -45.0f, -89.0f, 30.0f);
+	TestEqual(TEXT("俯仰上限钳制（89-45=44 → 30）"), static_cast<float>(HighOrbit.Pitch), 30.0f);
+
+	// 换人视角继承：同一 ControlRotation 下环绕角相同（与角色无关），例如正俯视换人后仍是正俯视
+	const FRotator InheritedA = ZCCameraMath::ComputeOrbitRotation(FRotator(-44.0f, 60.0f, 0.0f), -45.0f, -89.0f, 30.0f);
+	const FRotator InheritedB = ZCCameraMath::ComputeOrbitRotation(FRotator(-44.0f, 60.0f, 0.0f), -45.0f, -89.0f, 30.0f);
+	TestTrue(TEXT("换人后 B 的主机位环绕角 = 换人前 A 的环绕角（视角继承）"), InheritedA.Equals(InheritedB));
+	TestTrue(TEXT("继承的正上方视角仍为俯视（Pitch=-89）"), FMath::IsNearlyEqual(static_cast<float>(InheritedB.Pitch), -89.0f, 0.01f));
+
+	// ---------- 主机位环绕位置（球面，距离恒定 600cm） ----------
 	const FVector Pivot(100.0f, 200.0f, 50.0f);
-	// 水平视角（yaw=0, pitch=0）：前向=+X，右向=+Y → P - F*400 + R*65 + Up*150
-	const FVector LevelCamera = ZCCameraMath::ComputeOrbitCameraLocation(Pivot, FRotator(0.0f, 0.0f, 0.0f), 400.0f, 65.0f, 150.0f);
-	TestTrue(TEXT("水平视角：后置 400 + 侧置 65 + 高度 150"), LevelCamera.Equals(FVector(100.0f - 400.0f, 200.0f + 65.0f, 50.0f + 150.0f), 0.01f));
+	const float OrbitDistance = 600.0f;
+	// 默认主机位：正后方 45° 俯视、600cm
+	const FVector DefaultCamera = ZCCameraMath::ComputeOrbitCameraLocation(Pivot, DefaultOrbit, OrbitDistance);
+	const float Cos45 = FMath::Cos(FMath::DegreesToRadians(45.0f));
+	const float Sin45 = FMath::Sin(FMath::DegreesToRadians(45.0f));
+	TestTrue(TEXT("默认主机位：位于角色正后方 45° 俯视（X 后、Z 上）"),
+		FMath::IsNearlyEqual(static_cast<float>(DefaultCamera.X), static_cast<float>(Pivot.X) - OrbitDistance * Cos45, 0.5f)
+		&& FMath::IsNearlyEqual(static_cast<float>(DefaultCamera.Z), static_cast<float>(Pivot.Z) + OrbitDistance * Sin45, 0.5f));
+	TestTrue(TEXT("默认主机位：相对角色距离 = 600cm"),
+		FMath::IsNearlyEqual(static_cast<float>(FVector::Dist(DefaultCamera, Pivot)), OrbitDistance, 0.1f));
 
-	// 俯视（pitch=-80）：-Forward 指向上方 → 相机位于支点上方并略靠后，X 差 = -400·cos80，Z 差 = 400·sin80
-	const FRotator TopDown(-80.0f, 0.0f, 0.0f);
-	const FVector TopCamera = ZCCameraMath::ComputeOrbitCameraLocation(Pivot, TopDown, 400.0f, 0.0f, 0.0f);
-	const float Cos80 = FMath::Cos(FMath::DegreesToRadians(80.0f));
-	const float Sin80 = FMath::Sin(FMath::DegreesToRadians(80.0f));
-	TestTrue(TEXT("俯视视角：相机在角色上方（-Forward 向上）"),
-		FMath::IsNearlyEqual(static_cast<float>(TopCamera.Z), static_cast<float>(Pivot.Z) + 400.0f * Sin80, 0.5f));
-	TestTrue(TEXT("俯视视角：相机略偏向后方"),
-		FMath::IsNearlyEqual(static_cast<float>(TopCamera.X), static_cast<float>(Pivot.X) - 400.0f * Cos80, 0.5f));
+	// 正上方俯视：相机在角色上方，距离仍为 600cm
+	const FVector TopCamera = ZCCameraMath::ComputeOrbitCameraLocation(Pivot, TopDownOrbit, OrbitDistance);
+	TestTrue(TEXT("俯视视角：相机在角色上方（Z 接近 +600）"),
+		FMath::IsNearlyEqual(static_cast<float>(TopCamera.Z), static_cast<float>(Pivot.Z) + OrbitDistance * FMath::Sin(FMath::DegreesToRadians(89.0f)), 0.5f));
+	TestTrue(TEXT("俯视视角：相对角色距离仍为 600cm（视角改变距离不变）"),
+		FMath::IsNearlyEqual(static_cast<float>(FVector::Dist(TopCamera, Pivot)), OrbitDistance, 0.1f));
 
-	// 横向偏移只受 Yaw 影响（俯仰不影响右向量）
-	const FVector SideRight = ZCCameraMath::ComputeHorizontalRight(FRotator(-60.0f, 90.0f, 0.0f));
-	TestTrue(TEXT("Yaw=90 时水平右向量 = -X"), SideRight.Equals(FVector(-1.0f, 0.0f, 0.0f), 0.01f));
+	// 任意 Yaw/Pitch 环绕下距离保持不变（相对角色距离恒定）
+	bool bDistanceInvariant = true;
+	for (float TestPitch = -89.0f; TestPitch <= 30.0f; TestPitch += 17.0f)
+	{
+		for (float TestYaw = 0.0f; TestYaw < 360.0f; TestYaw += 45.0f)
+		{
+			const FRotator TestOrbit(TestPitch, TestYaw, 0.0f);
+			const FVector TestCamera = ZCCameraMath::ComputeOrbitCameraLocation(Pivot, TestOrbit, OrbitDistance);
+			bDistanceInvariant &= FMath::IsNearlyEqual(static_cast<float>(FVector::Dist(TestCamera, Pivot)), OrbitDistance, 0.1f);
+		}
+	}
+	TestTrue(TEXT("任意视角（Yaw/Pitch）下相机到角色距离始终为 600cm"), bDistanceInvariant);
+
+	// Yaw=90：位于角色右侧后方 45°（偏移 = -Forward*600 = (0, -424.26, +424.26)）
+	const FRotator Yaw90Orbit(-45.0f, 90.0f, 0.0f);
+	const FVector Yaw90Camera = ZCCameraMath::ComputeOrbitCameraLocation(Pivot, Yaw90Orbit, OrbitDistance);
+	TestTrue(TEXT("Yaw=90 环绕：位于角色右侧后方 45°"),
+		FMath::IsNearlyEqual(static_cast<float>(Yaw90Camera.X), static_cast<float>(Pivot.X), 0.5f)
+		&& FMath::IsNearlyEqual(static_cast<float>(Yaw90Camera.Y), static_cast<float>(Pivot.Y) - OrbitDistance * Cos45, 0.5f)
+		&& FMath::IsNearlyEqual(static_cast<float>(Yaw90Camera.Z), static_cast<float>(Pivot.Z) + OrbitDistance * Sin45, 0.5f));
 
 	// ---------- 注视旋转 ----------
 	TestTrue(TEXT("看向正前方目标 → 0 旋转"),
@@ -106,6 +142,12 @@ bool FZCCameraMathTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("FOV：关闭换人过渡时始终基础 FOV"),
 		ZCCameraMath::ComputeSwitchFOV(0.2f, false, 0.1f, 0.45f, 75.0f, 77.0f), 75.0f);
 
+	// P1：按住换人键立即切到 B 主机位（HoldOldTargetDelay = 0 → elapsed=0 即进入过渡到新目标阶段）
+	TestTrue(TEXT("Hold=0：按下换人键当帧即切换到新目标阶段"),
+		ZCCameraMath::EvaluateSwitchPhase(0.0f, 0.0f, 0.45f) == EZCCameraSwitchPhase::BlendingToNewTarget);
+	TestEqual(TEXT("P1 普通换人：FOV 保持主机位不变（SwitchFOV=BaseFOV=75）"),
+		ZCCameraMath::ComputeSwitchFOV(0.2f, true, 0.0f, 0.45f, 75.0f, 75.0f), 75.0f);
+
 	// ---------- 镜头震动 ----------
 	const FVector ShakeEnd = ZCCameraMath::ComputeShakeLocationOffset(0.3f, 0.3f, 10.0f, 20.0f, 1);
 	TestTrue(TEXT("震动到点归零"), ShakeEnd.IsNearlyZero());
@@ -124,8 +166,9 @@ bool FZCCameraMathTest::RunTest(const FString& Parameters)
 
 /**
  * 独立战斗相机系统 · 默认参数回归：
- *   - 跟随参数对齐参考建议（后置 400 / 侧置 65 / 高度 150 / 基础 FOV 75 / 跟随速度 8~12 / 敌人权重 0.15~0.35）
- *   - 换人时间轴（保持 0.1s / 总 0.45s / 过渡跟随速度 5~8 / FOV 77）
+ *   - P1 主机位：角色正后方 45° 俯视（DefaultPitch=-45）、环绕距离 600cm、基础 FOV 75、跟随速度 8~12、敌人权重 0.15~0.35
+ *   - P1 普通换人镜头：按下换人键立即切 B 主机位（HoldOldTargetDelay=0）、过渡 0.35~0.55s、过渡跟随速度 5~8、
+ *     主机位 FOV 不变（SwitchFOV=BaseFOV）
  *   - 相机子系统默认观察模式 false、弹刀震动强于完美闪避震动
  */
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FZCCameraDefaultsTest,
@@ -149,31 +192,30 @@ bool FZCCameraDefaultsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("导演作为 ViewTarget 时查找相机组件"), DirectorCDO->bFindCameraComponentWhenViewTarget != 0);
 
 	const FZCCameraFollowConfig& Follow = DirectorCDO->FollowConfig;
-	TestTrue(TEXT("后置距离默认 400cm"), FMath::IsNearlyEqual(Follow.BackDistance, 400.0f, 0.1f));
-	TestTrue(TEXT("侧向偏移默认 65cm"), FMath::IsNearlyEqual(Follow.SideOffset, 65.0f, 0.1f));
-	TestTrue(TEXT("高度偏移默认 150cm"), FMath::IsNearlyEqual(Follow.HeightOffset, 150.0f, 0.1f));
+	TestTrue(TEXT("主机位环绕距离默认 600cm（P1）"), FMath::IsNearlyEqual(Follow.OrbitDistance, 600.0f, 0.1f));
+	TestTrue(TEXT("主机位默认俯仰 -45°（正后方 45° 俯视，P1）"), FMath::IsNearlyEqual(Follow.DefaultPitch, -45.0f, 0.1f));
 	TestTrue(TEXT("常规战斗 FOV 默认 75°"), FMath::IsNearlyEqual(Follow.BaseFOV, 75.0f, 0.1f));
 	TestTrue(TEXT("正常跟随速度在建议区间 8~12"), Follow.FollowSpeed >= 8.0f && Follow.FollowSpeed <= 12.0f);
 	TestTrue(TEXT("旋转跟随速度 > 0"), Follow.RotationSpeed > 0.0f);
+	TestTrue(TEXT("俯仰下限 <= -88（鼠标可把视角拉到角色正上方）"), Follow.MinPitch <= -88.0f);
+	TestTrue(TEXT("俯仰下限 < 上限"), Follow.MinPitch < Follow.MaxPitch);
 	TestTrue(TEXT("敌人焦点基础权重在建议区间 0.15~0.35"),
 		Follow.EnemyLookBaseWeight >= 0.15f && Follow.EnemyLookBaseWeight <= 0.35f);
 	TestTrue(TEXT("敌人焦点最大距离 > 0"), Follow.EnemyLookMaxDistance > 0.0f);
-	TestTrue(TEXT("俯仰下限 < 上限"), Follow.MinPitch < Follow.MaxPitch);
 	TestTrue(TEXT("默认开启镜头碰撞"), Follow.bEnableCameraCollision);
 	TestTrue(TEXT("镜头碰撞半径 > 0"), Follow.CameraCollisionRadius > 0.0f);
 
 	const FZCCameraSwitchConfig& Switch = DirectorCDO->SwitchConfig;
-	TestTrue(TEXT("默认开启换人镜头时间轴"), Switch.bEnableSwitchTransition);
-	TestTrue(TEXT("换人先保持旧目标时长在建议区间 0.08~0.12s"),
-		Switch.HoldOldTargetDelay >= 0.08f && Switch.HoldOldTargetDelay <= 0.12f);
+	TestTrue(TEXT("默认开启换人镜头过渡"), Switch.bEnableSwitchTransition);
+	TestTrue(TEXT("P1 按下换人键立即切到 B 主机位（先保持旧目标时长 = 0）"),
+		FMath::IsNearlyEqual(Switch.HoldOldTargetDelay, 0.0f, 0.001f));
 	TestTrue(TEXT("换人过渡总时长在建议区间 0.35~0.55s"),
 		Switch.TransitionDuration >= 0.35f && Switch.TransitionDuration <= 0.55f);
 	TestTrue(TEXT("换人过渡跟随速度在建议区间 5~8（比常规慢）"),
 		Switch.SwitchFollowSpeed >= 5.0f && Switch.SwitchFollowSpeed <= 8.0f
 		&& Switch.SwitchFollowSpeed < Follow.FollowSpeed);
-	TestTrue(TEXT("换人过渡 FOV 略大于基础 FOV（75 → 77）"),
-		Switch.SwitchFOV > Follow.BaseFOV);
-	TestTrue(TEXT("保持旧目标时长不超过过渡总时长"), Switch.HoldOldTargetDelay <= Switch.TransitionDuration);
+	TestTrue(TEXT("P1 普通换人主机位 FOV 不变（SwitchFOV = BaseFOV）"),
+		FMath::IsNearlyEqual(Switch.SwitchFOV, Follow.BaseFOV, 0.01f));
 
 	const UZCCameraSubsystem* SubsystemCDO = GetDefault<UZCCameraSubsystem>();
 	TestNotNull(TEXT("相机子系统 CDO 存在"), SubsystemCDO);

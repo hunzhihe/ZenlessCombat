@@ -23,23 +23,26 @@
  * 本文件只放数据与纯逻辑函数（可自动化测试），实际采样/扫掠在 AZCCombatCameraDirector。
  */
 
-/** 常规战斗镜头配置（正常跟随） */
+/** 常规战斗镜头配置（正常跟随 / 主机位） */
 USTRUCT(BlueprintType)
 struct ZC_PRESENTATION_API FZCCameraFollowConfig
 {
 	GENERATED_BODY()
 
-	/** 角色后方距离（cm）：沿视角前向的反方向后退 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "偏移", meta = (ClampMin = "0.0"))
-	float BackDistance = 400.0f;
+	/**
+	 * 主机位环绕距离（cm）：相机固定在角色支点 600cm 处；
+	 * 鼠标只改变视角（环绕角），相对角色的距离保持不变（球面环绕）。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "主机位", meta = (ClampMin = "0.0"))
+	float OrbitDistance = 600.0f;
 
-	/** 横向偏移（cm，正数偏向角色右侧，类似越肩/构图偏移） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "偏移", meta = (ClampMin = "0.0"))
-	float SideOffset = 65.0f;
-
-	/** 高度偏移（cm，世界向上） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "偏移")
-	float HeightOffset = 150.0f;
+	/**
+	 * 主机位默认俯仰角（度）：-45 = 位于角色正后方 45° 俯视（默认主机位）；
+	 * 鼠标上下移动在控制旋转 Pitch 上叠加，再夹到 [MinPitch, MaxPitch]
+	 * （例如鼠标拉满到角色正上方时环绕俯仰约为 -89°）。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "主机位", meta = (ClampMin = "-89.0", ClampMax = "89.0"))
+	float DefaultPitch = -45.0f;
 
 	/** 观察支点高度偏移（相对角色胶囊中心，cm）：角色胶囊中心已在半身处，默认 0 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "偏移")
@@ -61,9 +64,9 @@ struct ZC_PRESENTATION_API FZCCameraFollowConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "FOV", meta = (ClampMin = "0.0"))
 	float FOVInterpSpeed = 6.0f;
 
-	/** 鼠标视角俯仰限制（度）：只限制相机环绕角，不改控制器输入 */
+	/** 环绕俯仰下限（度）：-89 允许鼠标把视角拉到角色正上方俯视 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "旋转", meta = (ClampMin = "-89.0", ClampMax = "89.0"))
-	float MinPitch = -80.0f;
+	float MinPitch = -89.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "旋转", meta = (ClampMin = "-89.0", ClampMax = "89.0"))
 	float MaxPitch = 30.0f;
@@ -98,11 +101,11 @@ struct ZC_PRESENTATION_API FZCCameraFollowConfig
 };
 
 /**
- * 换人镜头时间轴配置（参考 ZZZ 换人镜头建议，不是官方实测值）：
- *   T=0 ~ HoldOldTargetDelay              ：镜头仍跟随旧角色（A 退场开始），位置不动
- *   HoldOldTargetDelay ~ TransitionDuration：跟随目标缓动到新角色（B 入场），速度用 SwitchFollowSpeed（较慢避免跳动），
- *                                            FOV 过渡到 SwitchFOV
- *   TransitionDuration 之后                ：进入 B 的常规跟随模式，FOV 回到 BaseFOV
+ * 换人镜头配置（P1 普通换人）：
+ *   按下换人键后立即把主机位切到 B（B 的主机位 = 同样的 600cm 环绕距离 + 继承 A 时刻的环绕视角；
+ *   例如换人前鼠标把视角从正后方 45° 俯视改到正上方，换人后 B 的主机位仍是正上方俯视）。
+ *   过渡由位置/旋转平滑完成（不使用 FOV 跳变；SwitchFOV 默认与 BaseFOV 相同，留给后续特殊换人使用）。
+ *   时间轴保留：HoldOldTargetDelay 之后进入缓动阶段，TransitionDuration 后结束回到常规跟随速度。
  * 时间单位：秒。
  */
 USTRUCT(BlueprintType)
@@ -114,9 +117,9 @@ struct ZC_PRESENTATION_API FZCCameraSwitchConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "换人镜头")
 	bool bEnableSwitchTransition = true;
 
-	/** 先保持跟随旧角色的时长（秒，建议 0.08~0.12） */
+	/** 按下换人键后先保持跟随旧角色的时长（秒；P1 普通换人为 0 = 立即切到 B 主机位） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "换人镜头", meta = (ClampMin = "0.0"))
-	float HoldOldTargetDelay = 0.10f;
+	float HoldOldTargetDelay = 0.0f;
 
 	/** 换人镜头过渡总时长（秒，建议 0.35~0.55） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "换人镜头", meta = (ClampMin = "0.0"))
@@ -130,9 +133,9 @@ struct ZC_PRESENTATION_API FZCCameraSwitchConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "换人镜头", meta = (ClampMin = "0.0"))
 	float SwitchRotationSpeed = 8.0f;
 
-	/** 换人过渡期间的 FOV（度，建议 76~80） */
+	/** 换人过渡期间的 FOV（度）：P1 普通换人保持主机位 FOV 不变（默认 75 = BaseFOV）；特殊换人可另调 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "换人镜头", meta = (ClampMin = "10.0", ClampMax = "140.0"))
-	float SwitchFOV = 77.0f;
+	float SwitchFOV = 75.0f;
 };
 
 /** 镜头震动参数（可叠加，按时间衰减到 0） */
@@ -213,35 +216,32 @@ namespace ZCCameraMath
 		return FMath::RInterpTo(Current, Target, DeltaTime, Speed);
 	}
 
-	/** 限制相机环绕使用的控制旋转：Roll 归零，Pitch 夹到 [MinPitch, MaxPitch]，Yaw 归一化 */
-	inline FRotator ClampOrbitRotation(const FRotator& ControlRotation, float MinPitch, float MaxPitch)
+	/**
+	 * 主机位环绕角：
+	 *   Yaw   = 鼠标控制旋转 Yaw（视角朝向由鼠标决定，换人后沿用同一控制旋转 → 视角自动继承）
+	 *   Pitch = 鼠标控制旋转 Pitch + 主机位默认俯仰 DefaultPitch（默认 -45° = 正后方 45° 俯视）
+	 *           再夹到 [MinPitch, MaxPitch]（-89 允许鼠标把视角拉到角色正上方）
+	 *   Roll  = 0
+	 */
+	inline FRotator ComputeOrbitRotation(const FRotator& ControlRotation, float DefaultPitch, float MinPitch, float MaxPitch)
 	{
 		const float SafeMin = FMath::Clamp(FMath::Min(MinPitch, MaxPitch), -89.0f, 89.0f);
 		const float SafeMax = FMath::Clamp(FMath::Max(MinPitch, MaxPitch), -89.0f, 89.0f);
 		FRotator Result = ControlRotation;
 		Result.Roll = 0.0f;
-		Result.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Result.Pitch), SafeMin, SafeMax);
+		Result.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Result.Pitch) + DefaultPitch, SafeMin, SafeMax);
 		Result.Yaw = FRotator::NormalizeAxis(Result.Yaw);
 		return Result;
 	}
 
-	/** 水平右向量（只取 Yaw，俯仰不影响横向偏移方向） */
-	inline FVector ComputeHorizontalRight(const FRotator& Rotation)
-	{
-		const FRotator YawRotation(0.0f, Rotation.Yaw, 0.0f);
-		return FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
-	}
-
 	/**
-	 * 环绕相机位置：Pivot − 前向·BackDistance + 水平右向·SideOffset + 世界Up·HeightOffset
-	 * （前向 = 控制旋转前向，鼠标俯仰决定相机在球面上的高度/角度；
-	 *   俯视时 -Forward 指向上方，相机自然移到角色上方）
+	 * 主机位环绕位置（球面）：Pivot − 环绕朝向·OrbitDistance。
+	 * 相机始终以恒定距离 OrbitDistance 绕角色支点：默认俯仰 -45° 时即在角色正后方 45°、600cm 处；
+	 * 鼠标仅改变环绕角（视角），相对角色距离不变。
 	 */
-	inline FVector ComputeOrbitCameraLocation(const FVector& Pivot, const FRotator& ControlRotation, float BackDistance, float SideOffset, float HeightOffset)
+	inline FVector ComputeOrbitCameraLocation(const FVector& Pivot, const FRotator& OrbitRotation, float OrbitDistance)
 	{
-		const FVector Forward = ControlRotation.Vector();
-		const FVector Right = ComputeHorizontalRight(ControlRotation);
-		return Pivot - Forward * BackDistance + Right * SideOffset + FVector(0.0f, 0.0f, HeightOffset);
+		return Pivot - OrbitRotation.Vector() * OrbitDistance;
 	}
 
 	/** 从相机位置看向目标点的旋转（零向量返回零旋转） */

@@ -68,11 +68,24 @@ public:
 	void SetTeamDormant(bool bDormant);
 
 	/**
-	 * 播放换人入场动画（DefaultSlot 动态蒙太奇）：
-	 *   bAssistParry=false → SwitchIn_Normal（常规入场）
-	 *   bAssistParry=true  → Parry_H_00_SwitchIn_Attack_Ex（极限支援·换人弹刀）
+	 * 播放换人入场动画：
+	 *   bAssistParry=false → 入场蒙太奇 AMT_SwitchIn_Normal（独占槽位，混入/倍率可调）
+	 *   bAssistParry=true  → Parry_H_00_SwitchIn_Attack_Ex（极限支援·换人弹刀，序列动态蒙太奇）
+	 * @return 入场动画持续时长（秒；找不到动画返回 0）
 	 */
-	void PlaySwitchInAnimation(bool bAssistParry);
+	float PlaySwitchInAnimation(bool bAssistParry);
+
+	/**
+	 * 普通换人待退场（P1：B 先播入场动画，之后 A 才播放退场动画）：
+	 * 保持显示站定、关闭碰撞、无敌（State.Invincible）、停用移动，先不播退场蒙太奇；等待 ScheduleSwitchOutExit。
+	 */
+	void PrepareSwitchOutStandby();
+
+	/**
+	 * 延迟 Delay 秒后开始退场表现（Delay <= 0 立即开始）；
+	 * 用于普通换人在 B 的入场动画播完后再让 A 播放退场动画。
+	 */
+	void ScheduleSwitchOutExit(float Delay);
 
 	/**
 	 * 换人退场表现（被替换角色）：
@@ -81,7 +94,7 @@ public:
 	 */
 	float BeginSwitchOutExit();
 
-	/** 取消尚未完成的退场（退场动画播完前又被换回场上时）：停计时、清无敌、停退场蒙太奇（幂等） */
+	/** 取消尚未完成的退场（待退场或退场动画播完前又被换回场上时）：停计时、清无敌、停退场蒙太奇（幂等） */
 	void CancelSwitchOutExit();
 
 	// ---------------- 受击 ----------------
@@ -305,11 +318,14 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> ActiveSwitchOutMontage;
 
-	/** 退场计时器：退场动画播完 → FinishSwitchOutExit（隐藏休眠） */
+	/** 退场计时器：待退场延迟（等 B 入场结束）与退场动画播完（FinishSwitchOutExit）共用 */
 	FTimerHandle SwitchOutTimerHandle;
 
 	/** 退场期间是否由本角色挂上了无敌标签（结束/取消时按此移除，避免误清其他无敌来源） */
 	bool bSwitchOutInvincible = false;
+
+	/** 是否处于待退场（A 保持显示/无碰撞/无敌，等待 B 入场动画播完再播退场，P1 普通换人） */
+	bool bSwitchOutPendingExit = false;
 
 	/** 是否处于退场表现中（退场动画尚未播完） */
 	bool bIsSwitchingOut = false;
