@@ -370,8 +370,7 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	FVector IncomingLocation = ComputeSwitchEntryLocation(
 		OutgoingLocation, IncomingRotation, bReverseOrder, SwitchInBackOffset, SwitchInSideOffset);
 
-	// 换人弹刀不走普通换人的左/右后侧入场，B 的落点按弹刀类型单独计算
-	// （A 退场：轻击弹刀带根运动位移走退场蒙太奇；重击弹刀原地播放退场蒙太奇）：
+	// 换人弹刀不走普通换人的左/右后侧入场，B 的落点按弹刀类型单独计算（A 退场均带根运动位移走退场蒙太奇）：
 	//   轻击弹刀（GA_Parry_L）：B 在 A 正后方，距离 = AMT_Parry_L 整段根运动位移（走完恰好到达 A 原位置）
 	//   重击弹刀（GA_Parry_H）：B 在 A 正后方、敌人前向攻击判定的最远处（重击判定已放大：ForwardOffset + HeavyAttackRange）
 	if (bAssistParry)
@@ -443,9 +442,9 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	//    —— GA 自己播弹刀蒙太奇（AMT_Parry_L / AMT_Parry_H）并开启招架窗口（State.Parrying + State.AssistParry）
 	if (bAssistParry)
 	{
-		// A 退场表现：轻击弹刀（GA_Parry_L）播退场蒙太奇并保留根运动位移（MOVE_Flying 带走角色）；
-		// 重击弹刀（GA_Parry_H）原地播放退场蒙太奇（保持 MOVE_None，CMC 丢弃根运动，不产生位移）
-		Outgoing->BeginSwitchOutExit(/*bApplyRootMotion=*/!bEnemyHeavyWindup);
+		// A 退场表现：轻击弹刀（GA_Parry_L）与重击弹刀（GA_Parry_H）都播退场蒙太奇并保留根运动位移
+		// （MOVE_Flying 承载根运动带走角色，与普通换人退场一致）
+		Outgoing->BeginSwitchOutExit(/*bApplyRootMotion=*/true);
 
 		UZCAttributeSet* IncomingAttributes = Incoming->GetZCAttributeSet();
 		UZCAbilitySystemComponent* IncomingParryASC = Incoming->GetZCAbilitySystemComponent();
