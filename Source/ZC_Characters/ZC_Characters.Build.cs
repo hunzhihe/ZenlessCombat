@@ -22,7 +22,9 @@ public class ZC_Characters : ModuleRules
 			"EnhancedInput",
 			"InputCore",
 			"ZC_Core",
-			"ZC_Combat"
+			"ZC_Combat",
+			// 换人时把移动档位（walk/run）继承给新角色（读取/写入 UZCAnimInstance 的移动状态）
+			"ZC_Animation"
 		});
 	}
 }

@@ -13,6 +13,7 @@
 #include "ZCPlayerCharacter.h"
 
 #include "Animation/AnimInstance.h"
+#include "ZCAnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Camera/CameraComponent.h"
@@ -234,7 +235,6 @@ void AZCPlayerCharacter::ApplyCharacterData()
 	SwitchInBlendInTime = Data->Switch.SwitchInBlendInTime;
 	SwitchInBlendOutTime = Data->Switch.SwitchInBlendOutTime;
 	SwitchInMoveCancelBlendTime = Data->Switch.SwitchInMoveCancelBlendTime;
-	SwitchInMoveCancelTime = Data->Switch.SwitchInMoveCancelTime;
 	SwitchOutPlayRate = Data->Switch.SwitchOutPlayRate;
 	SwitchOutBlendInTime = Data->Switch.SwitchOutBlendInTime;
 	SwitchOutBlendOutTime = Data->Switch.SwitchOutBlendOutTime;
@@ -665,12 +665,35 @@ void AZCPlayerCharacter::InterruptSwitchInAnimationForMove()
 				// 短混出：入场姿势快速淡出，移动状态机（Walk/Run）的根运动接管；
 				// 不清速度，让当前根运动平滑过渡到移动根运动，避免停顿感
 				const float BlendOutTime = FMath::Max(SwitchInMoveCancelBlendTime, 0.0f);
-				const float MontagePosition = AnimInstance->Montage_GetPosition(MontageToStop);
 				AnimInstance->Montage_Stop(BlendOutTime, MontageToStop);
-				UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 移动输入使入场蒙太奇 %s 在 %.2fs 处开始 %.2fs 混出（恢复移动）"),
-					*GetName(), *MontageToStop->GetName(), MontagePosition, BlendOutTime);
+				UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 移动输入打断入场蒙太奇 %s（混出 %.2fs，立即恢复移动）"),
+					*GetName(), *MontageToStop->GetName(), BlendOutTime);
 			}
 		}
+	}
+}
+
+bool AZCPlayerCharacter::IsRunningLocomotion() const
+{
+	if (const UZCAnimInstance* Anim = Cast<UZCAnimInstance>(GetMesh() ? GetMesh()->GetAnimInstance() : nullptr))
+	{
+		return Anim->IsInRunningState();
+	}
+	// 兜底：AnimInstance 不是项目动画实例时读 ASC 的 State.Running 标签
+	if (const UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
+	{
+		return ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Running);
+	}
+	return false;
+}
+
+void AZCPlayerCharacter::InheritLocomotionState(bool bWasRunning)
+{
+	if (UZCAnimInstance* Anim = Cast<UZCAnimInstance>(GetMesh() ? GetMesh()->GetAnimInstance() : nullptr))
+	{
+		Anim->QueueInheritedLocomotionState(bWasRunning);
+		UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 继承移动档位：%s"),
+			*GetName(), bWasRunning ? TEXT("奔跑（下次移动直接奔跑）") : TEXT("行走（下次移动以行走起步）"));
 	}
 }
 
@@ -911,17 +934,11 @@ void AZCPlayerCharacter::Input_Move(const FInputActionValue& Value)
 		}
 	}
 
-	// 换人入场期间推动/按住方向键：入场蒙太奇先播到 SwitchInMoveCancelTime（默认 0.5s），
-	// 到达后再用 SwitchInMoveCancelBlendTime（默认 0.08s）短混出淡出入场，让移动状态机接管；
-	// 未到 0.5s 不打断（继续播前 0.5 秒入场），超过 0.5s 才按方向键则立即淡出
+	// 换人入场期间推动/按住方向键：立刻用 0.08s 短混出淡出入场蒙太奇，角色马上进入移动；
+	// 不按方向键则入场动画完整播完（1.77s）
 	if (ActiveSwitchMontage)
 	{
-		const UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
-		const float MontagePosition = AnimInstance ? AnimInstance->Montage_GetPosition(ActiveSwitchMontage) : 0.0f;
-		if (MontagePosition >= FMath::Max(SwitchInMoveCancelTime, 0.0f))
-		{
-			InterruptSwitchInAnimationForMove();
-		}
+		InterruptSwitchInAnimationForMove();
 	}
 
 	// 只取控制器的 Yaw：相机俯仰不应影响移动方向

@@ -10,6 +10,29 @@
 #include "ZCComboComponent.h"
 #include "ZCGameplayTags.h"
 
+void UZCAnimInstance::QueueInheritedLocomotionState(bool bWasRunning)
+{
+	bHasPendingInheritedLocomotion = true;
+	bPendingInheritedRunning = bWasRunning;
+	PendingInheritedExpireTimer = FMath::Max(InheritedLocomotionWindow, 0.0f);
+
+	// 清掉上一轮残留的动作状态（起步/刹车/折返/输入宽限），等真正开始移动时再按继承档位应用
+	bIsMoving = false;
+	bIsRunning = false;
+	bShouldRun = false;
+	bPlayWalkStart = false;
+	WalkStartTimer = 0.0f;
+	bPlayRunEnd = false;
+	RunEndTimer = 0.0f;
+	bPlayTurnBack = false;
+	TurnBackTimer = 0.0f;
+	TurnBackCooldownTimer = 0.0f;
+	InputReleaseTimer = InputReleaseGrace;
+	LastInputDirection = FVector::ZeroVector;
+	bWasMovingLastFrame = false;
+	MoveHoldTime = 0.0f;
+}
+
 void UZCAnimInstance::NativeInitializeAnimation()
 {
 	Super::NativeInitializeAnimation();
@@ -64,6 +87,7 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		InputReleaseTimer = InputReleaseGrace;
 		LastInputDirection = FVector::ZeroVector;
 		bWasMovingLastFrame = false;
+		bHasPendingInheritedLocomotion = false;
 		if (ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Running))
 		{
 			ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_Running);
@@ -103,6 +127,24 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 		InputReleaseTimer += DeltaSeconds;
 	}
 	bIsMoving = InputReleaseTimer < InputReleaseGrace;
+
+	// 换人继承移动档位：新角色在窗口内真正开始移动的那一刻应用旧角色的 walk/run 档位
+	if (bHasPendingInheritedLocomotion)
+	{
+		PendingInheritedExpireTimer -= DeltaSeconds;
+		if (bIsMoving)
+		{
+			bShouldRun = bPendingInheritedRunning;
+			MoveHoldTime = bPendingInheritedRunning ? FMath::Max(WalkToRunDelay, 0.0f) : 0.0f;
+			bHasPendingInheritedLocomotion = false;
+			UE_LOG(LogTemp, Log, TEXT("[Locomotion] 换人继承移动档位：%s"),
+				bPendingInheritedRunning ? TEXT("奔跑档（直接起跑）") : TEXT("行走档（正常 Walk 起步）"));
+		}
+		else if (PendingInheritedExpireTimer <= 0.0f)
+		{
+			bHasPendingInheritedLocomotion = false;
+		}
+	}
 
 	// 记下本轮移动了多久：下面停下时 MoveHoldTime 会被清零
 	const float MoveTimeThisRound = MoveHoldTime;

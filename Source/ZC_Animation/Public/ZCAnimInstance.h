@@ -54,6 +54,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ZC|Animation")
 	bool IsComboWindowOpen() const;
 
+	/**
+	 * 换人继承移动档位：旧角色按下换人键时的 walk/run 状态交给新角色。
+	 * 新角色在 InheritedLocomotionWindow 秒内真正开始移动时直接以该档位起步：
+	 *   bWasRunning=true  → 奔跑档（bShouldRun=true，不再等 WalkToRunDelay，绕开 Walk 档）；
+	 *   bWasRunning=false → 行走档（bShouldRun=false，MoveHoldTime 归零，按正常 Walk 起步）。
+	 * 同时清掉新角色上一轮残留的起步/刹车/折返/输入宽限状态。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Animation|Locomotion")
+	void QueueInheritedLocomotionState(bool bWasRunning);
+
+	/** 当前是否处于奔跑档（bShouldRun），换人时读取 */
+	UFUNCTION(BlueprintPure, Category = "ZC|Animation|Locomotion")
+	bool IsInRunningState() const { return bShouldRun; }
+
 	// ---------------- 移动状态（每帧刷新，AnimGraph 直接引用） ----------------
 	/** 水平速度（cm/s），仅用于调试/其他表现；根运动模式下由动画决定 */
 	UPROPERTY(BlueprintReadOnly, Transient, Category = "ZC|Animation|Locomotion")
@@ -182,4 +196,18 @@ protected:
 
 	/** 调试日志节流计时（每 0.5 秒一行） */
 	float SpeedLogTimer = 0.0f;
+
+	// ---------------- 换人继承移动档位（待生效） ----------------
+	/** 是否有待生效的继承移动档位（等待新角色真正开始移动时应用） */
+	bool bHasPendingInheritedLocomotion = false;
+
+	/** 待继承的档位：true=奔跑，false=行走 */
+	bool bPendingInheritedRunning = false;
+
+	/** 继承窗口剩余时长（秒）：超时未开始移动则丢弃，避免很久以后才移动还被旧状态影响 */
+	float PendingInheritedExpireTimer = 0.0f;
+
+	/** 继承窗口时长（秒） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Animation|Locomotion", meta = (ClampMin = "0.0"))
+	float InheritedLocomotionWindow = 1.0f;
 };

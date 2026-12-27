@@ -296,16 +296,9 @@ struct ZC_COMBAT_API FZCCharacterSwitchData
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人|入场", meta = (ClampMin = "0.0"))
 	float SwitchInBlendOutTime = 0.2f;
 
-	/** 入场期间被移动输入打断时的快速混出时间（秒）：越小移动恢复越快，默认 0.08s */
+	/** 入场期间推动/按住方向键时打断入场蒙太奇的快速混出时间（秒）：默认 0.08s，越快恢复移动 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人|入场", meta = (ClampMin = "0.0"))
 	float SwitchInMoveCancelBlendTime = 0.08f;
-
-	/**
-	 * 入场期间推着方向键时，入场蒙太奇先播到该时刻（秒）后才开始淡出（默认 0.5s）：
-	 * 例如 0.5s 时开始 0.08s 混出，约 0.58s 恢复移动；超过该时刻才按方向键则立即淡出。
-	 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人|入场", meta = (ClampMin = "0.0"))
-	float SwitchInMoveCancelTime = 0.5f;
 
 	/** 退场蒙太奇播放倍率（默认 1.0，夹到 [0.05, 4.0]） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "换人|退场", meta = (ClampMin = "0.05", ClampMax = "4.0"))

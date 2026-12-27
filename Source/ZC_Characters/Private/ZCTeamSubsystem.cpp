@@ -302,6 +302,9 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	const FVector IncomingLocation = ComputeSwitchEntryLocation(
 		SwitchTransform.GetLocation(), IncomingRotation, bReverseOrder, SwitchInBackOffset, SwitchInSideOffset);
 
+	// 记录旧角色此刻的移动档位（walk/run）：新角色开始移动时继承（A 奔跑换人后 B 也直接奔跑，反之行走）
+	const bool bOutgoingWasRunning = Outgoing->IsRunningLocomotion();
+
 	// 1) 下场角色：取消所有动作与窗口，停止位移；进入待退场（保持显示站定、无碰撞、无敌、停用移动），
 	//    普通换人时与 B 的入场同步播放退场（在下方 OnTeamSwitched 之后一起触发）
 	Outgoing->PrepareForSwitchOut();
@@ -311,6 +314,9 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	//    被替换角色不位移，因此恰好位于新角色的另一侧前方（顺序=左前方 / 逆序=右前方）
 	Incoming->SetActorLocationAndRotation(IncomingLocation, IncomingRotation, false, nullptr, ETeleportType::TeleportPhysics);
 	Incoming->SetTeamDormant(false);
+
+	// 继承旧角色的移动档位：B 入场后一旦按住/推动方向键开始移动，就按 A 当时的 walk/run 档位起步
+	Incoming->InheritLocomotionState(bOutgoingWasRunning);
 
 	// 3) 接管控制权：Possess 内部会自动 UnPossess 旧 Pawn（其 UnPossessed 摘掉旧输入映射），
 	//    并触发新 Pawn 的 PawnClientRestart（挂新输入映射、绑定输入）。
