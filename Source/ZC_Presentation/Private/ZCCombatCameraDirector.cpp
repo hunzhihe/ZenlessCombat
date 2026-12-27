@@ -300,6 +300,12 @@ FVector AZCCombatCameraDirector::ResolveCameraCollision(const FVector& Pivot, co
 
 void AZCCombatCameraDirector::AddShake(const FZCCameraShakeParams& ShakeParams)
 {
+	// 额外镜头效果关闭时不累积震动（避免后续打开开关时把测试期间攒下的震动一次性播出来）
+	if (!bEnableExtraCameraEffects)
+	{
+		return;
+	}
+
 	if (ShakeParams.Duration <= 0.0f
 		|| (ShakeParams.LocationAmplitude <= 0.0f && ShakeParams.RotationAmplitude <= 0.0f))
 	{
@@ -388,33 +394,45 @@ void AZCCombatCameraDirector::Tick(float DeltaSeconds)
 	const FVector Pivot = TargetLocation + FVector(0.0f, 0.0f, FollowConfig.PivotHeightOffset);
 
 	EnemyRefreshTimer -= DeltaSeconds;
-	if (EnemyRefreshTimer <= 0.0f || !FocusEnemy.IsValid())
+	if (!bEnableExtraCameraEffects)
 	{
-		EnemyRefreshTimer = ZCEnemyRefreshInterval;
-		RefreshFocusEnemy(TargetLocation);
+		// 简化模式（测试期默认）：不做敌人焦点构图，观察点就是角色支点；场上有敌人也不会把镜头拉偏
+		FocusEnemy = nullptr;
+		CurrentLookAtWeight = 0.0f;
+	}
+	else
+	{
+		if (EnemyRefreshTimer <= 0.0f || !FocusEnemy.IsValid())
+		{
+			EnemyRefreshTimer = ZCEnemyRefreshInterval;
+			RefreshFocusEnemy(TargetLocation);
+		}
 	}
 
 	float TargetLookAtWeight = 0.0f;
 	FVector EnemyFocusLocation = Pivot;
-	if (const AZCBaseCharacter* EnemyCharacter = Cast<AZCBaseCharacter>(FocusEnemy.Get()))
+	if (bEnableExtraCameraEffects)
 	{
-		if (!EnemyCharacter->IsDead())
+		if (const AZCBaseCharacter* EnemyCharacter = Cast<AZCBaseCharacter>(FocusEnemy.Get()))
 		{
-			const FVector EnemyLocation = EnemyCharacter->GetActorLocation();
-			const float EnemyDistance = FVector::Dist2D(EnemyLocation, TargetLocation);
-			TargetLookAtWeight = ZCCameraMath::ComputeLookAtWeight(
-				true, EnemyDistance, FollowConfig.EnemyLookMaxDistance, FollowConfig.EnemyLookBaseWeight);
-			EnemyFocusLocation = EnemyLocation + FVector(0.0f, 0.0f, FollowConfig.EnemyFocusHeightOffset);
+			if (!EnemyCharacter->IsDead())
+			{
+				const FVector EnemyLocation = EnemyCharacter->GetActorLocation();
+				const float EnemyDistance = FVector::Dist2D(EnemyLocation, TargetLocation);
+				TargetLookAtWeight = ZCCameraMath::ComputeLookAtWeight(
+					true, EnemyDistance, FollowConfig.EnemyLookMaxDistance, FollowConfig.EnemyLookBaseWeight);
+				EnemyFocusLocation = EnemyLocation + FVector(0.0f, 0.0f, FollowConfig.EnemyFocusHeightOffset);
+			}
 		}
-	}
 
-	if (!bStateInitialized)
-	{
-		CurrentLookAtWeight = TargetLookAtWeight;
-	}
-	else
-	{
-		CurrentLookAtWeight = FMath::FInterpTo(CurrentLookAtWeight, TargetLookAtWeight, DeltaSeconds, FollowConfig.LookAtWeightInterpSpeed);
+		if (!bStateInitialized)
+		{
+			CurrentLookAtWeight = TargetLookAtWeight;
+		}
+		else
+		{
+			CurrentLookAtWeight = FMath::FInterpTo(CurrentLookAtWeight, TargetLookAtWeight, DeltaSeconds, FollowConfig.LookAtWeightInterpSpeed);
+		}
 	}
 	const FVector LookAtLocation = ZCCameraMath::ComputeBlendedLookAt(Pivot, EnemyFocusLocation, CurrentLookAtWeight);
 
@@ -426,48 +444,66 @@ void AZCCombatCameraDirector::Tick(float DeltaSeconds)
 	const float FollowSpeed = bInSwitchBlend ? SwitchConfig.SwitchFollowSpeed : FollowConfig.FollowSpeed;
 	const float RotationSpeed = bInSwitchBlend ? SwitchConfig.SwitchRotationSpeed : FollowConfig.RotationSpeed;
 
-	const FVector SmoothedLocation = bStateInitialized
+	// 简化模式：位置/旋转直接取期望值（无缓动、无碰撞缩进）—— 相机严格停在距角色 OrbitDistance 的球面环绕点上
+	const FVector SmoothedLocation = (bEnableExtraCameraEffects && bStateInitialized)
 		? ZCCameraMath::SmoothLocation(CurrentCameraLocation, DesiredLocation, FollowSpeed, DeltaSeconds)
 		: DesiredLocation;
-	const FVector FinalLocation = ResolveCameraCollision(Pivot, SmoothedLocation);
+	const FVector FinalLocation = bEnableExtraCameraEffects
+		? ResolveCameraCollision(Pivot, SmoothedLocation)
+		: SmoothedLocation;
 	CurrentCameraLocation = FinalLocation;
 
 	// ---------- 4) 旋转平滑（位置与旋转分开处理） ----------
 	const FRotator DesiredRotation = ZCCameraMath::ComputeLookAtRotation(FinalLocation, LookAtLocation);
-	CurrentCameraRotation = bStateInitialized
+	CurrentCameraRotation = (bEnableExtraCameraEffects && bStateInitialized)
 		? ZCCameraMath::SmoothRotation(CurrentCameraRotation, DesiredRotation, RotationSpeed, DeltaSeconds)
 		: DesiredRotation;
 
 	// ---------- 5) FOV 过渡 ----------
-	const float TargetFOV = ZCCameraMath::ComputeSwitchFOV(
-		bSwitchTransitionActive ? SwitchElapsed : -1.0f,
-		SwitchConfig.bEnableSwitchTransition,
-		SwitchConfig.HoldOldTargetDelay,
-		SwitchConfig.TransitionDuration,
-		FollowConfig.BaseFOV,
-		SwitchConfig.SwitchFOV);
-	CurrentFOV = bStateInitialized
-		? FMath::FInterpTo(CurrentFOV, TargetFOV, DeltaSeconds, FollowConfig.FOVInterpSpeed)
-		: TargetFOV;
+	if (bEnableExtraCameraEffects)
+	{
+		const float TargetFOV = ZCCameraMath::ComputeSwitchFOV(
+			bSwitchTransitionActive ? SwitchElapsed : -1.0f,
+			SwitchConfig.bEnableSwitchTransition,
+			SwitchConfig.HoldOldTargetDelay,
+			SwitchConfig.TransitionDuration,
+			FollowConfig.BaseFOV,
+			SwitchConfig.SwitchFOV);
+		CurrentFOV = bStateInitialized
+			? FMath::FInterpTo(CurrentFOV, TargetFOV, DeltaSeconds, FollowConfig.FOVInterpSpeed)
+			: TargetFOV;
+	}
+	else
+	{
+		// 简化模式：FOV 恒定，没有推拉/缩放
+		CurrentFOV = FollowConfig.BaseFOV;
+	}
 
 	bStateInitialized = true;
 
 	// ---------- 6) 镜头震动（可叠加，到点移除） ----------
 	FVector ShakeLocationOffset = FVector::ZeroVector;
 	FRotator ShakeRotationOffset = FRotator::ZeroRotator;
-	for (int32 Index = ActiveShakes.Num() - 1; Index >= 0; --Index)
+	if (bEnableExtraCameraEffects)
 	{
-		FActiveShake& Shake = ActiveShakes[Index];
-		Shake.Elapsed += DeltaSeconds;
-		if (Shake.Elapsed >= Shake.Params.Duration)
+		for (int32 Index = ActiveShakes.Num() - 1; Index >= 0; --Index)
 		{
-			ActiveShakes.RemoveAtSwap(Index, 1, EAllowShrinking::No);
-			continue;
+			FActiveShake& Shake = ActiveShakes[Index];
+			Shake.Elapsed += DeltaSeconds;
+			if (Shake.Elapsed >= Shake.Params.Duration)
+			{
+				ActiveShakes.RemoveAtSwap(Index, 1, EAllowShrinking::No);
+				continue;
+			}
+			ShakeLocationOffset += ZCCameraMath::ComputeShakeLocationOffset(
+				Shake.Elapsed, Shake.Params.Duration, Shake.Params.LocationAmplitude, Shake.Params.Frequency, Shake.Seed);
+			ShakeRotationOffset += ZCCameraMath::ComputeShakeRotationOffset(
+				Shake.Elapsed, Shake.Params.Duration, Shake.Params.RotationAmplitude, Shake.Params.Frequency, Shake.Seed);
 		}
-		ShakeLocationOffset += ZCCameraMath::ComputeShakeLocationOffset(
-			Shake.Elapsed, Shake.Params.Duration, Shake.Params.LocationAmplitude, Shake.Params.Frequency, Shake.Seed);
-		ShakeRotationOffset += ZCCameraMath::ComputeShakeRotationOffset(
-			Shake.Elapsed, Shake.Params.Duration, Shake.Params.RotationAmplitude, Shake.Params.Frequency, Shake.Seed);
+	}
+	else if (ActiveShakes.Num() > 0)
+	{
+		ActiveShakes.Reset();
 	}
 
 	// ---------- 7) 应用最终 POV ----------

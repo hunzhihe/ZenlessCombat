@@ -185,6 +185,8 @@ bool FZCCameraDefaultsTest::RunTest(const FString& Parameters)
 	}
 
 	TestNotNull(TEXT("导演持有 CameraComponent（作为 ViewTarget 输出）"), DirectorCDO->CameraComponent.Get());
+	TestFalse(TEXT("测试期默认关闭额外镜头效果（FOV 缩放/震动/敌人焦点/碰撞缩进/缓动）"),
+		DirectorCDO->bEnableExtraCameraEffects);
 	if (DirectorCDO->CameraComponent)
 	{
 		TestFalse(TEXT("导演相机不跟随 Pawn 控制旋转（由导演显式计算）"), DirectorCDO->CameraComponent->bUsePawnControlRotation);

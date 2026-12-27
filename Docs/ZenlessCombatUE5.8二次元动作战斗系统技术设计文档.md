@@ -1909,6 +1909,8 @@ ThirdParty/
   - `ScheduleSwitchOutExit(EnterDuration)`：等 B 入场动画播完后（1.7667s）才调 `BeginSwitchOutExit()` 播放 A 的退场蒙太奇 `AMT_SwitchOut_Normal`（0.9333s），播完隐藏休眠；退场中/待退场若被换回场上则 `CancelSwitchOutExit()` 清计时、无敌与蒙太奇。
   - 换人弹刀（`bAssistParry`）保持 A 立即退场、B 播 `Parry_H` 弹刀动画并开启招架窗口，后续新弹刀 GA 接入再调整。
 - 测试更新 `ZC.Camera.Math`（默认俯仰 -45°、正后方 45°/600cm 位置、任意视角距离恒定 600cm、正上方俯视继承、换人立即切 B 阶段）与 `ZC.Camera.Defaults`（OrbitDistance=600 / DefaultPitch=-45 / HoldOldTargetDelay=0 / SwitchFOV=BaseFOV），全量 63/63。
+- **测试期简化镜头（`AZCCombatCameraDirector::bEnableExtraCameraEffects` 默认 `false`）**：关闭全部额外镜头动作 —— FOV 推拉/过渡（恒定 `BaseFOV`）、镜头震动、敌人焦点构图（观察点恒为角色支点）、镜头碰撞缩进（不做球扫掠拉回）、位置/旋转缓动（严格落在 600cm 球面环绕点）；仅保留主机位环绕 + 鼠标视角 + 换人视角继承。调通基础表现后把该开关设为 `true` 即恢复全部效果。
+- **退场无位移修复（根运动被 CMC 吞掉）**：`SK_Anbi08_Anbi_SwitchOut_Normal` 本身开启了根运动且有约 666cm 累计位移（`extract_root_track_transform` 实测，终点约 -544cm）；根因是 `PrepareSwitchOutStandby()` / `BeginSwitchOutExit()` 调用了 `DisableMovement()` 把移动模式设为 `MOVE_None`，而引擎 `UCharacterMovementComponent::PerformMovement` 开头对 `MOVE_None` 直接 `RootMotionParams.Clear()`（只消费不应用），导致退场蒙太奇原地播放。修复：`BeginSwitchOutExit()` 在播放退场蒙太奇前 `StopMovementImmediately() + SetMovementMode(MOVE_Walking)`；A 已被 `UnPossess` 无控制器，CMC 仅在“无控制器且播放根运动”时走 `ControlledCharacterMove`，因此不会响应输入，仅按根运动位移。待退场阶段仍保持 `MOVE_None` 站定。
 
 
 ## 阶段六：敌人和 Boss

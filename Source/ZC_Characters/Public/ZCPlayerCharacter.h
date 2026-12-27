@@ -89,7 +89,8 @@ public:
 
 	/**
 	 * 换人退场表现（被替换角色）：
-	 * 原地保持显示并播放退场动画（SwitchOut_Normal），退场期间无碰撞、无敌（State.Invincible）、停用移动；
+	 * 保持显示并播放退场动画（SwitchOut_Normal），退场期间无碰撞、无敌（State.Invincible），
+	 * 恢复行走模式让动画根运动真实移动角色（无控制器，不响应输入）；
 	 * 退场动画播完后自动隐藏并进入休眠（SetTeamDormant(true)）。返回退场持续时长（秒）。
 	 */
 	float BeginSwitchOutExit();

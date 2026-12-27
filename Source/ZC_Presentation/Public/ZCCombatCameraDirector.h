@@ -45,6 +45,16 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Camera")
 	FZCCameraSwitchConfig SwitchConfig;
 
+	/**
+	 * 额外镜头效果开关（测试期默认关闭）：
+	 *   false = 仅保留主机位 + 视角继承：相机严格停在角色 600cm 环绕点、始终正对角色支点、FOV 恒为 BaseFOV，
+	 *           不做位置/旋转缓动、不做镜头碰撞缩进（球扫掠拉回）、不做敌人焦点偏移、不播放镜头震动；
+	 *   true  = 启用 FOV 过渡、位置/旋转平滑、镜头碰撞、敌人焦点构图、受击/弹刀/完美闪避镜头震动。
+	 * 调试换人动画 / 主机位时可先保持关闭，确认基础表现后再逐步打开。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Camera|测试")
+	bool bEnableExtraCameraEffects = false;
+
 	/** 用指定 POV 初始化当前相机状态（生成导演时从原相机接管，避免第一帧跳变） */
 	UFUNCTION(BlueprintCallable, Category = "ZC|Camera")
 	void InitializeCameraPOV(const FVector& Location, const FRotator& Rotation, float FOV);

@@ -424,14 +424,19 @@ void AZCPlayerCharacter::ScheduleSwitchOutExit(float Delay)
 
 float AZCPlayerCharacter::BeginSwitchOutExit()
 {
-	// 退场表现：原地保持显示、关闭碰撞、无敌、停用移动，播放退场动画（SwitchOut_Normal）
+	// 退场表现：保持显示、关闭碰撞、无敌，播放退场动画（SwitchOut_Normal），由动画根运动带走角色。
+	// 关键：待退场阶段调用过 DisableMovement()（MOVE_None），若这里不恢复 MOVE_Walking，
+	// 引擎 UCharacterMovementComponent::PerformMovement 开头遇到 MOVE_None 会直接 RootMotionParams.Clear()，
+	// 根运动被吞掉 —— 表现就是“原地播退场动画、没有位移”。
+	// 恢复 MOVE_Walking 后：A 已被 UnPossess 没有控制器，CMC 只在“无控制器且正在播放根运动”时调用
+	// ControlledCharacterMove，因此不会响应任何移动输入，只会按退场动画的根运动位移。
 	bSwitchOutPendingExit = false;
 	SetActorEnableCollision(false);
 
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
 		Movement->StopMovementImmediately();
-		Movement->DisableMovement();
+		Movement->SetMovementMode(MOVE_Walking);
 	}
 
 	// 待退场阶段已挂过则复用；换人弹刀等直接调用本函数的路径在这里补挂
@@ -457,7 +462,7 @@ float AZCPlayerCharacter::BeginSwitchOutExit()
 			{
 				ActiveSwitchOutMontage = Montage;
 				// 退场蒙太奇独占槽位播放（bStopAllMontages=true：清掉残留攻击/收招蒙太奇）；
-				// 混入/倍率可调，退场期间无碰撞、无敌、停用移动
+				// 混入/倍率可调，退场期间无碰撞、无敌；由根运动带走角色（不响应输入）
 				AnimInstance->Montage_PlayWithBlendSettings(
 					Montage,
 					FMontageBlendSettings(FMath::Max(SwitchOutBlendInTime, 0.0f)),
@@ -482,7 +487,7 @@ float AZCPlayerCharacter::BeginSwitchOutExit()
 		FMath::Max(ExitDuration, 0.05f),
 		false);
 
-	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 进入退场表现（无碰撞/无敌/停用移动，%.2fs 后隐藏休眠，蒙太奇=%s，倍率 %.2f，混入 %.2fs）"),
+	UE_LOG(LogZCCharacter, Log, TEXT("[小队] %s 进入退场表现（无碰撞/无敌/根运动位移，%.2fs 后隐藏休眠，蒙太奇=%s，倍率 %.2f，混入 %.2fs）"),
 		*GetName(), ExitDuration, Montage ? *Montage->GetName() : TEXT("无"), Rate, SwitchOutBlendInTime);
 
 	return ExitDuration;
