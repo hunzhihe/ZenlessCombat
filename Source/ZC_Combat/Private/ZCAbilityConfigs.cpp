@@ -31,6 +31,17 @@ FZCParryAbilityConfig::FZCParryAbilityConfig()
 {
 }
 
+FZCAssistParryConfig::FZCAssistParryConfig()
+{
+	const auto MakeMontagePath = [](const TCHAR* AssetName)
+	{
+		return FSoftObjectPath(FString::Printf(
+			TEXT("/Game/zzz/Character/Anbi/Animations/%s.%s"), AssetName, AssetName));
+	};
+	LightParryMontage = TSoftObjectPtr<UAnimMontage>(MakeMontagePath(TEXT("AMT_Parry_L")));
+	HeavyParryMontage = TSoftObjectPtr<UAnimMontage>(MakeMontagePath(TEXT("AMT_Parry_H")));
+}
+
 FZCChainAttackConfig::FZCChainAttackConfig()
 	: ChainAttackAnimation(MakeAnimPtr(TEXT("SK_Anbi03_Anbi_ChainAttack_00_SwitchIn_Attack")))
 {

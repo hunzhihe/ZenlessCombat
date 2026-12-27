@@ -8,6 +8,7 @@
 
 class AZCPlayerCharacter;
 class AZCBaseCharacter;
+class UZCGameplayAbility;
 
 /** 小队换人成功（FromIndex → ToIndex，均从 0 起） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FZCTeamSwitchedSignature, int32, FromIndex, int32, ToIndex);
@@ -95,6 +96,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "ZC|Team")
 	bool IsAssistThreatActive(const AZCPlayerCharacter* Member) const;
 
+	/**
+	 * 查找指定角色附近的前摇威胁：返回是否存在 State.EnemyWindup 敌人；
+	 * bOutHeavy 输出是否存在重攻击前摇（State.EnemyWindup.Heavy，重攻击优先用于选择弹刀 GA）。
+	 */
+	bool FindAssistThreat(const AZCPlayerCharacter* Member, bool& bOutHeavy) const;
+
 	// ---------------- 纯逻辑规则 ----------------
 	/**
 	 * 能否换人：双方索引合法且不同，当前角色与目标角色均存活，当前角色不处于锁定动作
@@ -110,6 +117,12 @@ public:
 	 * 时间使用世界时间秒；LastSwitchTime 初始为极小值，保证开局即可换人。
 	 */
 	static bool IsSwitchCooldownActive(float NowSeconds, float LastSwitchTimeSeconds, float CooldownSeconds);
+
+	/**
+	 * 纯逻辑：按敌人前摇轻重选择换人弹刀 GA —— 重攻击前摇 → GA_Parry_H（AMT_Parry_H），
+	 * 轻攻击前摇 → GA_Parry_L（AMT_Parry_L）。
+	 */
+	static TSubclassOf<UZCGameplayAbility> SelectAssistParryAbilityClass(bool bEnemyHeavyWindup);
 
 	/**
 	 * 纯逻辑：换人入场位置相对被替换角色的局部偏移（X=角色前方，Y=角色右侧）。

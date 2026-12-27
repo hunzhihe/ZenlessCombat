@@ -39,6 +39,8 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Ultimate);
 	/** 支援突击（阶段五：换人弹刀成功后支援追击窗口内按左键释放） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_AssistAttack);
+	/** 换人弹刀（极限支援）GA：GA_Parry_L / GA_Parry_H */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_AssistParry);
 
 	// ---------- 技能槽位（单键多动作按优先级选槽，参考 CodeZ 结构） ----------
 	/** 槽位：连携技 QTE（优先级最高） */
@@ -68,6 +70,8 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_DodgeCounterWindow);
 	/** 敌人攻击前摇（预警） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_EnemyWindup);
+	/** 敌人重攻击前摇（与 State.EnemyWindup 同时存在；换人弹刀据此选 GA_Parry_H，否则 GA_Parry_L） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_EnemyWindup_Heavy);
 	/** 失衡：失衡值累积满后进入（阶段四） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Staggered);
 	/** 连携技 QTE 窗口（重击失衡敌人后由攻击方持有，窗口内按攻击键触发连携） */
@@ -84,6 +88,8 @@ namespace ZCGameplayTags
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_AssistAttacking);
 	/** 换人弹刀标记（阶段五）：与 State.Parrying 同时挂在新上场角色身上，用于区分普通招架与极限支援 */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_AssistParry);
+	/** 换人弹刀 GA 动作进行中（GA_Parry_L/H 持有：动画实例忽略移动转向/TurnBack，动作锁定） */
+	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_AssistParrying);
 	/** 奔跑状态（移动持续满走→跑阈值后由动画实例挂上；冲刺攻击判定用） */
 	ZC_CORE_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Running);
 	/** 冲刺攻击/闪避反击攻击片段进行中（GA 临时挂载：动画实例忽略移动输入/朝向跟随/TurnBack） */

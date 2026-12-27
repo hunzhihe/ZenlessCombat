@@ -19,6 +19,14 @@ enum class EZCEnemyAttackState : uint8
 	Recover		UMETA(DisplayName = "收招")
 };
 
+/** 敌人攻击轻重：轻攻击 → 换人弹刀 GA_Parry_L / 轻受击；重攻击 → GA_Parry_H / 重受击 */
+UENUM(BlueprintType)
+enum class EZCEnemyAttackWeight : uint8
+{
+	Light		UMETA(DisplayName = "轻攻击"),
+	Heavy		UMETA(DisplayName = "重攻击"),
+};
+
 /** 敌人攻击前摇开始（UI / 表现层订阅：显示预警） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FZCEnemyWindupStartedSignature, float, Duration);
 
@@ -64,6 +72,10 @@ public:
 	/** 是否处于前摇预警（Stage3 完美闪避/弹刀测试用） */
 	UFUNCTION(BlueprintPure, Category = "ZC|Enemy")
 	bool IsWindingUp() const { return AttackState == EZCEnemyAttackState::Windup; }
+
+	/** 当前前摇是否为重攻击（换人弹刀选 GA_Parry_H / 轻攻击选 GA_Parry_L） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Enemy")
+	bool IsCurrentAttackHeavy() const { return CurrentAttackWeight == EZCEnemyAttackWeight::Heavy; }
 
 	/** 敌人近战组件（与玩家共用 UZCCombatComponent 的判定/伤害管线） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Enemy")
@@ -139,6 +151,18 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy|Attack", meta = (ClampMin = "0.0"))
 	float RecoverTime = 1.2f;
 
+	/**
+	 * 下一次前摇的攻击轻重（前摇开始时锁定到 CurrentAttackWeight）。
+	 * 轻攻击：前摇只挂 State.EnemyWindup，换人弹刀触发 GA_Parry_L，命中为轻受击；
+	 * 重攻击：前摇额外挂 State.EnemyWindup.Heavy，换人弹刀触发 GA_Parry_H，命中为重受击。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Enemy|Attack")
+	EZCEnemyAttackWeight NextAttackWeight = EZCEnemyAttackWeight::Light;
+
+	/** 是否每次前摇在轻/重攻击之间交替（测试用默认开启：第 1 次轻、第 2 次重…）；关闭时始终用 NextAttackWeight */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Enemy|Attack")
+	bool bAlternateAttackWeight = true;
+
 	/** 转向玩家的插值速度（前摇/接近时持续面向玩家） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy|Attack", meta = (ClampMin = "0.0"))
 	float TurnInterpSpeed = 12.0f;
@@ -171,6 +195,10 @@ protected:
 
 	/** 当前状态剩余时间 */
 	float StateTimer = 0.0f;
+
+	/** 当前前摇锁定的攻击轻重（EnterWindup 时从 NextAttackWeight 取值） */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "ZC|Enemy|Attack")
+	EZCEnemyAttackWeight CurrentAttackWeight = EZCEnemyAttackWeight::Light;
 
 	/**
 	 * 前摇起手时锁定的攻击目标：前摇期间持续面向它，接触点只对它做确认结算。

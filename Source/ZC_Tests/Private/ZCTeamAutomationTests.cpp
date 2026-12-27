@@ -5,6 +5,9 @@
 
 #include "ZCBaseEnemy.h"
 #include "ZCAssistAttackAbility.h"
+#include "ZCAssistParryAbility.h"
+#include "GA_Parry_H.h"
+#include "GA_Parry_L.h"
 #include "ZCChainAttackAbility.h"
 #include "ZCCombatComponent.h"
 #include "ZCComboAttackAbility.h"
@@ -144,6 +147,12 @@ bool FZCTeamSwitchRulesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("上次换人时间晚于当前时间（无效）不算冷却"), UZCTeamSubsystem::IsSwitchCooldownActive(9.0f, 10.0f, 1.0f));
 	TestFalse(TEXT("冷却为 0 时始终可换人"), UZCTeamSubsystem::IsSwitchCooldownActive(10.0f, 10.0f, 0.0f));
 
+	// ---------- 换人弹刀 GA 选择（轻攻击 → GA_Parry_L / 重攻击 → GA_Parry_H） ----------
+	TestTrue(TEXT("轻攻击前摇 → GA_Parry_L"),
+		UZCTeamSubsystem::SelectAssistParryAbilityClass(false) == TSubclassOf<UZCGameplayAbility>(UGA_Parry_L::StaticClass()));
+	TestTrue(TEXT("重攻击前摇 → GA_Parry_H"),
+		UZCTeamSubsystem::SelectAssistParryAbilityClass(true) == TSubclassOf<UZCGameplayAbility>(UGA_Parry_H::StaticClass()));
+
 	return true;
 }
 
@@ -164,9 +173,12 @@ bool FZCTeamAssistConfigTest::RunTest(const FString& Parameters)
 	};
 	const FEntry Entries[] = {
 		{ ZCGameplayTags::Ability_AssistAttack, TEXT("Ability.AssistAttack") },
+		{ ZCGameplayTags::Ability_AssistParry, TEXT("Ability.AssistParry") },
 		{ ZCGameplayTags::State_AssistFollowUpWindow, TEXT("State.AssistFollowUpWindow") },
 		{ ZCGameplayTags::State_AssistAttacking, TEXT("State.AssistAttacking") },
 		{ ZCGameplayTags::State_AssistParry, TEXT("State.AssistParry") },
+		{ ZCGameplayTags::State_AssistParrying, TEXT("State.AssistParrying") },
+		{ ZCGameplayTags::State_EnemyWindup_Heavy, TEXT("State.EnemyWindup.Heavy") },
 	};
 	for (const FEntry& Entry : Entries)
 	{
@@ -242,9 +254,43 @@ bool FZCTeamAssistConfigTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("敌人不触发支援追击窗口"), EnemyCDO->CombatComponent->bCanTriggerAssistFollowUp);
 	}
 
-	// ---------- 玩家：默认授予支援突击 + 换人动画配置 ----------
+	// ---------- 换人弹刀 GA（GA_Parry_L / GA_Parry_H） ----------
+	const UGA_Parry_L* ParryLCDO = GetDefault<UGA_Parry_L>();
+	const UGA_Parry_H* ParryHCDO = GetDefault<UGA_Parry_H>();
+	TestNotNull(TEXT("GA_Parry_L CDO 存在"), ParryLCDO);
+	TestNotNull(TEXT("GA_Parry_H CDO 存在"), ParryHCDO);
+	if (ParryLCDO)
+	{
+		TestFalse(TEXT("GA_Parry_L 为轻攻击弹刀"), ParryLCDO->IsHeavyParry());
+		TestTrue(TEXT("GA_Parry_L AssetTags 含 Ability.AssistParry"), ParryLCDO->GetAssetTags().HasTag(ZCGameplayTags::Ability_AssistParry));
+		TestTrue(TEXT("GA_Parry_L AssetTags 含 State.Attacking（可被闪避/支援等取消）"), ParryLCDO->GetAssetTags().HasTag(ZCGameplayTags::State_Attacking));
+		FGameplayTagContainer OwnedTags;
+		TestTrue(TEXT("GA_Parry_L ActivationOwnedTags 可读"),
+			GetTeamTagContainerDefault(UGA_Parry_L::StaticClass(), TEXT("ActivationOwnedTags"), OwnedTags));
+		TestTrue(TEXT("GA_Parry_L OwnedTags 含 State.Attacking"), OwnedTags.HasTag(ZCGameplayTags::State_Attacking));
+		TestTrue(TEXT("GA_Parry_L OwnedTags 含 State.AssistParrying（动作锁定）"), OwnedTags.HasTag(ZCGameplayTags::State_AssistParrying));
+		FGameplayTagContainer BlockedTags;
+		TestTrue(TEXT("GA_Parry_L ActivationBlockedTags 可读"),
+			GetTeamTagContainerDefault(UGA_Parry_L::StaticClass(), TEXT("ActivationBlockedTags"), BlockedTags));
+		TestTrue(TEXT("GA_Parry_L 被 State.Hit 阻挡"), BlockedTags.HasTag(ZCGameplayTags::State_Hit));
+		TestTrue(TEXT("GA_Parry_L 被 State.AssistAttacking 阻挡"), BlockedTags.HasTag(ZCGameplayTags::State_AssistAttacking));
+		TestTrue(TEXT("GA_Parry_L 被 State.Attacking 阻挡（防重入）"), BlockedTags.HasTag(ZCGameplayTags::State_Attacking));
+		TestTrue(TEXT("GA_Parry_L 默认蒙太奇指向 AMT_Parry_L"), ParryLCDO->ParryMontage.ToString().Contains(TEXT("AMT_Parry_L")));
+		TestEqual(TEXT("弹刀招架窗口默认 0.6s"), ParryLCDO->ParryWindow, 0.6f);
+	}
+	if (ParryHCDO)
+	{
+		TestTrue(TEXT("GA_Parry_H 为重攻击弹刀"), ParryHCDO->IsHeavyParry());
+		TestTrue(TEXT("GA_Parry_H 默认蒙太奇指向 AMT_Parry_H"), ParryHCDO->ParryMontage.ToString().Contains(TEXT("AMT_Parry_H")));
+	}
+
+	// ---------- 玩家：默认授予支援突击 + 换人弹刀 GA + 换人动画配置 ----------
 	TestTrue(TEXT("玩家默认授予支援突击技能"),
 		TeamDefaultAbilitiesContain(AZCPlayerCharacter::StaticClass(), UZCAssistAttackAbility::StaticClass()));
+	TestTrue(TEXT("玩家默认授予 GA_Parry_L（轻攻击弹刀）"),
+		TeamDefaultAbilitiesContain(AZCPlayerCharacter::StaticClass(), UGA_Parry_L::StaticClass()));
+	TestTrue(TEXT("玩家默认授予 GA_Parry_H（重攻击弹刀）"),
+		TeamDefaultAbilitiesContain(AZCPlayerCharacter::StaticClass(), UGA_Parry_H::StaticClass()));
 
 	FString SwitchInPath;
 	FString AssistParryPath;

@@ -154,6 +154,15 @@ bool FZCCharacterDataDefaultsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("招架姿态指向 ParryStart_01"), Data->Parry.ParryWindowAnimation.ToString().Contains(TEXT("ParryStart_01")));
 	TestTrue(TEXT("弹刀成功指向 Parry_L_00"), Data->Parry.ParrySuccessAnimation.ToString().Contains(TEXT("Parry_L_00")));
 
+	// 换人弹刀（GA_Parry_L / GA_Parry_H）
+	TestTrue(TEXT("轻攻击弹刀蒙太奇指向 AMT_Parry_L"), Data->AssistParry.LightParryMontage.ToString().Contains(TEXT("AMT_Parry_L")));
+	TestTrue(TEXT("重攻击弹刀蒙太奇指向 AMT_Parry_H"), Data->AssistParry.HeavyParryMontage.ToString().Contains(TEXT("AMT_Parry_H")));
+	TestEqual(TEXT("换人弹刀招架窗口 0.6"), Data->AssistParry.ParryWindow, 0.6f);
+	TestEqual(TEXT("换人弹刀播放倍率 1.0"), Data->AssistParry.PlayRate, 1.0f);
+	TestEqual(TEXT("换人弹刀混入 0.06"), Data->AssistParry.BlendInTime, 0.06f);
+	TestEqual(TEXT("换人弹刀混出 0.2"), Data->AssistParry.BlendOutTime, 0.2f);
+	TestTrue(TEXT("换人弹刀兜底时长 > 0"), Data->AssistParry.FallbackDuration > 0.0f);
+
 	TestEqual(TEXT("连携伤害倍率 2.5"), Data->ChainAttack.ChainDamageMultiplier, 2.5f);
 	TestEqual(TEXT("连携失衡倍率 1.0"), Data->ChainAttack.ChainDazeMultiplier, 1.0f);
 	TestEqual(TEXT("连携喧响奖励 300"), Data->ChainAttack.ChainDecibelGain, 300.0f);

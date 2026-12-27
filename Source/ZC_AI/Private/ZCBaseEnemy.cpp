@@ -199,10 +199,23 @@ void AZCBaseEnemy::EnterWindup(AActor* Target, float DistanceToPlayer)
 	// 起手锁目标：前摇开始就锁定攻击对象，接触点只对它确认结算
 	LockedTarget = Target;
 
-	// 前摇标签：闪避/弹刀判定与后续 UI 预警都读它
+	// 攻击轻重：本次前摇锁定；按配置交替下一次（默认轻→重→轻…，便于验证 GA_Parry_L 与 GA_Parry_H）
+	CurrentAttackWeight = NextAttackWeight;
+	if (bAlternateAttackWeight)
+	{
+		NextAttackWeight = (NextAttackWeight == EZCEnemyAttackWeight::Heavy)
+			? EZCEnemyAttackWeight::Light : EZCEnemyAttackWeight::Heavy;
+	}
+	const bool bHeavyWindup = IsCurrentAttackHeavy();
+
+	// 前摇标签：闪避/弹刀判定与后续 UI 预警都读它；重攻击额外挂 State.EnemyWindup.Heavy 供换人弹刀选 GA_Parry_H
 	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
 	{
 		ASC->AddLooseGameplayTag(ZCGameplayTags::State_EnemyWindup);
+		if (bHeavyWindup)
+		{
+			ASC->AddLooseGameplayTag(ZCGameplayTags::State_EnemyWindup_Heavy);
+		}
 	}
 
 	// 新一轮前摇：清掉上一轮可能残留的"前摇闪避登记"（目标在本次前摇期间按闪避才会重新登记）
@@ -215,8 +228,9 @@ void AZCBaseEnemy::EnterWindup(AActor* Target, float DistanceToPlayer)
 	ShowWindupIndicator();
 	OnAttackWindupStarted.Broadcast(WindupTime);
 
-	UE_LOG(LogZCAI, Log, TEXT("[敌人攻击] %s 前摇开始（预警 %.2fs，距离 %.0f cm，锁定目标=%s）"),
-		*GetName(), WindupTime, DistanceToPlayer, Target ? *Target->GetName() : TEXT("无"));
+	UE_LOG(LogZCAI, Log, TEXT("[敌人攻击] %s 前摇开始（%s攻击，预警 %.2fs，距离 %.0f cm，锁定目标=%s）"),
+		*GetName(), bHeavyWindup ? TEXT("重") : TEXT("轻"), WindupTime, DistanceToPlayer,
+		Target ? *Target->GetName() : TEXT("无"));
 }
 
 void AZCBaseEnemy::ExecuteAttack()
@@ -224,6 +238,7 @@ void AZCBaseEnemy::ExecuteAttack()
 	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
 	{
 		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_EnemyWindup);
+		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_EnemyWindup_Heavy);
 	}
 
 	HideWindupIndicator();
@@ -235,7 +250,7 @@ void AZCBaseEnemy::ExecuteAttack()
 	EZCMeleeContactResult Result = EZCMeleeContactResult::Miss;
 	if (Target && IsValid(Target) && CombatComponent)
 	{
-		Result = CombatComponent->ResolveMeleeContact(Target, 1.0f, AttackDazeMultiplier);
+		Result = CombatComponent->ResolveMeleeContact(Target, 1.0f, AttackDazeMultiplier, IsCurrentAttackHeavy());
 		// 本次前摇的闪避登记已在接触点确认中消费，这里兜底清理（目标无效等未走确认的路径）
 		CombatComponent->ClearWindupDodgeRegistration();
 	}
@@ -250,8 +265,9 @@ void AZCBaseEnemy::ExecuteAttack()
 	default:									ResultName = TEXT("落空（目标无效/已脱离判定）"); break;
 	}
 
-	UE_LOG(LogZCAI, Log, TEXT("[敌人攻击] %s 接触点确认：目标=%s 结果=%s"),
-		*GetName(), Target ? *Target->GetName() : TEXT("无"), ResultName);
+	UE_LOG(LogZCAI, Log, TEXT("[敌人攻击] %s 接触点确认（%s攻击）：目标=%s 结果=%s"),
+		*GetName(), IsCurrentAttackHeavy() ? TEXT("重") : TEXT("轻"),
+		Target ? *Target->GetName() : TEXT("无"), ResultName);
 
 	OnAttackResolved.Broadcast(Result, Target);
 
@@ -264,6 +280,7 @@ void AZCBaseEnemy::CancelWindup(const TCHAR* Reason)
 	if (UZCAbilitySystemComponent* ASC = GetZCAbilitySystemComponent())
 	{
 		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_EnemyWindup);
+		ASC->RemoveLooseGameplayTag(ZCGameplayTags::State_EnemyWindup_Heavy);
 	}
 	if (CombatComponent)
 	{

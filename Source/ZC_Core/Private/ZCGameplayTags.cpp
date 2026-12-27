@@ -22,6 +22,7 @@ namespace ZCGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_HitReaction, "Ability.HitReaction", "受击动作 GA（重/轻 × 背后/正面 四个受击 GA 共用；硬直用 State.Hit）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Ultimate, "Ability.Ultimate", "终结技（R键，喧响值满值释放并清空量表）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_AssistAttack, "Ability.AssistAttack", "支援突击（换人弹刀成功后支援追击窗口内左键释放）");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_AssistParry, "Ability.AssistParry", "换人弹刀 GA（极限支援：轻攻击 GA_Parry_L / 重攻击 GA_Parry_H）");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_ChainAttack, "Ability.Slot.ChainAttack", "槽位：连携技QTE（最高优先级）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Ability_Slot_AssistFollowUp, "Ability.Slot.AssistFollowUp", "槽位：支援追击");
@@ -39,6 +40,7 @@ namespace ZCGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_PerfectDodgeWindow, "State.PerfectDodgeWindow", "完美闪避窗口（闪避起手前段）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_DodgeCounterWindow, "State.DodgeCounterWindow", "闪避反击窗口（完美闪避后短暂开启）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_EnemyWindup, "State.EnemyWindup", "敌人攻击前摇（预警）");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_EnemyWindup_Heavy, "State.EnemyWindup.Heavy", "敌人重攻击前摇（与 State.EnemyWindup 同时存在；换人弹刀选 GA_Parry_H）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Staggered, "State.Staggered", "失衡（失衡值累积满后进入）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_ChainAttackWindow, "State.ChainAttackWindow", "连携技QTE窗口（重击失衡敌人后开启）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_ChainAttacking, "State.ChainAttacking", "连携技释放中（无敌/不可被闪避弹刀取消）");
@@ -47,6 +49,7 @@ namespace ZCGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_AssistFollowUpWindow, "State.AssistFollowUpWindow", "支援追击窗口（换人弹刀成功后开启，按攻击键释放支援突击）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_AssistAttacking, "State.AssistAttacking", "支援突击释放中（长前后摇锁定动作）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_AssistParry, "State.AssistParry", "换人弹刀标记（与 State.Parrying 共存，区分极限支援与普通招架）");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_AssistParrying, "State.AssistParrying", "换人弹刀 GA 动作进行中（忽略移动转向/TurnBack，动作锁定）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Running, "State.Running", "奔跑状态（移动满阈值后挂上；Run 状态下第一次攻击触发冲刺攻击）");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_RushAttacking, "State.RushAttacking", "冲刺攻击/闪避反击攻击片段中（忽略移动输入与朝向跟随）");
 

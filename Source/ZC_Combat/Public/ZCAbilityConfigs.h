@@ -105,6 +105,43 @@ struct ZC_COMBAT_API FZCParryAbilityConfig
 	float BlendOutTime = 0.15f;
 };
 
+// ---------------- 换人弹刀（招架支援 GA_Parry_L / GA_Parry_H） ----------------
+USTRUCT(BlueprintType)
+struct ZC_COMBAT_API FZCAssistParryConfig
+{
+	GENERATED_BODY()
+
+	FZCAssistParryConfig();
+
+	/** 轻攻击前摇对应的弹刀蒙太奇（GA_Parry_L，默认 AMT_Parry_L，约 2.97s） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画")
+	TSoftObjectPtr<UAnimMontage> LightParryMontage;
+
+	/** 重攻击前摇对应的弹刀蒙太奇（GA_Parry_H，默认 AMT_Parry_H，约 4.90s） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画")
+	TSoftObjectPtr<UAnimMontage> HeavyParryMontage;
+
+	/** 招架判定窗口（秒，从 GA 起手开始计）：窗口内被敌人命中即弹刀成功（默认 0.6s，与原换人弹刀窗口一致） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "时序", meta = (ClampMin = "0.05"))
+	float ParryWindow = 0.6f;
+
+	/** 弹刀蒙太奇播放倍率 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "参数", meta = (ClampMin = "0.05", ClampMax = "4.0"))
+	float PlayRate = 1.0f;
+
+	/** 蒙太奇混入时间（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "混合", meta = (ClampMin = "0.0"))
+	float BlendInTime = 0.06f;
+
+	/** 蒙太奇混出时间（秒；被取消/中断时停止蒙太奇用） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "混合", meta = (ClampMin = "0.0"))
+	float BlendOutTime = 0.2f;
+
+	/** 蒙太奇缺失/加载失败时的兜底时长（秒） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "参数", meta = (ClampMin = "0.1"))
+	float FallbackDuration = 3.0f;
+};
+
 // ---------------- 连携技 ----------------
 USTRUCT(BlueprintType)
 struct ZC_COMBAT_API FZCChainAttackConfig

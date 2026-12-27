@@ -21,6 +21,8 @@
 #include "Engine/Engine.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "GA_Parry_H.h"
+#include "GA_Parry_L.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -106,6 +108,9 @@ AZCPlayerCharacter::AZCPlayerCharacter()
 	DefaultAbilities.Add(UGA_Anbi_Hit_L_Front::StaticClass());
 	DefaultAbilities.Add(UZCDodgeAbility::StaticClass());
 	DefaultAbilities.Add(UZCParryAbility::StaticClass());
+	// 换人弹刀（极限支援）：敌轻攻击前摇 → GA_Parry_L（AMT_Parry_L），重攻击前摇 → GA_Parry_H（AMT_Parry_H）
+	DefaultAbilities.Add(UGA_Parry_L::StaticClass());
+	DefaultAbilities.Add(UGA_Parry_H::StaticClass());
 	DefaultAbilities.Add(UZCChainAttackAbility::StaticClass());
 	DefaultAbilities.Add(UZCAssistAttackAbility::StaticClass());
 

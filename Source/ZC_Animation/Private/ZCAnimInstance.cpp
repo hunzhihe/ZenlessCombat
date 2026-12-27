@@ -106,6 +106,7 @@ void UZCAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_SpecialAttacking)
 			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Ultimating)
 			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_AssistAttacking)
+			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_AssistParrying)
 			|| ASC->HasMatchingGameplayTag(ZCGameplayTags::State_Hit);
 	}
 

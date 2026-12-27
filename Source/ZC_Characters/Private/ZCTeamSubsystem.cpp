@@ -7,6 +7,8 @@
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GA_Parry_H.h"
+#include "GA_Parry_L.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
@@ -155,6 +157,14 @@ bool UZCTeamSubsystem::IsSwitchCooldownActive(float NowSeconds, float LastSwitch
 	return Elapsed >= 0.0f && Elapsed < CooldownSeconds;
 }
 
+TSubclassOf<UZCGameplayAbility> UZCTeamSubsystem::SelectAssistParryAbilityClass(bool bEnemyHeavyWindup)
+{
+	// 重攻击前摇 → GA_Parry_H（AMT_Parry_H）；轻攻击前摇 → GA_Parry_L（AMT_Parry_L）
+	return bEnemyHeavyWindup
+		? TSubclassOf<UZCGameplayAbility>(UGA_Parry_H::StaticClass())
+		: TSubclassOf<UZCGameplayAbility>(UGA_Parry_L::StaticClass());
+}
+
 float UZCTeamSubsystem::GetSwitchCooldownRemaining() const
 {
 	const float NowSeconds = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
@@ -197,12 +207,21 @@ AZCPlayerCharacter* UZCTeamSubsystem::GetMember(int32 Index) const
 
 bool UZCTeamSubsystem::IsAssistThreatActive(const AZCPlayerCharacter* Member) const
 {
+	bool bOutHeavy = false;
+	return FindAssistThreat(Member, bOutHeavy);
+}
+
+bool UZCTeamSubsystem::FindAssistThreat(const AZCPlayerCharacter* Member, bool& bOutHeavy) const
+{
+	bOutHeavy = false;
+
 	const UWorld* World = GetWorld();
 	if (!World || !Member)
 	{
 		return false;
 	}
 
+	bool bFoundAny = false;
 	const FVector MemberLocation = Member->GetActorLocation();
 	for (TActorIterator<AActor> It(const_cast<UWorld*>(World)); It; ++It)
 	{
@@ -220,12 +239,20 @@ bool UZCTeamSubsystem::IsAssistThreatActive(const AZCPlayerCharacter* Member) co
 			continue;
 		}
 
-		if (AssistThreatRange <= 0.0f || FVector::Dist2D(Actor->GetActorLocation(), MemberLocation) <= AssistThreatRange)
+		if (AssistThreatRange > 0.0f && FVector::Dist2D(Actor->GetActorLocation(), MemberLocation) > AssistThreatRange)
 		{
-			return true;
+			continue;
+		}
+
+		bFoundAny = true;
+		// 重攻击前摇优先（同时有轻/重多个前摇时选重弹刀 GA）
+		if (ASC->HasMatchingGameplayTag(ZCGameplayTags::State_EnemyWindup_Heavy))
+		{
+			bOutHeavy = true;
+			break;
 		}
 	}
-	return false;
+	return bFoundAny;
 }
 
 // ---------------------------------------------------------------------------
@@ -283,11 +310,14 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	// 上一轮换人弹刀窗口若还开着（场上角色即将换下），先清掉旧窗口
 	ClearAssistParryWindow();
 
-	// 极限支援判定：附近有敌人前摇 且 支援点 ≥ 1 → 本次换人触发换人弹刀
+	// 极限支援判定：附近有敌人前摇 且 支援点 ≥ 1 → 本次换人触发换人弹刀；
+	// 并根据敌人前摇的轻重（重攻击额外带 State.EnemyWindup.Heavy）选择 GA_Parry_H / GA_Parry_L
 	const UZCAttributeSet* OutgoingAttributes = Outgoing->GetZCAttributeSet();
 	const int32 SupportPoints = OutgoingAttributes ? FMath::FloorToInt(OutgoingAttributes->GetSupportPoints()) : 0;
-	const bool bEnemyWindingUp = IsAssistThreatActive(Outgoing);
+	bool bEnemyHeavyWindup = false;
+	const bool bEnemyWindingUp = FindAssistThreat(Outgoing, bEnemyHeavyWindup);
 	const bool bAssistParry = CanTriggerAssistParry(SupportPoints, bEnemyWindingUp);
+	const TSubclassOf<UZCGameplayAbility> AssistParryAbilityClass = SelectAssistParryAbilityClass(bEnemyHeavyWindup);
 
 	APlayerController* PlayerController = Cast<APlayerController>(Outgoing->GetController());
 	if (!PlayerController)
@@ -337,25 +367,38 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	OnTeamSwitched.Broadcast(FromIndex, TargetIndex);
 
 	// 5) 换人表现顺序：
-	//    P1 普通换人：B 入场蒙太奇 AMT_SwitchIn_Normal 与 A 退场蒙太奇 AMT_SwitchOut_Normal 同步开始播放
-	//    （A 待退期间保持显示/无碰撞/无敌/停用移动，退场由根运动带走）；换人弹刀同样 A 立即退场，B 播 Parry_H 弹刀动画 + 招架窗口
+	//    普通换人：B 入场蒙太奇 AMT_SwitchIn_Normal 与 A 退场蒙太奇 AMT_SwitchOut_Normal 同步开始播放
+	//    （A 待退期间保持显示/无碰撞/无敌/停用移动，退场由根运动带走）；
+	//    换人弹刀：A 同样播退场蒙太奇 AMT_SwitchOut_Normal，B 触发对应的弹刀 GA（轻攻击 → GA_Parry_L / 重攻击 → GA_Parry_H）
+	//    —— GA 自己播弹刀蒙太奇（AMT_Parry_L / AMT_Parry_H）并开启招架窗口（State.Parrying + State.AssistParry）
 	if (bAssistParry)
 	{
 		Outgoing->BeginSwitchOutExit();
 
 		UZCAttributeSet* IncomingAttributes = Incoming->GetZCAttributeSet();
-		UZCAbilitySystemComponent* IncomingASCWritable = Incoming->GetZCAbilitySystemComponent();
-		if (IncomingAttributes && IncomingASCWritable)
+		UZCAbilitySystemComponent* IncomingParryASC = Incoming->GetZCAbilitySystemComponent();
+		if (IncomingAttributes && IncomingParryASC)
 		{
 			const float PointsBefore = IncomingAttributes->GetSupportPoints();
 			const float PointsAfter = FMath::Max(PointsBefore - 1.0f, 0.0f);
-			IncomingASCWritable->SetNumericAttributeBase(UZCAttributeSet::GetSupportPointsAttribute(), PointsAfter);
+			IncomingParryASC->SetNumericAttributeBase(UZCAttributeSet::GetSupportPointsAttribute(), PointsAfter);
 			UE_LOG(LogZCCharacter, Log, TEXT("[支援] 极限支援（换人弹刀）：%s 消耗 1 支援点（%.0f → %.0f）"),
 				*Incoming->GetName(), PointsBefore, PointsAfter);
 		}
 
-		Incoming->PlaySwitchInAnimation(true);
-		StartAssistParryWindow(Incoming);
+		// B 触发弹刀 GA：重攻击前摇 → GA_Parry_H（AMT_Parry_H），轻攻击前摇 → GA_Parry_L（AMT_Parry_L）
+		const TSubclassOf<UGameplayAbility> ParryAbilityClass = AssistParryAbilityClass;
+		const bool bParryActivated = IncomingParryASC && ParryAbilityClass
+			&& IncomingParryASC->TryActivateAbilityByClassSafe(ParryAbilityClass);
+		UE_LOG(LogZCCharacter, Log, TEXT("[支援] 换人弹刀：%s 触发 %s（敌人前摇=%s攻击）"),
+			*Incoming->GetName(),
+			ParryAbilityClass ? *ParryAbilityClass.Get()->GetName() : TEXT("无"),
+			bEnemyHeavyWindup ? TEXT("重") : TEXT("轻"));
+		if (!bParryActivated)
+		{
+			UE_LOG(LogZCCharacter, Warning, TEXT("[支援] 换人弹刀 GA 激活失败：%s（确认 DefaultAbilities 已授予 GA_Parry_L / GA_Parry_H）"),
+				*Incoming->GetName());
+		}
 	}
 	else
 	{
@@ -368,7 +411,7 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 		FromIndex + 1, TargetIndex + 1, bReverseOrder ? TEXT("Q/逆序") : TEXT("E/顺序"),
 		*Incoming->GetName(), bReverseOrder ? TEXT("左后方") : TEXT("右后方"),
 		*IncomingLocation.ToCompactString(), *Outgoing->GetName(),
-		bAssistParry ? TEXT("立即退场") : TEXT("与入场同步退场"),
+		bAssistParry ? TEXT("同步退场") : TEXT("与入场同步退场"),
 		bAssistParry ? TEXT("换人弹刀") : TEXT("普通换人"));
 
 #if !UE_BUILD_SHIPPING

@@ -595,6 +595,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
 	FZCAssistAttackConfig AssistAttack;
 
+	/** 换人弹刀配置（GA_Parry_L / GA_Parry_H：轻/重攻击蒙太奇、招架窗口、参数） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
+	FZCAssistParryConfig AssistParry;
+
 	/** 普攻分支技（右键：能量不足 GA_Anbi_Branch_Normal，能量足够 GA_Anbi_Skill） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "ZC|技能", meta = (ShowOnlyInnerProperties))
 	FZCSkillBranchData BranchSkill;

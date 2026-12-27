@@ -112,6 +112,13 @@ bool FZCEnemyWindupDefaultsTest::RunTest(const FString& Parameters)
 		GetEnemyStringDefault(AZCBaseEnemy::StaticClass(), TEXT("WindupWarningText"), WarningText));
 	TestFalse(TEXT("预警文案非空"), WarningText.IsEmpty());
 
+	// 攻击轻重（换人弹刀 GA_Parry_L/H 选择依据）
+	bool bAlternateWeight = false;
+	TestTrue(TEXT("bAlternateAttackWeight 可读"),
+		GetEnemyBoolDefault(AZCBaseEnemy::StaticClass(), TEXT("bAlternateAttackWeight"), bAlternateWeight));
+	TestTrue(TEXT("默认每次前摇轻重攻击交替（便于测试两种弹刀）"), bAlternateWeight);
+	TestFalse(TEXT("CDO 初始当前攻击为轻攻击"), EnemyCDO->IsCurrentAttackHeavy());
+
 	return true;
 }
 
