@@ -16,6 +16,7 @@
 #include "ZCAbilitySystemComponent.h"
 #include "ZCBaseCharacter.h"
 #include "ZCCombatComponent.h"
+#include "ZCDodgeAbility.h"
 #include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 #include "ZCPlayerCharacter.h"
@@ -145,6 +146,12 @@ bool UZCTeamSubsystem::CanSwitchCharacter(int32 FromIndex, int32 ToIndex, int32 
 bool UZCTeamSubsystem::CanTriggerAssistParry(int32 SupportPoints, bool bEnemyWindingUp)
 {
 	return bEnemyWindingUp && SupportPoints >= 1;
+}
+
+bool UZCTeamSubsystem::ShouldDodgeInsteadOfSwitch(int32 SupportPoints, bool bEnemyWindingUp)
+{
+	// 支援点耗尽（0）且敌人正在前摇：换人键不再换人，改为触发闪避 GA 应急
+	return bEnemyWindingUp && SupportPoints <= 0;
 }
 
 bool UZCTeamSubsystem::IsSwitchCooldownActive(float NowSeconds, float LastSwitchTimeSeconds, float CooldownSeconds)
@@ -304,6 +311,34 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 		return false;
 	}
 
+	AZCPlayerCharacter* Outgoing = TeamMembers[ActiveIndex].Get();
+	AZCPlayerCharacter* Incoming = TeamMembers[TargetIndex].Get();
+	if (!IsValid(Outgoing) || !IsValid(Incoming))
+	{
+		UE_LOG(LogZCCharacter, Warning, TEXT("[小队] 切换失败：角色无效"));
+		return false;
+	}
+
+	// 支援点为 0 且敌人正在前摇：Q/E 不换人，改为由当前角色触发闪避 GA
+	// （闪避 GA 会走前摇闪避登记：前摇 1s 内按闪避即算闪避成功，接触点按完美闪避结算 + 开闪避反击窗口）
+	{
+		bool bThreatHeavyDummy = false;
+		const AActor* WindupThreat = FindAssistThreatActor(Outgoing, bThreatHeavyDummy);
+		const UZCAttributeSet* OutgoingAttributesForDodge = Outgoing->GetZCAttributeSet();
+		const int32 SupportPointsForDodge = OutgoingAttributesForDodge
+			? FMath::FloorToInt(OutgoingAttributesForDodge->GetSupportPoints()) : 0;
+		if (ShouldDodgeInsteadOfSwitch(SupportPointsForDodge, WindupThreat != nullptr))
+		{
+			UZCAbilitySystemComponent* OutgoingASCWritable = Outgoing->GetZCAbilitySystemComponent();
+			const bool bDodgeActivated = OutgoingASCWritable
+				&& OutgoingASCWritable->TryActivateAbilityByClassSafe(UZCDodgeAbility::StaticClass());
+			UE_LOG(LogZCCharacter, Log,
+				TEXT("[支援] 支援点为 0，敌人前摇期间按换人键：不换人，改为触发 %s 的闪避 GA（%s）"),
+				*Outgoing->GetName(), bDodgeActivated ? TEXT("已触发") : TEXT("激活失败（受击/锁定动作中）"));
+			return false;
+		}
+	}
+
 	// 换人冷却：一次成功换人后 SwitchCooldown 秒内拒绝再次换人（防止误触/连按连续换人）
 	{
 		const float NowSeconds = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
@@ -313,14 +348,6 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 				ActiveIndex + 1, TargetIndex + 1, GetSwitchCooldownRemaining());
 			return false;
 		}
-	}
-
-	AZCPlayerCharacter* Outgoing = TeamMembers[ActiveIndex].Get();
-	AZCPlayerCharacter* Incoming = TeamMembers[TargetIndex].Get();
-	if (!IsValid(Outgoing) || !IsValid(Incoming))
-	{
-		UE_LOG(LogZCCharacter, Warning, TEXT("[小队] 切换失败：角色无效"));
-		return false;
 	}
 
 	const UZCAbilitySystemComponent* OutgoingASC = Outgoing->GetZCAbilitySystemComponent();

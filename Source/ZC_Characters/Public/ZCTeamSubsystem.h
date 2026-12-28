@@ -120,6 +120,12 @@ public:
 	static bool CanTriggerAssistParry(int32 SupportPoints, bool bEnemyWindingUp);
 
 	/**
+	 * 纯逻辑：支援点为 0 且敌人正在前摇时，Q/E 不换人，改为由当前角色触发闪避 GA
+	 * （走闪避 GA 的前摇闪避登记：前摇 1s 内按闪避即算闪避成功，接触点按完美闪避结算）。
+	 */
+	static bool ShouldDodgeInsteadOfSwitch(int32 SupportPoints, bool bEnemyWindingUp);
+
+	/**
 	 * 纯逻辑：换人冷却是否生效（上次成功换人距今 < Cooldown 秒则拒绝换人）。
 	 * 时间使用世界时间秒；LastSwitchTime 初始为极小值，保证开局即可换人。
 	 */

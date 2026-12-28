@@ -132,6 +132,18 @@ bool FZCTeamSwitchRulesTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("负支援点视为无资源"),
 		UZCTeamSubsystem::CanTriggerAssistParry(-1, true));
 
+	// ---------- 支援点为 0：敌人前摇期间 Q/E 改为触发闪避 GA ----------
+	TestTrue(TEXT("支援点 0 + 敌人前摇 → 改为触发闪避 GA"),
+		UZCTeamSubsystem::ShouldDodgeInsteadOfSwitch(0, true));
+	TestTrue(TEXT("负支援点 + 敌人前摇 → 按 0 处理，触发闪避 GA"),
+		UZCTeamSubsystem::ShouldDodgeInsteadOfSwitch(-1, true));
+	TestFalse(TEXT("支援点 1 + 敌人前摇 → 换人弹刀（不闪避）"),
+		UZCTeamSubsystem::ShouldDodgeInsteadOfSwitch(1, true));
+	TestFalse(TEXT("支援点 6 + 敌人前摇 → 换人弹刀（不闪避）"),
+		UZCTeamSubsystem::ShouldDodgeInsteadOfSwitch(6, true));
+	TestFalse(TEXT("支援点 0 + 无敌人前摇 → 普通换人（不闪避）"),
+		UZCTeamSubsystem::ShouldDodgeInsteadOfSwitch(0, false));
+
 	// ---------- 换人冷却（1 秒） ----------
 	const UZCTeamSubsystem* TeamCDO = GetDefault<UZCTeamSubsystem>();
 	TestNotNull(TEXT("小队子系统 CDO 存在"), TeamCDO);

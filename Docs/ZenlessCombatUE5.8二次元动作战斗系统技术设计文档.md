@@ -1935,6 +1935,8 @@ ThirdParty/
 **敌人前摇改 1.0s（2026-12-27 晚）：**
 
 **换人弹刀触发排查（2026-12-27 晚）：** 玩家实测“敌人前摇期间按 Q/E 只触发普通换人”——日志显示角色初始支援点为 `0/6`（`ApplyCharacterData` 把 `SupportPoints` 置 0，只有上限 6），而 `CanTriggerAssistParry(支援点, 有前摇)` 要求支援点 ≥ 1，于是退化为普通换人。修复：`ApplyCharacterData` 把初始支援点设为满值（`Attributes.MaxSupportPoints`，与初始能量/喧嚣一致），开局即可按 Q/E 弹刀；每次弹刀仍消耗 1 点，换人时随共享资源搬运。
+
+**支援点为 0 时前摇期间 Q/E 改为触发闪避（2026-12-28）：** `UZCTeamSubsystem::ShouldDodgeInsteadOfSwitch(SupportPoints, bEnemyWindingUp)`（纯逻辑：`SupportPoints <= 0 && bEnemyWindingUp`）。`SwitchTo` 在确认双方角色有效后、换人冷却检查前执行：当前角色附近有 `State.EnemyWindup` 威胁且当前角色支援点 ≤ 0 时，不换人，改为由当前角色 `OutgoingASC->TryActivateAbilityByClassSafe(UZCDodgeAbility::StaticClass())` 触发闪避 GA（即等价于按左键Shift：走闪避 GA 的前摇闪避登记——前摇 1s 内按闪避即算闪避成功，接触点按完美闪避结算并开 1.2s 闪避反击窗口；无移动输入为后闪、有移动输入为前闪），返回 false（本次不换人、不进入冷却、不消耗支援点）。支援点 ≥ 1 时仍触发换人弹刀。测试：`ZC.Team.SwitchRules` 增加 `ShouldDodgeInsteadOfSwitch` 断言（0+前摇 true、负点+前摇 true、1/6+前摇 false、0+无前摇 false），全量 63/63。
 - `AZCBaseEnemy::WindupTime` 默认 **0.4s → 1.0s**；前摇闪避（1.0s 内按闪避键 = 成功）、GameMode 提示与相关注释同步。
 - 换人弹刀招架窗口 `FZCAssistParryConfig::ParryWindow` **0.6s → 1.2s**（覆盖完整 1.0s 前摇 + 0.2s 余量：前摇刚开始就按换人，1.0s 后敌人出手仍在窗口内）；`UZCTeamSubsystem::AssistParryWindow`（旧窗口工具）同步 1.2。
 - 测试：`ZC.AI.EnemyWindupDefaults` 断言 1.0；`ZC.CharacterData.Defaults` / `ZC.Team.AssistConfig` 断言 1.2；全量 63/63。
