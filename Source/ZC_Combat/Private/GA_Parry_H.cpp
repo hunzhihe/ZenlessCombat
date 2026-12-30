@@ -74,6 +74,11 @@ void UGA_Parry_H::OnParrySuccess(AActor* Attacker)
 	ActiveWaitMontage = nullptr; // PlayMontageAt 的 bStopAllMontages=true 会把等待姿势蒙太奇停掉
 	const float ResumeTime = FMath::Max(HeavyResumeTime, 0.0f);
 	PlayMontageAt(HeavyMontage, ResumeTime, /*bPauseAtStart=*/true, BlendInTime);
+	// 记录蒙太奇时间基准（定格在 ResumeTime、恢复播放后据此兜底估算；位置优先从活动实例读取）
+	if (UWorld* World = GetWorld())
+	{
+		ParrySequenceWorldStartTime = World->GetTimeSeconds() - ResumeTime / FMath::Max(PlayRate, 0.05f);
+	}
 
 	// 2) 击退：沿远离攻击者的水平方向、HeavyFreezeDuration（1 秒）内移动 HeavyKnockbackDistance（200cm）
 	KnockbackStartLocation = Avatar->GetActorLocation();
@@ -127,6 +132,22 @@ void UGA_Parry_H::OnParrySuccess(AActor* Attacker)
 		TEXT("[换人弹刀] GA_Parry_H 弹刀成功：%s 切到 %s 并定格在第 %.2fs 姿势 %.2fs（期间击退 %.0fcm，全输入无效）；随后从该时刻恢复播放"),
 		*Avatar->GetName(), HeavyMontage ? *HeavyMontage->GetName() : TEXT("无"),
 		ResumeTime, HeavyFreezeDuration, HeavyKnockbackDistance);
+}
+
+float UGA_Parry_H::GetParryKnockbackProgress() const
+{
+	if (!bKnockbackActive)
+	{
+		return 0.0f;
+	}
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return 0.0f;
+	}
+	const float Duration = FMath::Max(HeavyFreezeDuration, 0.01f);
+	const float Elapsed = World->GetTimeSeconds() - KnockbackStartTime;
+	return FMath::Clamp(Elapsed / Duration, 0.0f, 1.0f);
 }
 
 void UGA_Parry_H::TickKnockback()
@@ -200,6 +221,11 @@ void UGA_Parry_H::FinishKnockback()
 	{
 		// 兜底：暂停的蒙太奇实例已丢失时，直接从定格时刻重新开始播放
 		PlayMontageAt(HeavyMontage, ResumeTime, /*bPauseAtStart=*/false, 0.0f);
+	}
+	// 恢复播放后的时间基准（蒙太奇停播/结束时兜底估算位置 = ResumeTime + 经过时间×倍率）
+	if (UWorld* World = GetWorld())
+	{
+		ParrySequenceWorldStartTime = World->GetTimeSeconds() - ResumeTime / FMath::Max(PlayRate, 0.05f);
 	}
 
 	// 恢复播放 → 允许后续追击输入

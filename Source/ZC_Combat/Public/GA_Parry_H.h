@@ -40,6 +40,12 @@ public:
 	/** 仅定格/击退 1 秒结束、进入正常播放后才允许按攻击键触发追击（GA_RushAttack）；此前输入无效 */
 	virtual bool CanTriggerFollowUpAttack() const override { return bFollowUpAllowed; }
 
+	/** 是否正处于定格/击退阶段（相机据此在击退期间逐渐向角色缩进） */
+	virtual bool IsParryKnockbackActive() const override { return bKnockbackActive; }
+
+	/** 定格/击退阶段进度（0→1，按 HeavyFreezeDuration 计算；供相机缩进进度使用） */
+	virtual float GetParryKnockbackProgress() const override;
+
 protected:
 	/** 起手：AMT_Parry_Start 开头姿势定格等待敌人攻击判定到达（不播走时），并布置等待超时兜底 */
 	virtual void BeginParrySequence() override;

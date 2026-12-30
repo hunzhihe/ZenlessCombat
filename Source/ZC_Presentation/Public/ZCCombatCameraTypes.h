@@ -228,6 +228,14 @@ struct ZC_PRESENTATION_API FZCLightParryCameraConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "视角过渡", meta = (ClampMin = "0.0"))
 	float ToMomentViewBlendDuration = 0.12f;
 
+	// ---------------- 重击弹刀：被击退期间相机逐渐向角色缩进 ----------------
+	/**
+	 * 重击弹刀（GA_Parry_H）被击退阶段（State.AssistParryKnockback / HeavyFreezeDuration 1s 内）
+	 * 相机从瞬间视角沿指向角色支点方向逐渐缩进的总距离（cm）；随击退进度 smootherstep 推进，击退结束后保持缩进。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "重击弹刀", meta = (ClampMin = "0.0"))
+	float HeavyKnockbackPushInDistance = 30.0f;
+
 	// ---------------- 等待弹刀瞬间：开始视角缩进 ----------------
 	/** 等待期间从开始视角沿指向角色支点方向缩进的总距离（cm，默认 50） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "等待缩进", meta = (ClampMin = "0.0"))

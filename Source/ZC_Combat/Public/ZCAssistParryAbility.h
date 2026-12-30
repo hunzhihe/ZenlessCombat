@@ -62,6 +62,15 @@ public:
 	virtual bool CanTriggerFollowUpAttack() const { return true; }
 
 	/**
+	 * 重击弹刀：是否正处于定格/击退阶段（State.AssistParryKnockback）。
+	 * 相机据此在该阶段叠加"向角色逐渐缩进"的效果；轻击弹刀恒为 false。
+	 */
+	virtual bool IsParryKnockbackActive() const { return false; }
+
+	/** 重击弹刀：定格/击退阶段的线性进度（0→1，击退结束=1）；非重击或未在击退返回 0 */
+	virtual float GetParryKnockbackProgress() const { return 0.0f; }
+
+	/**
 	 * 追击输入触发：以 0 秒混出停掉弹刀蒙太奇并结束本 GA（清 OwnedTags / 计时 / 委托 / 窗口标签），
 	 * 由输入层随后激活 GA_Anbi_RushAttack（同一帧可激活，不再被 State.Attacking 阻挡）
 	 */

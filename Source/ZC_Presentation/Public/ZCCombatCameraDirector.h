@@ -161,8 +161,11 @@ protected:
 	void ResetLightParryCameraState();
 
 	/**
-	 * 每帧更新轻击弹刀镜头（检测当前跟随目标是否激活 GA_Parry_L）：
-	 *   - 激活：按时间轴/蒙太奇进度计算专属 POV（开始视角 → 瞬间视角 → 缩进 → 保持 → 震动 → 等攻击序列结束 → 收招回归主视角）；
+	 * 每帧更新换人弹刀镜头（检测当前跟随目标是否激活 GA_Parry_L / GA_Parry_H，两者共用同一套机位与时序）：
+	 *   - 激活：开始视角（自然过渡 + 等待缩进）→ OnParrySuccess 判定到达 → 瞬间视角（自然过渡 + 衰减震动）
+	 *     → 攻击序列结束 → 收招回归主视角；
+	 *   - 重击弹刀额外：定格/击退阶段（State.AssistParryKnockback）相机从瞬间视角向角色逐渐缩进
+	 *     HeavyKnockbackPushInDistance（随击退进度 smootherstep，击退结束后保持缩进）；
 	 *   - 结束/被打断：立刻切回主视角（MainTargetLocation / MainTargetRotation）。
 	 * 返回 true 表示本帧已接管相机输出（OutLocation / OutRotation 为最终 POV）。
 	 */
@@ -210,6 +213,9 @@ protected:
 	FVector LightParryMomentBlendStartLocation = FVector::ZeroVector;
 	FRotator LightParryMomentBlendStartRotation = FRotator::ZeroRotator;
 	float LightParryMomentBlendStartTime = 0.0f;
+
+	/** 重击弹刀：击退阶段向角色缩进的单调进度（0→1，击退结束后保持，避免回弹跳变） */
+	float LightParryKnockbackPushAlpha = 0.0f;
 
 	/** 敌人焦点刷新计时 */
 	float EnemyRefreshTimer = 0.0f;

@@ -284,7 +284,9 @@ float UZCAssistParryAbility::GetParryMontagePosition() const
 			{
 				if (const UAnimInstance* AnimInstance = Mesh->GetAnimInstance())
 				{
-					if (AnimInstance->Montage_IsPlaying(ActiveParryMontage))
+					// 注意：暂停中的蒙太奇（重击弹刀定格等待/定格击退）Montage_IsPlaying 返回 false，
+					// 但活动实例仍在（位置固定在定格时刻）；用活动实例存在与否判断，避免落入时间兜底导致位置虚高
+					if (AnimInstance->GetActiveInstanceForMontage(ActiveParryMontage) != nullptr)
 					{
 						return AnimInstance->Montage_GetPosition(ActiveParryMontage);
 					}
