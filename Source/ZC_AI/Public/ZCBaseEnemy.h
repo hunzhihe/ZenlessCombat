@@ -142,10 +142,10 @@ protected:
 
 	/**
 	 * 前摇时长（秒）：预警窗口，玩家应能据此闪避/弹刀。
-	 * 默认 1.0s：这 1.0s 预警期间按下闪避键即算闪避成功（见 UZCDodgeAbility 前摇闪避规则）。
+	 * 默认 0.4s：这 0.4s 预警期间按下闪避键即算闪避成功（见 UZCDodgeAbility 前摇闪避规则）。
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy|Attack", meta = (ClampMin = "0.05"))
-	float WindupTime = 1.0f;
+	float WindupTime = 0.4f;
 
 	/** 收招时长（秒）：出手后的硬直窗口，玩家可惩罚 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Enemy|Attack", meta = (ClampMin = "0.0"))

@@ -95,7 +95,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ZC|Combat")
 	void NotifyAttackDodgedByIFrame(AActor* Attacker, bool bGuaranteedPerfect = false);
 
-	// ---------------- 前摇闪避成功（敌人 1.0s 攻击预警期间按下闪避键） ----------------
+	// ---------------- 前摇闪避成功（敌人 0.4s 攻击预警期间按下闪避键） ----------------
 	/**
 	 * 前摇闪避登记（攻击方侧调用，由闪避技能在起手时对每个处于 State.EnemyWindup 的攻击者调用）：
 	 * 记住"该角色在本次前摇期间按下了闪避键"；接触点确认时若目标仍是该角色，

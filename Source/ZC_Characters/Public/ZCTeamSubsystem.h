@@ -173,7 +173,7 @@ public:
 	FZCTeamSwitchedSignature OnTeamSwitched;
 
 	// ---------------- 可调参数 ----------------
-	/** 换人弹刀招架窗口时长（秒，旧换人弹刀窗口工具用）：默认 1.2s 以覆盖敌人完整 1.0s 前摇 */
+	/** 换人弹刀招架窗口时长（秒，旧换人弹刀窗口工具用）：默认 1.2s 以覆盖敌人完整 0.4s 前摇 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Team|Assist", meta = (ClampMin = "0.05"))
 	float AssistParryWindow = 1.2f;
 

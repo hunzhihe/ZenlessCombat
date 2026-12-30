@@ -155,7 +155,7 @@ void UZCDodgeAbility::ActivateAbility(
 		}
 	}
 
-	// 前摇闪避规则：敌人攻击预警（State.EnemyWindup，默认 1.0s）期间按下闪避键即算闪避成功。
+	// 前摇闪避规则：敌人攻击预警（State.EnemyWindup，默认 0.4s）期间按下闪避键即算闪避成功。
 	// 给所有正在前摇的攻击者登记"该角色前摇期间已闪避"：接触点确认时即使无敌帧已结束，
 	// 本次攻击也按完美闪避结算（由 UZCCombatComponent::ResolveDefensedHit 消费该登记）。
 	if (bGuaranteeDodgeDuringEnemyWindup && Avatar->GetWorld())

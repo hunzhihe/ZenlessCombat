@@ -341,7 +341,7 @@ bool FZCTeamAssistConfigTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("GA_Parry_L 被 State.AssistAttacking 阻挡"), BlockedTags.HasTag(ZCGameplayTags::State_AssistAttacking));
 		TestTrue(TEXT("GA_Parry_L 被 State.Attacking 阻挡（防重入）"), BlockedTags.HasTag(ZCGameplayTags::State_Attacking));
 		TestTrue(TEXT("GA_Parry_L 默认蒙太奇指向 AMT_Parry_L"), ParryLCDO->ParryMontage.ToString().Contains(TEXT("AMT_Parry_L")));
-		TestEqual(TEXT("弹刀招架窗口默认 1.2s（覆盖完整 1.0s 前摇）"), ParryLCDO->ParryWindow, 1.2f);
+		TestEqual(TEXT("弹刀招架窗口默认 1.2s（覆盖完整 0.4s 前摇）"), ParryLCDO->ParryWindow, 1.2f);
 		TestTrue(TEXT("GA_Parry_L 默认允许追击（弹刀成功后窗口内左键 → GA_RushAttack）"), ParryLCDO->CanTriggerFollowUpAttack());
 	}
 	if (ParryHCDO)
