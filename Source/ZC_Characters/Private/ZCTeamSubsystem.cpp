@@ -223,6 +223,16 @@ FVector UZCTeamSubsystem::ComputeHeavyParryStandLocation(const FVector& Outgoing
 	return OutgoingLocation - OutForward * Distance;
 }
 
+FRotator UZCTeamSubsystem::ComputeParryFacingRotation(const FVector& IncomingLocation, const FVector& EnemyLocation, float FallbackYaw)
+{
+	const FVector ToEnemy = EnemyLocation - IncomingLocation;
+	if (ToEnemy.SizeSquared2D() <= KINDA_SMALL_NUMBER * KINDA_SMALL_NUMBER)
+	{
+		return FRotator(0.0f, FallbackYaw, 0.0f);
+	}
+	return FRotator(0.0f, ToEnemy.Rotation().Yaw, 0.0f);
+}
+
 // ---------------------------------------------------------------------------
 // 查询
 // ---------------------------------------------------------------------------
@@ -393,34 +403,37 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	const FTransform SwitchTransform = Outgoing->GetActorTransform();
 	const FVector OutgoingLocation = SwitchTransform.GetLocation();
 	const FVector OutgoingForward = SwitchTransform.GetRotation().GetForwardVector();
-	const FRotator IncomingRotation(0.0f, SwitchTransform.Rotator().Yaw, 0.0f);
+	FRotator IncomingRotation(0.0f, SwitchTransform.Rotator().Yaw, 0.0f);
 	FVector IncomingLocation = ComputeSwitchEntryLocation(
 		OutgoingLocation, IncomingRotation, bReverseOrder, SwitchInBackOffset, SwitchInSideOffset);
 
-	// 换人弹刀不走普通换人的左/右后侧入场，B 的落点按弹刀类型单独计算（A 退场均带根运动位移走退场蒙太奇）：
-	//   轻击弹刀（GA_Parry_L）：B 在 A 正后方，距离 = AMT_Parry_L 整段根运动位移（走完恰好到达 A 原位置）
-	//   重击弹刀（GA_Parry_H）：B 在 A 正后方、敌人前向攻击判定的最远处（重击判定已放大：ForwardOffset + HeavyAttackRange）
+	// 换人弹刀不走普通换人的左/右后侧入场，B 的落点按弹刀类型统一计算：
+	//   B 在 A 正后方（A 朝向的反方向），且位于敌人当前攻击判定沿敌人前向的最远处
+	//   （轻攻击：ForwardOffset + AttackRange；重攻击：ForwardOffset + HeavyAttackRange）。
+	//   A 退场：轻击 / 重击弹刀均保留退场根运动位移（MOVE_Flying 承载根运动）。
 	if (bAssistParry)
 	{
-		if (bEnemyHeavyWindup && ThreatActor)
+		if (ThreatActor)
 		{
 			const UZCCombatComponent* EnemyCombat = ThreatActor->FindComponentByClass<UZCCombatComponent>();
-			const float HeavyMaxReach = EnemyCombat ? EnemyCombat->GetCurrentAttackMaxReach() : 0.0f;
+			const float EnemyAttackMaxReach = EnemyCombat ? EnemyCombat->GetCurrentAttackMaxReach() : 0.0f;
 			IncomingLocation = ComputeHeavyParryStandLocation(
 				OutgoingLocation, OutgoingForward,
-				ThreatActor->GetActorLocation(), ThreatActor->GetActorForwardVector(), HeavyMaxReach);
+				ThreatActor->GetActorLocation(), ThreatActor->GetActorForwardVector(), EnemyAttackMaxReach);
 			UE_LOG(LogZCCharacter, Log,
-				TEXT("[支援] 重击弹刀站位：B 在 A 正后方、敌人（%s）攻击判定最远处 —— A=%s B=%s（距 A %.0f cm，敌人判定最远 %.0f cm）"),
+				TEXT("[支援] %s弹刀站位：B 在 A 正后方、敌人（%s）攻击判定最远处 —— A=%s B=%s（距 A %.0f cm，敌人当前判定最远 %.0f cm）"),
+				bEnemyHeavyWindup ? TEXT("重击") : TEXT("轻击"),
 				*ThreatActor->GetName(), *OutgoingLocation.ToCompactString(), *IncomingLocation.ToCompactString(),
-				FVector::Dist2D(OutgoingLocation, IncomingLocation), HeavyMaxReach);
+				FVector::Dist2D(OutgoingLocation, IncomingLocation), EnemyAttackMaxReach);
 		}
-		else
+
+		// 换人弹刀入场朝向：B 面向被弹刀敌人（水平 Yaw；弹刀蒙太奇/根运动因此正对敌人方向）
+		if (ThreatActor)
 		{
-			const float ApproachDistance = Incoming->GetAssistParryLightApproachDistance();
-			IncomingLocation = ComputeLightParryApproachLocation(OutgoingLocation, OutgoingForward, ApproachDistance);
+			const float FallbackYaw = SwitchTransform.Rotator().Yaw;
+			IncomingRotation = ComputeParryFacingRotation(IncomingLocation, ThreatActor->GetActorLocation(), FallbackYaw);
 			UE_LOG(LogZCCharacter, Log,
-				TEXT("[支援] 轻击弹刀站位：B 在 A 正后方 %.0f cm（AMT_Parry_L 整段根位移）—— A=%s B=%s（走完恰好到 A 原位置）"),
-				ApproachDistance, *OutgoingLocation.ToCompactString(), *IncomingLocation.ToCompactString());
+				TEXT("[支援] 换人弹刀入场朝向：B 面向敌人 %s（Yaw %.1f°）"), *ThreatActor->GetName(), IncomingRotation.Yaw);
 		}
 	}
 
@@ -469,8 +482,7 @@ bool UZCTeamSubsystem::SwitchTo(int32 TargetIndex, bool bReverseOrder)
 	//    —— GA 自己播弹刀蒙太奇（AMT_Parry_L / AMT_Parry_H）并开启招架窗口（State.Parrying + State.AssistParry）
 	if (bAssistParry)
 	{
-		// A 退场表现：轻击弹刀（GA_Parry_L）与重击弹刀（GA_Parry_H）都播退场蒙太奇并保留根运动位移
-		// （MOVE_Flying 承载根运动带走角色，与普通换人退场一致）
+		// A 退场表现：轻击 / 重击弹刀都保留退场根运动位移（MOVE_Flying 承载根运动）
 		Outgoing->BeginSwitchOutExit(/*bApplyRootMotion=*/true);
 
 		UZCAttributeSet* IncomingAttributes = Incoming->GetZCAttributeSet();

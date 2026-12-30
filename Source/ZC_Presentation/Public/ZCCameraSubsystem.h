@@ -9,6 +9,7 @@
 
 class AZCCombatCameraDirector;
 class UZCCombatComponent;
+class UZCCameraDataAsset;
 
 /**
  * 战斗相机子系统（ZC_Presentation，Game/PIE 世界创建）。
@@ -28,6 +29,8 @@ class ZC_PRESENTATION_API UZCCameraSubsystem : public UWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	UZCCameraSubsystem();
+
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 	virtual void Deinitialize() override;
@@ -43,6 +46,13 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Camera")
 	bool bObserveSwitchAnimations = false;
+
+	/**
+	 * 相机配置数据资产（默认路径 /Game/zzz/Data/DA_Camera；资产不存在时使用导演内置默认值）。
+	 * 在数据资产里统一调整主机位 / 换人 / 轻击弹刀镜头参数，无需改代码。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Camera")
+	TSoftObjectPtr<UZCCameraDataAsset> CameraDataAsset;
 
 	/** 弹刀/招架成功镜头震动（默认短促冲击） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Camera|Shake")

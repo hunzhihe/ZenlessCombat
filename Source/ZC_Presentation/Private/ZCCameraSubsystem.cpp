@@ -7,11 +7,19 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
+#include "ZCCameraDataAsset.h"
 #include "ZCCombatCameraDirector.h"
 #include "ZCCombatComponent.h"
 #include "ZCLogChannels.h"
 #include "ZCPlayerCharacter.h"
 #include "ZCTeamSubsystem.h"
+
+UZCCameraSubsystem::UZCCameraSubsystem()
+{
+	// 默认从固定路径软加载相机数据资产；找不到时导演使用内置默认参数
+	CameraDataAsset = TSoftObjectPtr<UZCCameraDataAsset>(
+		FSoftObjectPath(TEXT("/Game/zzz/Data/DA_Camera.DA_Camera")));
+}
 
 bool UZCCameraSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
@@ -105,6 +113,17 @@ void UZCCameraSubsystem::EnsureCameraDirector()
 		{
 			UE_LOG(LogZCPresentation, Warning, TEXT("[相机] 生成独立相机导演失败（%s）"), *GetName());
 			return;
+		}
+
+		// 相机数据资产（存在则覆盖导演默认参数：主机位 / 换人 / 轻击弹刀镜头）
+		if (UZCCameraDataAsset* LoadedData = CameraDataAsset.LoadSynchronous())
+		{
+			CameraDirector->ApplyCameraData(LoadedData);
+		}
+		else
+		{
+			UE_LOG(LogZCPresentation, Log, TEXT("[相机] 未找到相机数据资产 %s，使用导演内置默认相机参数"),
+				*CameraDataAsset.ToString());
 		}
 
 		CameraDirector->InitializeCameraPOV(StartLocation, StartRotation, StartFOV);

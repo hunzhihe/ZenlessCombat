@@ -13,7 +13,6 @@ class UAnimSequenceBase;
 class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
-class USpringArmComponent;
 class UZCCharacterDataAsset;
 class UZCCombatComponent;
 class UZCComboComponent;
@@ -223,17 +222,46 @@ protected:
 
 	// ---------------- 组件 ----------------
 	/**
-	 * 相机摇臂（旧角色相机，保留兼容）。
-	 * 当前战斗镜头由 ZC_Presentation 的独立相机系统（UZCCameraSubsystem + AZCCombatCameraDirector）
-	 * 统一输出 POV，PlayerController 的 ViewTarget 已切到相机导演，不再使用角色的 SpringArm。
+	 * 相机参考组件（不再作为运行时 ViewTarget；实际镜头由 ZC_Presentation 的独立相机导演统一输出）。
+	 * 这些组件挂在胶囊体上，相对角色支点（胶囊中心）的局部 Transform 就是相机导演读取的机位：
+	 *   - 可在角色蓝图视口中直接拖动/旋转调节；
+	 *   - 主视角相机作为常规主机位的基准机位（距离 / 俯仰 / 偏航偏移）；
+	 *   - 其余 4 个为轻击弹刀的招架支援开始 / 瞬间视角（左 / 右）。
 	 */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Camera")
-	TObjectPtr<USpringArmComponent> CameraBoom;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Camera", meta = (DisplayName = "主视角相机"))
+	TObjectPtr<UCameraComponent> MainViewCamera;
 
-	/** 跟随相机（旧角色相机，保留兼容；当前镜头由独立相机导演输出） */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Camera")
-	TObjectPtr<UCameraComponent> FollowCamera;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Camera", meta = (DisplayName = "弹刀开始视角·左"))
+	TObjectPtr<UCameraComponent> ParryStartLeftCamera;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Camera", meta = (DisplayName = "弹刀开始视角·右"))
+	TObjectPtr<UCameraComponent> ParryStartRightCamera;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Camera", meta = (DisplayName = "弹刀瞬间视角·左"))
+	TObjectPtr<UCameraComponent> ParryMomentLeftCamera;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "ZC|Camera", meta = (DisplayName = "弹刀瞬间视角·右"))
+	TObjectPtr<UCameraComponent> ParryMomentRightCamera;
+
+public:
+public:
+	/** 以下 Getter 返回对应相机组件相对角色胶囊（角色支点）的局部 Transform（供相机导演读取） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
+	FTransform GetMainViewCameraTransform() const;
+
+	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
+	FTransform GetParryStartLeftCameraTransform() const;
+
+	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
+	FTransform GetParryStartRightCameraTransform() const;
+
+	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
+	FTransform GetParryMomentLeftCameraTransform() const;
+
+	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
+	FTransform GetParryMomentRightCameraTransform() const;
+
+protected:
 	/**
 	 * 战斗组件：攻击判定与伤害结算。
 	 * 必须用 UPROPERTY 成员持住（之前 CreateDefaultSubobject 的返回值没保存）：
@@ -371,10 +399,6 @@ protected:
 	/** 鼠标灵敏度 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Input", meta = (ClampMin = "0.01"))
 	float LookSensitivity = 1.0f;
-
-	/** 摇臂长度 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Camera", meta = (ClampMin = "50.0"))
-	float CameraBoomLength = 400.0f;
 
 private:
 	/** 映射上下文是否已添加，避免重复添加 */

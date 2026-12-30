@@ -192,6 +192,18 @@ bool FZCTeamSwitchRulesTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("轻击弹刀：B 到 A 的距离 = 出发距离"),
 		FMath::IsNearlyEqual(static_cast<float>(FVector::Dist2D(LightStart, ALoc)), 222.0f, 0.01f));
 
+	// 换人弹刀入场朝向：B 面向被弹刀敌人（只取水平 Yaw）
+	const FRotator FaceEnemyAtOrigin = UZCTeamSubsystem::ComputeParryFacingRotation(FVector(522.0f, 0.0f, 0.0f), FVector::ZeroVector, 0.0f);
+	TestTrue(TEXT("弹刀朝向：B 在 +X、敌人原点 → 朝向 -X（Yaw 180°）"),
+		FMath::IsNearlyEqual(FRotator::NormalizeAxis(FaceEnemyAtOrigin.Yaw), 180.0f, 0.01f)
+		&& FMath::IsNearlyZero(FaceEnemyAtOrigin.Pitch) && FMath::IsNearlyZero(FaceEnemyAtOrigin.Roll));
+	const FRotator FaceEnemySide = UZCTeamSubsystem::ComputeParryFacingRotation(FVector(100.0f, 0.0f, 50.0f), FVector(100.0f, 200.0f, 20.0f), 0.0f);
+	TestTrue(TEXT("弹刀朝向：敌人在侧方 +Y → 朝向 +Y（Yaw 90°）"),
+		FMath::IsNearlyEqual(FaceEnemySide.Yaw, 90.0f, 0.01f));
+	const FRotator FaceFallback = UZCTeamSubsystem::ComputeParryFacingRotation(FVector(100.0f, 0.0f, 50.0f), FVector(100.0f, 0.0f, 10.0f), 35.0f);
+	TestTrue(TEXT("弹刀朝向：与敌人水平重合时回退 FallbackYaw"),
+		FMath::IsNearlyEqual(FaceFallback.Yaw, 35.0f, 0.01f));
+
 	// ---------- 重击弹刀击退曲线（纯逻辑） ----------
 	TestTrue(TEXT("击退距离：Elapsed=0 → 0"), FMath::IsNearlyZero(UZCAssistParryAbility::ComputeKnockbackDistance(0.0f, 1.0f, 200.0f)));
 	TestTrue(TEXT("击退距离：Elapsed=0.5s（中点）→ 150（先快后慢 ease-out）"),

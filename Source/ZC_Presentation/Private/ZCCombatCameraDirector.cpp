@@ -4,12 +4,18 @@
 
 #include "Camera/CameraComponent.h"
 #include "CollisionQueryParams.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "GA_Anbi_NormalAttack.h"
 #include "ZCAbilitySystemComponent.h"
+#include "ZCAssistParryAbility.h"
 #include "ZCBaseCharacter.h"
+#include "ZCCameraDataAsset.h"
 #include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 #include "ZCPlayerCharacter.h"
@@ -22,6 +28,19 @@ namespace
 
 	/** 叠加震动数量上限（防止连续受击/格挡时无限累积） */
 	constexpr int32 ZCMaxActiveShakes = 8;
+
+	/** 轻击弹刀镜头阶段名（日志用） */
+	const TCHAR* GetLightParryPhaseName(EZCLightParryCameraPhase Phase)
+	{
+		switch (Phase)
+		{
+		case EZCLightParryCameraPhase::Inactive: return TEXT("Inactive");
+		case EZCLightParryCameraPhase::WaitingMoment: return TEXT("等待弹刀瞬间（开始视角缩进）");
+		case EZCLightParryCameraPhase::MomentShaking: return TEXT("瞬间视角震动");
+		case EZCLightParryCameraPhase::ReturningToMain: return TEXT("收招回归主视角");
+		default: return TEXT("Unknown");
+		}
+	}
 }
 
 AZCCombatCameraDirector::AZCCombatCameraDirector()
@@ -55,6 +74,30 @@ void AZCCombatCameraDirector::BeginPlay()
 		FollowConfig.FollowSpeed, FollowConfig.BaseFOV,
 		SwitchConfig.TransitionDuration, SwitchConfig.HoldOldTargetDelay,
 		SwitchConfig.SwitchFollowSpeed, SwitchConfig.SwitchFOV);
+}
+
+void AZCCombatCameraDirector::ApplyCameraData(const UZCCameraDataAsset* Data)
+{
+	if (!Data)
+	{
+		return;
+	}
+
+	FollowConfig = Data->FollowConfig;
+	SwitchConfig = Data->SwitchConfig;
+	LightParryCameraConfig = Data->LightParryCamera;
+	if (CameraComponent)
+	{
+		CameraComponent->SetFieldOfView(FollowConfig.BaseFOV);
+	}
+
+	UE_LOG(LogZCPresentation, Log,
+		TEXT("[相机] 已应用相机数据资产 %s：主机位 %.0fcm / %.0f°（基准以角色 MainViewCamera 组件为准），轻击弹刀镜头（过渡 开始 %.2fs / 瞬间 %.2fs，等待缩进 %.0fcm/%.2fs，瞬间震动 %.1fcm/%.1f°@%.0fHz 衰减至攻击序列结束，收招回归 %.2fs；机位取自角色相机组件）"),
+		*Data->GetName(), FollowConfig.OrbitDistance, FollowConfig.DefaultPitch,
+		LightParryCameraConfig.ToStartViewBlendDuration, LightParryCameraConfig.ToMomentViewBlendDuration,
+		LightParryCameraConfig.WaitPushInDistance, LightParryCameraConfig.WaitPushInDuration,
+		LightParryCameraConfig.ShakeLocationAmplitude, LightParryCameraConfig.ShakeRotationAmplitude,
+		LightParryCameraConfig.ShakeFrequency, LightParryCameraConfig.ReturnBlendDuration);
 }
 
 void AZCCombatCameraDirector::InitializeCameraPOV(const FVector& Location, const FRotator& Rotation, float FOV)
@@ -342,6 +385,234 @@ void AZCCombatCameraDirector::AddShake(const FZCCameraShakeParams& ShakeParams)
 		ShakeParams.LocationAmplitude, ShakeParams.RotationAmplitude, ShakeParams.Duration, ShakeParams.Frequency, ActiveShakes.Num());
 }
 
+void AZCCombatCameraDirector::ResetLightParryCameraState()
+{
+	bLightParryCameraActive = false;
+	LightParryCameraPhase = EZCLightParryCameraPhase::Inactive;
+	LightParryLoggedPhase = EZCLightParryCameraPhase::Inactive;
+	bLightParryCameraOnLeft = false;
+	LightParryCameraStartTime = 0.0f;
+	LightParryReturnStartMontagePosition = 0.0f;
+	LightParryMomentStartWorldTime = 0.0f;
+	LightParryMomentStartMontagePosition = 0.0f;
+	LightParryStartPOVLocation = FVector::ZeroVector;
+	LightParryStartPOVRotation = FRotator::ZeroRotator;
+	LightParryMomentBlendStartLocation = FVector::ZeroVector;
+	LightParryMomentBlendStartRotation = FRotator::ZeroRotator;
+	LightParryMomentBlendStartTime = 0.0f;
+	LightParryActor = nullptr;
+}
+
+bool AZCCombatCameraDirector::UpdateLightParryCamera(
+	UWorld* World,
+	AActor* Target,
+	const FVector& PrevFrameCameraLocation,
+	const FRotator& PrevFrameCameraRotation,
+	const FVector& MainTargetLocation,
+	const FRotator& MainTargetRotation,
+	float Now,
+	FVector& OutLocation,
+	FRotator& OutRotation)
+{
+	if (!World || !IsValid(Target))
+	{
+		return false;
+	}
+
+	// 检测当前跟随目标是否激活轻击弹刀（GA_Parry_L）；等待姿势阶段 ActiveParryMontage 为空也算激活
+	UZCAssistParryAbility* ActiveParry = UZCAssistParryAbility::FindActiveAssistParry(Target);
+	const bool bLightParryActive = ActiveParry && !ActiveParry->IsHeavyParry();
+
+	if (!bLightParryActive)
+	{
+		if (!bLightParryCameraActive)
+		{
+			return false;
+		}
+
+		// 弹刀 GA 结束 / 收招被打断（追击、受击、换人等）：立刻切回主视角，不做过渡
+		UE_LOG(LogZCPresentation, Log,
+			TEXT("[轻击弹刀镜头] 结束/被打断：立刻切回主视角（阶段=%s）"),
+			GetLightParryPhaseName(LightParryCameraPhase));
+		ResetLightParryCameraState();
+
+		// 若普通换人时间轴还没走完（极早被打断），一并结束，避免下一帧又被旧换人过渡拉走
+		if (bSwitchTransitionActive)
+		{
+			bSwitchTransitionActive = false;
+			SwitchFromActor = nullptr;
+			SwitchToActor = nullptr;
+		}
+		FollowTarget = Target;
+		EnemyRefreshTimer = 0.0f;
+
+		OutLocation = MainTargetLocation;
+		OutRotation = MainTargetRotation;
+		return true;
+	}
+
+	// 五个相机机位定义在角色类 AZCPlayerCharacter 的相机组件上（可在角色蓝图视口中调整）
+	const AZCPlayerCharacter* CameraOwner = Cast<AZCPlayerCharacter>(Target);
+	if (!CameraOwner)
+	{
+		return false;
+	}
+
+	const FVector Pivot = Target->GetActorLocation() + FVector(0.0f, 0.0f, FollowConfig.PivotHeightOffset);
+	const float CharacterYaw = Target->GetActorRotation().Yaw;
+	const FZCLightParryCameraConfig& Config = LightParryCameraConfig;
+
+	// 起手：GA 触发时从当前主视角自然过渡到开始视角（ToStartViewBlendDuration），并根据主视角位于角色左侧/右侧选定左/右机位
+	if (!bLightParryCameraActive)
+	{
+		bLightParryCameraActive = true;
+		LightParryActor = Target;
+		LightParryCameraStartTime = Now;
+		bLightParryCameraOnLeft = ZCCameraMath::IsMainCameraOnCharacterLeft(PrevFrameCameraLocation, Pivot, CharacterYaw);
+		LightParryLoggedPhase = EZCLightParryCameraPhase::WaitingMoment;
+		// 记录过渡起点：上一帧主视角 POV（之后按 smootherstep 混合到开始视角）
+		LightParryStartPOVLocation = PrevFrameCameraLocation;
+		LightParryStartPOVRotation = PrevFrameCameraRotation;
+
+		// 弹刀镜头接管：取消普通换人 0.45s 平滑时间轴（否则会与专属镜头抢 POV），跟随目标切到弹刀角色
+		const bool bHadSwitchTransition = bSwitchTransitionActive;
+		if (bSwitchTransitionActive)
+		{
+			bSwitchTransitionActive = false;
+			SwitchFromActor = nullptr;
+			SwitchToActor = nullptr;
+		}
+		FollowTarget = Target;
+		EnemyRefreshTimer = 0.0f;
+
+		const FTransform StartLocalForLog = bLightParryCameraOnLeft
+			? CameraOwner->GetParryStartLeftCameraTransform()
+			: CameraOwner->GetParryStartRightCameraTransform();
+		const FTransform MomentLocalForLog = bLightParryCameraOnLeft
+			? CameraOwner->GetParryMomentLeftCameraTransform()
+			: CameraOwner->GetParryMomentRightCameraTransform();
+		UE_LOG(LogZCPresentation, Log,
+			TEXT("[轻击弹刀镜头] 开始：%s 主视角位于角色%s → %.2fs 自然过渡到%s机位开始视角（%.0fcm）；等待期间缩进 %.0fcm / %.2fs；瞬间视角 %.0fcm（过渡 %.2fs）；%s"),
+			*Target->GetName(), bLightParryCameraOnLeft ? TEXT("左侧") : TEXT("右侧"),
+			Config.ToStartViewBlendDuration,
+			bLightParryCameraOnLeft ? TEXT("左") : TEXT("右"),
+			StartLocalForLog.GetLocation().Size(),
+			Config.WaitPushInDistance, Config.WaitPushInDuration,
+			MomentLocalForLog.GetLocation().Size(), Config.ToMomentViewBlendDuration,
+			bHadSwitchTransition ? TEXT("覆盖普通换人镜头过渡") : TEXT("无换人过渡"));
+	}
+
+	LightParryActor = Target;
+	const float Elapsed = Now - LightParryCameraStartTime;
+	const bool bLeft = bLightParryCameraOnLeft;
+
+	// 开始 / 瞬间视角来自角色身上的相机组件（相对角色支点/胶囊中心的局部 Transform），
+	// 按弹刀角色当前支点/朝向转换到世界空间；主视角回归目标直接使用常规主机位（MainTargetLocation/Rotation）
+	const FTransform StartLocalTransform = bLeft
+		? CameraOwner->GetParryStartLeftCameraTransform()
+		: CameraOwner->GetParryStartRightCameraTransform();
+	const FTransform MomentLocalTransform = bLeft
+		? CameraOwner->GetParryMomentLeftCameraTransform()
+		: CameraOwner->GetParryMomentRightCameraTransform();
+	const FTransform StartWorldTransform = ZCCameraMath::ComputeCharacterRelativeTransform(Pivot, CharacterYaw, StartLocalTransform);
+	const FTransform MomentWorldTransform = ZCCameraMath::ComputeCharacterRelativeTransform(Pivot, CharacterYaw, MomentLocalTransform);
+
+	const FVector StartViewLocation = StartWorldTransform.GetLocation();
+	const FRotator StartViewRotation = StartWorldTransform.Rotator();
+	const FVector MomentViewLocation = MomentWorldTransform.GetLocation();
+	const FRotator MomentViewRotation = MomentWorldTransform.Rotator();
+
+	// 蒙太奇进度：AMT_Parry_L 的第一段动画为攻击序列；等待姿势阶段没有 ActiveParryMontage
+	UAnimMontage* ActiveMontage = ActiveParry->GetActiveParryMontage();
+	const float AttackEndTime = ActiveMontage ? UGA_Anbi_NormalAttack::ComputeAttackPhaseDuration(ActiveMontage) : 0.0f;
+	const float MontageLength = ActiveMontage ? ActiveMontage->GetPlayLength() : 0.0f;
+	const float MontagePosition = ActiveMontage ? ActiveParry->GetParryMontagePosition() : 0.0f;
+	const bool bRecoveryStarted = ActiveMontage && AttackEndTime > KINDA_SMALL_NUMBER && MontagePosition >= AttackEndTime;
+	const bool bMomentTriggered = ActiveParry->HasParryMomentTriggered();
+
+	if (bRecoveryStarted)
+	{
+		// 攻击序列结束：停止震动，进入收招序列自然过渡回主视角
+		if (LightParryCameraPhase != EZCLightParryCameraPhase::ReturningToMain)
+		{
+			LightParryReturnStartMontagePosition = FMath::Clamp(FMath::Max(AttackEndTime, MontagePosition), 0.0f, MontageLength);
+		}
+		LightParryCameraPhase = EZCLightParryCameraPhase::ReturningToMain;
+		const float ReturnAlpha = ZCCameraMath::ComputeLightParryReturnAlpha(
+			MontagePosition, LightParryReturnStartMontagePosition, MontageLength, Config.ReturnBlendDuration);
+		OutLocation = ZCCameraMath::ComputeSwitchBlendLocation(MomentViewLocation, MainTargetLocation, ReturnAlpha);
+		OutRotation = ZCCameraMath::ComputeSwitchBlendRotation(MomentViewRotation, MainTargetRotation, ReturnAlpha);
+	}
+	else if (bMomentTriggered)
+	{
+		// 动画通知"招架支援弹刀瞬间"触发：从当前相机 POV 自然过渡到瞬间视角，同时开始规律震动（幅度由大到小，持续到攻击序列结束）
+		if (LightParryCameraPhase != EZCLightParryCameraPhase::MomentShaking)
+		{
+			LightParryMomentStartWorldTime = Now;
+			LightParryMomentStartMontagePosition = MontagePosition;
+			// 过渡起点 = 上一帧相机实际 POV（等待缩进后的开始视角），避免切换跳变
+			LightParryMomentBlendStartLocation = PrevFrameCameraLocation;
+			LightParryMomentBlendStartRotation = PrevFrameCameraRotation;
+			LightParryMomentBlendStartTime = Now;
+			UE_LOG(LogZCPresentation, Log,
+				TEXT("[轻击弹刀镜头] 触发动画通知「招架支援弹刀瞬间」→ %.2fs 自然过渡到%s瞬间视角并开始规律震动（当前位置 %.2fs / 攻击序列结束 %.2fs，初始振幅 %.1fcm / %.1f° @ %.0fHz）"),
+				Config.ToMomentViewBlendDuration, bLeft ? TEXT("左") : TEXT("右"), MontagePosition, AttackEndTime,
+				Config.ShakeLocationAmplitude, Config.ShakeRotationAmplitude, Config.ShakeFrequency);
+		}
+		LightParryCameraPhase = EZCLightParryCameraPhase::MomentShaking;
+
+		float ShakeProgress = 0.0f;
+		if (ActiveMontage && AttackEndTime > KINDA_SMALL_NUMBER)
+		{
+			const float ShakeSpan = FMath::Max(AttackEndTime - LightParryMomentStartMontagePosition, KINDA_SMALL_NUMBER);
+			ShakeProgress = FMath::Clamp((MontagePosition - LightParryMomentStartMontagePosition) / ShakeSpan, 0.0f, 1.0f);
+		}
+		const float ShakeFactor = ZCCameraMath::ComputeLightParryMomentShakeFactor(
+			Now - LightParryMomentStartWorldTime, Config.ShakeFrequency, ShakeProgress);
+		const FVector CameraRight = FRotationMatrix(MomentViewRotation).GetScaledAxis(EAxis::Y);
+		const FVector ShakeLocation = MomentViewLocation + CameraRight * (ShakeFactor * Config.ShakeLocationAmplitude);
+		const FRotator ShakeRotation = MomentViewRotation + FRotator(
+			ShakeFactor * Config.ShakeRotationAmplitude,
+			ShakeFactor * Config.ShakeRotationAmplitude * 0.6f,
+			0.0f);
+
+		// 自然过渡：从通知触发瞬间的相机 POV 平滑过渡到瞬间视角目标（震动叠加在目标上；过渡期间同样生效）
+		const float MomentBlendAlpha = ZCCameraMath::ComputeSwitchBlendAlpha(
+			Now - LightParryMomentBlendStartTime, Config.ToMomentViewBlendDuration);
+		OutLocation = ZCCameraMath::ComputeSwitchBlendLocation(
+			LightParryMomentBlendStartLocation, ShakeLocation, MomentBlendAlpha);
+		OutRotation = ZCCameraMath::ComputeSwitchBlendRotation(
+			LightParryMomentBlendStartRotation, ShakeRotation, MomentBlendAlpha);
+	}
+	else
+	{
+		// GA 已触发、等待敌人攻击判定到达：从主视角自然过渡到开始视角，同时沿指向角色支点方向持续缩进（共 WaitPushInDistance cm）
+		LightParryCameraPhase = EZCLightParryCameraPhase::WaitingMoment;
+		const float PushAlpha = ZCCameraMath::ComputeLightParryWaitPushAlpha(Elapsed, Config.WaitPushInDuration);
+		const FVector WaitPushedLocation = ZCCameraMath::ComputePushInLocation(
+			StartViewLocation, Pivot, Config.WaitPushInDistance);
+		const FVector WaitTargetLocation = ZCCameraMath::ComputeSwitchBlendLocation(
+			StartViewLocation, WaitPushedLocation, PushAlpha);
+		const float StartBlendAlpha = ZCCameraMath::ComputeSwitchBlendAlpha(Elapsed, Config.ToStartViewBlendDuration);
+		OutLocation = ZCCameraMath::ComputeSwitchBlendLocation(
+			LightParryStartPOVLocation, WaitTargetLocation, StartBlendAlpha);
+		OutRotation = ZCCameraMath::ComputeSwitchBlendRotation(
+			LightParryStartPOVRotation, StartViewRotation, StartBlendAlpha);
+	}
+
+	if (LightParryCameraPhase != LightParryLoggedPhase)
+	{
+		LightParryLoggedPhase = LightParryCameraPhase;
+		UE_LOG(LogZCPresentation, Log,
+			TEXT("[轻击弹刀镜头] 阶段 → %s（%.2fs，%s机位，相机=%s 旋转=%s 蒙太奇 %.2fs/%.2fs 攻击段结束 %.2fs）"),
+			GetLightParryPhaseName(LightParryCameraPhase), Elapsed,
+			bLeft ? TEXT("左") : TEXT("右"),
+			*OutLocation.ToCompactString(), *OutRotation.ToCompactString(),
+			MontagePosition, MontageLength, AttackEndTime);
+	}
+	return true;
+}
+
 void AZCCombatCameraDirector::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -357,6 +628,10 @@ void AZCCombatCameraDirector::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+
+	// 轻击弹刀镜头起手需要"上一帧"的相机 POV 作为主视角过渡起点（本帧稍后会覆写 CurrentCameraLocation）
+	const FVector PrevFrameCameraLocation = bStateInitialized ? CurrentCameraLocation : CameraComponent->GetComponentLocation();
+	const FRotator PrevFrameCameraRotation = bStateInitialized ? CurrentCameraRotation : CameraComponent->GetComponentRotation();
 
 	// ---------- 1) 换人镜头时间轴推进 ----------
 	if (bSwitchTransitionActive)
@@ -403,9 +678,24 @@ void AZCCombatCameraDirector::Tick(float DeltaSeconds)
 
 	// ---------- 2) 支点、视角环绕、敌人焦点 ----------
 	const FVector TargetLocation = Target->GetActorLocation();
-	// 鼠标控制旋转 + 主机位默认俯仰（-45°）= 当前环绕角；换人后控制旋转保持不变 → 视角自动继承
-	const FRotator OrbitRotation = ZCCameraMath::ComputeOrbitRotation(
-		PlayerController->GetControlRotation(), FollowConfig.DefaultPitch, FollowConfig.MinPitch, FollowConfig.MaxPitch);
+	// 主机位基准优先取角色 Blueprint 上的 MainViewCamera 相机组件（相对胶囊中心的局部位置/旋转）：
+	//   - 距离 = 局部位置长度；俯仰偏移 = 局部旋转 Pitch；偏航偏移 = 局部旋转 Yaw
+	//   - 鼠标控制旋转在此基础上叠加；角色不是 AZCPlayerCharacter / 组件无效时退回 FollowConfig 默认
+	float EffectiveOrbitDistance = FollowConfig.OrbitDistance;
+	FRotator MainBaseRotation(FollowConfig.DefaultPitch, 0.0f, 0.0f);
+	if (const AZCPlayerCharacter* PlayerTarget = Cast<AZCPlayerCharacter>(Target))
+	{
+		const FTransform MainLocalTransform = PlayerTarget->GetMainViewCameraTransform();
+		const float MainLocalDistance = static_cast<float>(MainLocalTransform.GetLocation().Size());
+		if (MainLocalDistance > KINDA_SMALL_NUMBER)
+		{
+			EffectiveOrbitDistance = MainLocalDistance;
+			const FRotator MainLocalRotation = MainLocalTransform.Rotator();
+			MainBaseRotation = FRotator(MainLocalRotation.Pitch, MainLocalRotation.Yaw, 0.0f);
+		}
+	}
+	const FRotator OrbitRotation = ZCCameraMath::ComputeOrbitRotationWithBase(
+		PlayerController->GetControlRotation(), MainBaseRotation, FollowConfig.MinPitch, FollowConfig.MaxPitch);
 	const FVector Pivot = TargetLocation + FVector(0.0f, 0.0f, FollowConfig.PivotHeightOffset);
 
 	EnemyRefreshTimer -= DeltaSeconds;
@@ -453,7 +743,7 @@ void AZCCombatCameraDirector::Tick(float DeltaSeconds)
 
 	// ---------- 3) 期望位置 / 位置平滑 / 碰撞 / 换人视角过渡 ----------
 	const FVector DesiredLocation = ZCCameraMath::ComputeOrbitCameraLocation(
-		Pivot, OrbitRotation, FollowConfig.OrbitDistance);
+		Pivot, OrbitRotation, EffectiveOrbitDistance);
 
 	const bool bInSwitchBlend = (SwitchPhase == EZCCameraSwitchPhase::BlendingToNewTarget);
 	const float FollowSpeed = bInSwitchBlend ? SwitchConfig.SwitchFollowSpeed : FollowConfig.FollowSpeed;
@@ -555,6 +845,22 @@ void AZCCombatCameraDirector::Tick(float DeltaSeconds)
 	}
 
 	// ---------- 7) 应用最终 POV ----------
+	// 轻击弹刀（GA_Parry_L）镜头序列优先接管 POV；结束/被打断时立刻切回主视角（DesiredLocation / TargetDesiredRotation）
+	FVector ParryCameraLocation = FVector::ZeroVector;
+	FRotator ParryCameraRotation = FRotator::ZeroRotator;
+	if (UpdateLightParryCamera(
+		World, Target, PrevFrameCameraLocation, PrevFrameCameraRotation,
+		DesiredLocation, TargetDesiredRotation, World->GetTimeSeconds(),
+		ParryCameraLocation, ParryCameraRotation))
+	{
+		FinalLocation = ParryCameraLocation;
+		CurrentCameraLocation = ParryCameraLocation;
+		CurrentCameraRotation = ParryCameraRotation;
+		CurrentFOV = FollowConfig.BaseFOV;
+		ShakeLocationOffset = FVector::ZeroVector;
+		ShakeRotationOffset = FRotator::ZeroRotator;
+	}
+
 	CameraComponent->SetWorldLocationAndRotation(
 		FinalLocation + ShakeLocationOffset, (CurrentCameraRotation + ShakeRotationOffset).GetNormalized());
 	CameraComponent->SetFieldOfView(CurrentFOV);

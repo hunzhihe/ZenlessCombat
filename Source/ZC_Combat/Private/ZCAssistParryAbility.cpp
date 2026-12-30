@@ -5,6 +5,7 @@
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimTypes.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimationAsset.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -60,6 +61,8 @@ void UZCAssistParryAbility::ApplyConfig(const FZCAssistParryConfig& Config)
 	HeavyKnockbackDistance = FMath::Max(Config.HeavyKnockbackDistance, 0.0f);
 	HeavyWaitTimeout = FMath::Max(Config.HeavyWaitTimeout, 0.1f);
 	FallbackApproachDistance = FMath::Max(Config.FallbackApproachDistance, 0.0f);
+	ParryMomentNotifyName = Config.ParryMomentNotifyName;
+	LightWaitTimeout = FMath::Max(Config.LightWaitTimeout, 0.1f);
 }
 
 void UZCAssistParryAbility::ApplyCharacterData(const UZCCharacterDataAsset& Data)
@@ -186,6 +189,8 @@ void UZCAssistParryAbility::ActivateAbility(
 	ASC->CancelAbilitiesByTag(ZCGameplayTags::Ability_Dodge);
 
 	bParrySucceeded = false;
+	bParryMomentTriggered = false;
+	ParryMomentWorldTime = 0.0f;
 	ActiveParryMontage = nullptr;
 	ActiveWaitMontage = nullptr;
 
@@ -208,6 +213,7 @@ void UZCAssistParryAbility::BeginParrySequence()
 	// 默认（轻击弹刀）：从头完整播放 ParryMontage（AMT_Parry_L），播完结束 GA
 	UAnimMontage* Montage = ParryMontage.LoadSynchronous();
 	ActiveParryMontage = Montage;
+	ParrySequenceWorldStartTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
 
 	float Duration = FMath::Max(FallbackDuration, 0.1f);
 	if (Montage)
@@ -225,6 +231,82 @@ void UZCAssistParryAbility::BeginParrySequence()
 
 	UE_LOG(LogZCCombat, Log, TEXT("[换人弹刀] %s 从头播放 %s（时长 %.2fs，倍率 %.2f，混入 %.2fs）"),
 		*GetName(), Montage ? *Montage->GetName() : TEXT("无"), Duration, PlayRate, BlendInTime);
+}
+
+float UZCAssistParryAbility::FindMontageNotifyTime(const UAnimMontage* Montage, FName NotifyName)
+{
+	if (!Montage || NotifyName.IsNone())
+	{
+		return -1.0f;
+	}
+	const float Length = Montage->GetPlayLength();
+	const FString TargetName = NotifyName.ToString();
+	for (const FAnimNotifyEvent& NotifyEvent : Montage->Notifies)
+	{
+		bool bMatch = NotifyEvent.NotifyName == NotifyName;
+		if (!bMatch && NotifyEvent.Notify)
+		{
+			// PlayMontageNotify 的 NotifyEvent.NotifyName 恒为 "PlayMontageNotify"，
+			// 真正的自定义通知名保存在通知对象的 NotifyName 属性，GetNotifyName() 返回它
+			bMatch = NotifyEvent.Notify->GetNotifyName().Equals(TargetName, ESearchCase::CaseSensitive);
+		}
+		if (bMatch)
+		{
+			return FMath::Clamp(NotifyEvent.GetTime(), 0.0f, FMath::Max(Length, 0.0f));
+		}
+	}
+	return -1.0f;
+}
+
+UAnimInstance* UZCAssistParryAbility::GetOwnerAnimInstance() const
+{
+	if (const ACharacter* Avatar = GetAvatarCharacter())
+	{
+		if (const USkeletalMeshComponent* Mesh = Avatar->GetMesh())
+		{
+			return Mesh->GetAnimInstance();
+		}
+	}
+	return nullptr;
+}
+
+float UZCAssistParryAbility::GetParryMontagePosition() const
+{
+	if (!ActiveParryMontage)
+	{
+		return 0.0f;
+	}
+
+	// 优先读动画实例上的蒙太奇当前时间（含播放倍率换算后的蒙太奇时间轴位置）
+	if (ActiveParryMontage)
+	{
+		if (const ACharacter* Avatar = GetAvatarCharacter())
+		{
+			if (const USkeletalMeshComponent* Mesh = Avatar->GetMesh())
+			{
+				if (const UAnimInstance* AnimInstance = Mesh->GetAnimInstance())
+				{
+					if (AnimInstance->Montage_IsPlaying(ActiveParryMontage))
+					{
+						return AnimInstance->Montage_GetPosition(ActiveParryMontage);
+					}
+				}
+			}
+		}
+	}
+
+	// 兜底：蒙太奇已停止（临近结尾自动结束）/ 实例丢失 → 用起手经过的真实时间 × 播放倍率估算
+	if (const UWorld* World = GetWorld())
+	{
+		const float Elapsed = FMath::Max(World->GetTimeSeconds() - ParrySequenceWorldStartTime, 0.0f);
+		const float Position = Elapsed * FMath::Max(PlayRate, 0.05f);
+		if (ActiveParryMontage)
+		{
+			return FMath::Min(Position, ActiveParryMontage->GetPlayLength());
+		}
+		return Position;
+	}
+	return 0.0f;
 }
 
 void UZCAssistParryAbility::HandleOwnerParrySuccess(AActor* Attacker)

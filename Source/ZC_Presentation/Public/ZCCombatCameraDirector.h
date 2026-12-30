@@ -8,6 +8,7 @@
 #include "ZCCombatCameraDirector.generated.h"
 
 class UCameraComponent;
+class UZCCameraDataAsset;
 
 /**
  * 独立战斗相机导演（ZC_Presentation）。
@@ -44,6 +45,10 @@ public:
 	/** 换人镜头时间轴参数 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Camera")
 	FZCCameraSwitchConfig SwitchConfig;
+
+	/** 轻击弹刀（GA_Parry_L）镜头过渡参数（默认值同数据资产） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "ZC|Camera")
+	FZCLightParryCameraConfig LightParryCameraConfig;
 
 	/**
 	 * 额外镜头效果开关（测试期默认关闭）：
@@ -88,6 +93,18 @@ public:
 	/** 当前是否处于换人镜头时间轴中 */
 	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
 	bool IsSwitchTransitionActive() const { return bSwitchTransitionActive; }
+
+	/** 应用相机数据资产（主系统在生成导演后调用；覆盖主机位/换人/轻击弹刀镜头配置） */
+	UFUNCTION(BlueprintCallable, Category = "ZC|Camera")
+	void ApplyCameraData(const UZCCameraDataAsset* Data);
+
+	/** 当前是否处于轻击弹刀镜头序列 */
+	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
+	bool IsLightParryCameraActive() const { return bLightParryCameraActive; }
+
+	/** 当前轻击弹刀镜头阶段（无序列时 Inactive） */
+	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
+	EZCLightParryCameraPhase GetLightParryCameraPhase() const { return LightParryCameraPhase; }
 
 	UFUNCTION(BlueprintPure, Category = "ZC|Camera")
 	EZCCameraSwitchPhase GetCurrentSwitchPhase() const;
@@ -139,6 +156,60 @@ protected:
 	FVector SwitchBlendStartLocation = FVector::ZeroVector;
 	FRotator SwitchBlendStartRotation = FRotator::ZeroRotator;
 	float SwitchBlendStartFOV = 75.0f;
+
+	/** 切换/清理轻击弹刀镜头状态 */
+	void ResetLightParryCameraState();
+
+	/**
+	 * 每帧更新轻击弹刀镜头（检测当前跟随目标是否激活 GA_Parry_L）：
+	 *   - 激活：按时间轴/蒙太奇进度计算专属 POV（开始视角 → 瞬间视角 → 缩进 → 保持 → 震动 → 等攻击序列结束 → 收招回归主视角）；
+	 *   - 结束/被打断：立刻切回主视角（MainTargetLocation / MainTargetRotation）。
+	 * 返回 true 表示本帧已接管相机输出（OutLocation / OutRotation 为最终 POV）。
+	 */
+	bool UpdateLightParryCamera(
+		UWorld* World,
+		AActor* Target,
+		const FVector& PrevFrameCameraLocation,
+		const FRotator& PrevFrameCameraRotation,
+		const FVector& MainTargetLocation,
+		const FRotator& MainTargetRotation,
+		float Now,
+		FVector& OutLocation,
+		FRotator& OutRotation);
+
+	/** 轻击弹刀镜头：是否激活中 */
+	bool bLightParryCameraActive = false;
+
+	/** 轻击弹刀镜头：当前阶段 */
+	EZCLightParryCameraPhase LightParryCameraPhase = EZCLightParryCameraPhase::Inactive;
+
+	/** 轻击弹刀镜头：当前主视角位于角色左侧（决定左/右机位） */
+	bool bLightParryCameraOnLeft = false;
+
+	/** 轻击弹刀镜头：序列起手世界时间（秒） */
+	float LightParryCameraStartTime = 0.0f;
+
+	/** 轻击弹刀镜头：起手瞬间捕获的相机 POV（主视角） */
+	FVector LightParryStartPOVLocation = FVector::ZeroVector;
+	FRotator LightParryStartPOVRotation = FRotator::ZeroRotator;
+
+	/** 轻击弹刀镜头：正在跟随的弹刀角色 */
+	TWeakObjectPtr<AActor> LightParryActor;
+
+	/** 轻击弹刀镜头：上一帧已日志过的阶段（防刷屏） */
+	EZCLightParryCameraPhase LightParryLoggedPhase = EZCLightParryCameraPhase::Inactive;
+
+	/** 轻击弹刀镜头：进入收招回归时记录的蒙太奇起始位置（秒；保证回归 Alpha 从 0 平滑起步） */
+	float LightParryReturnStartMontagePosition = 0.0f;
+
+	/** 轻击弹刀镜头：触发"招架支援弹刀瞬间"通知时的世界时间 / 蒙太奇位置（震动用时/进度基准） */
+	float LightParryMomentStartWorldTime = 0.0f;
+	float LightParryMomentStartMontagePosition = 0.0f;
+
+	/** 轻击弹刀镜头：切到瞬间视角时的自然过渡起点（通知触发瞬间的上一帧相机 POV）与起始时间 */
+	FVector LightParryMomentBlendStartLocation = FVector::ZeroVector;
+	FRotator LightParryMomentBlendStartRotation = FRotator::ZeroRotator;
+	float LightParryMomentBlendStartTime = 0.0f;
 
 	/** 敌人焦点刷新计时 */
 	float EnemyRefreshTimer = 0.0f;

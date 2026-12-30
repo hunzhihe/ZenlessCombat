@@ -122,6 +122,13 @@ struct ZC_COMBAT_API FZCAssistParryConfig
 	TSoftObjectPtr<UAnimMontage> HeavyParryMontage;
 
 	/**
+	 * 招架支援弹刀瞬间通知名（轻击弹刀 AMT_Parry_L 中的 PlayMontageNotify 名称）：
+	 * 敌人攻击判定到达后从该通知时刻开始播放 AMT_Parry_L；相机在收到该通知瞬间切到弹刀瞬间视角并开始震动。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "动画")
+	FName ParryMomentNotifyName = TEXT("招架支援弹刀瞬间");
+
+	/**
 	 * 招架判定窗口（秒，从 GA 起手开始计）：窗口内被敌人命中即弹刀成功。
 	 * 默认 1.2s：覆盖敌人完整 1.0s 前摇（前摇刚开始就按换人，1.0s 后敌人出手时仍在窗口内）+ 0.2s 余量
 	 */
@@ -176,6 +183,10 @@ struct ZC_COMBAT_API FZCAssistParryConfig
 	/** 重击弹刀：等待敌人攻击判定到达（招架成功）的最长等待时间（秒；超时则从 0 秒正常播放 AMT_Parry_H） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "重击弹刀", meta = (ClampMin = "0.1"))
 	float HeavyWaitTimeout = 2.0f;
+
+	/** 轻击弹刀：等待敌人攻击判定到达（招架成功）的最长等待时间（秒；超时则从 0 秒正常播放 AMT_Parry_L） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "轻击弹刀", meta = (ClampMin = "0.1"))
+	float LightWaitTimeout = 2.0f;
 };
 
 // ---------------- 连携技 ----------------

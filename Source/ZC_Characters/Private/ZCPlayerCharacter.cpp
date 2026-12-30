@@ -17,6 +17,7 @@
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequenceBase.h"
 #include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
 #include "EnhancedInputComponent.h"
@@ -25,7 +26,6 @@
 #include "GA_Parry_L.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
-#include "GameFramework/SpringArmComponent.h"
 #include "HAL/PlatformMisc.h"
 #include "TimerManager.h"
 #include "InputAction.h"
@@ -62,19 +62,67 @@
 #include "ZCGameplayTags.h"
 #include "ZCLogChannels.h"
 
+FTransform AZCPlayerCharacter::GetMainViewCameraTransform() const
+{
+	return MainViewCamera ? MainViewCamera->GetRelativeTransform() : FTransform::Identity;
+}
+
+FTransform AZCPlayerCharacter::GetParryStartLeftCameraTransform() const
+{
+	return ParryStartLeftCamera ? ParryStartLeftCamera->GetRelativeTransform() : FTransform::Identity;
+}
+
+FTransform AZCPlayerCharacter::GetParryStartRightCameraTransform() const
+{
+	return ParryStartRightCamera ? ParryStartRightCamera->GetRelativeTransform() : FTransform::Identity;
+}
+
+FTransform AZCPlayerCharacter::GetParryMomentLeftCameraTransform() const
+{
+	return ParryMomentLeftCamera ? ParryMomentLeftCamera->GetRelativeTransform() : FTransform::Identity;
+}
+
+FTransform AZCPlayerCharacter::GetParryMomentRightCameraTransform() const
+{
+	return ParryMomentRightCamera ? ParryMomentRightCamera->GetRelativeTransform() : FTransform::Identity;
+}
+
 AZCPlayerCharacter::AZCPlayerCharacter()
 {
-	// 摇臂：挂在胶囊体上，随控制器 Pitch 但不随角色朝向
-	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
-	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->TargetArmLength = CameraBoomLength;
-	CameraBoom->bUsePawnControlRotation = true;
-	CameraBoom->bEnableCameraLag = true;
-	CameraBoom->CameraLagSpeed = 12.0f;
-
-	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
-	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
-	FollowCamera->bUsePawnControlRotation = false;
+	// 相机参考组件（挂胶囊体，相对角色支点；可在角色蓝图视口中直接调整）：
+	//   MainViewCamera：常规主机位基准（默认正后方 45° 俯视 600cm）
+	//   其余 4 个：轻击弹刀开始 / 瞬间视角（左 / 右）
+	const float SqrtHalf = FMath::Sqrt(0.5f);
+	auto CreateReferenceCamera = [this](const TCHAR* ComponentName, const FVector& RelativeLocation, const FRotator& RelativeRotation) -> UCameraComponent*
+	{
+		UCameraComponent* Camera = CreateDefaultSubobject<UCameraComponent>(ComponentName);
+		Camera->SetupAttachment(GetCapsuleComponent());
+		Camera->SetRelativeLocationAndRotation(RelativeLocation, RelativeRotation);
+		Camera->bUsePawnControlRotation = false;
+		Camera->bAutoActivate = false;
+		Camera->SetFieldOfView(75.0f);
+		return Camera;
+	};
+	MainViewCamera = CreateReferenceCamera(
+		TEXT("MainViewCamera"),
+		FVector(-600.0f * SqrtHalf, 0.0f, 600.0f * SqrtHalf),
+		FRotator(-45.0f, 0.0f, 0.0f));
+	ParryStartLeftCamera = CreateReferenceCamera(
+		TEXT("ParryStartLeftCamera"),
+		FVector(-100.0f, -100.0f, 200.0f * SqrtHalf),
+		FRotator(-45.0f, 45.0f, 0.0f));
+	ParryStartRightCamera = CreateReferenceCamera(
+		TEXT("ParryStartRightCamera"),
+		FVector(-100.0f, 100.0f, 200.0f * SqrtHalf),
+		FRotator(-45.0f, -45.0f, 0.0f));
+	ParryMomentLeftCamera = CreateReferenceCamera(
+		TEXT("ParryMomentLeftCamera"),
+		FVector(-25.0f, -25.0f, 50.0f * SqrtHalf),
+		FRotator(-45.0f, 45.0f, 0.0f));
+	ParryMomentRightCamera = CreateReferenceCamera(
+		TEXT("ParryMomentRightCamera"),
+		FVector(-25.0f, 25.0f, 50.0f * SqrtHalf),
+		FRotator(-45.0f, -45.0f, 0.0f));
 
 	// 战斗组件：攻击判定与伤害结算（保存到 UPROPERTY 成员，蓝图细节面板才认它是组件）
 	CombatComponent = CreateDefaultSubobject<UZCCombatComponent>(TEXT("CombatComponent"));
@@ -449,9 +497,9 @@ float AZCPlayerCharacter::BeginSwitchOutExit(bool bApplyRootMotion)
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
 		Movement->StopMovementImmediately();
-		// 普通换人：MOVE_Flying 承载退场蒙太奇根运动真实位移；
-		// 换人弹刀（bApplyRootMotion=false）：保持 MOVE_None —— CMC 在 MOVE_None 下直接清空根运动，
-		// 退场蒙太奇原地播放不产生位移（A 原地退场，B 才从后方冲过来）
+		// 普通换人 / 轻击、重击弹刀（bApplyRootMotion=true）：MOVE_Flying 承载退场蒙太奇根运动真实位移；
+		// bApplyRootMotion=false（特殊表现预留）：保持 MOVE_None —— CMC 在 MOVE_None 下直接清空根运动，
+		// 退场蒙太奇原地播放不产生位移
 		Movement->SetMovementMode(bApplyRootMotion ? MOVE_Flying : MOVE_None);
 	}
 

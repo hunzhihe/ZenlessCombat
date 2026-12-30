@@ -78,6 +78,22 @@ public:
 	 */
 	static float ComputeMontageRootMotionDistance(const UAnimMontage* Montage);
 
+	/** 本次弹刀是否已触发"招架支援弹刀瞬间"（轻击弹刀通知；相机据此切到瞬间视角并开始震动） */
+	bool HasParryMomentTriggered() const { return bParryMomentTriggered; }
+
+	/** 在蒙太奇通知列表中查找指定名称通知的触发时刻（秒，蒙太奇时间）；找不到返回 -1 */
+	static float FindMontageNotifyTime(const UAnimMontage* Montage, FName NotifyName);
+
+	/** 当前正在播放/定格的弹刀蒙太奇（轻击 = AMT_Parry_L；未开始/已清理返回 nullptr） */
+	UAnimMontage* GetActiveParryMontage() const { return ActiveParryMontage; }
+
+	/**
+	 * 当前弹刀蒙太奇的播放位置（秒，蒙太奇时间轴）：
+	 * 优先读 AnimInstance::Montage_GetPosition；蒙太奇已播完/实例丢失时用起手经过时间 × PlayRate 兜底。
+	 * 供表现层（相机系统）判断"攻击序列播完 / 进入收招序列"。
+	 */
+	float GetParryMontagePosition() const;
+
 	// ---------------- 配置（能被 UZCCharacterDataAsset::AssistParry 覆盖） ----------------
 	/** 当前弹刀 GA 的蒙太奇参数字段（供测试/调试读取） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Anbi|AssistParry")
@@ -126,6 +142,15 @@ public:
 	/** 轻击弹刀起点距离自动计算失败时的兜底值（cm，默认 220，对应 AMT_Parry_L 整段根位移） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "ZC|Anbi|AssistParry", meta = (ClampMin = "0.0"))
 	float FallbackApproachDistance = 220.0f;
+
+	/** 招架支援弹刀瞬间通知名（AMT_Parry_L 的 PlayMontageNotify；从这里开始播放并触发相机瞬间视角） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Anbi|AssistParry")
+	FName ParryMomentNotifyName = TEXT("招架支援弹刀瞬间");
+
+	/** 轻击弹刀等待敌人攻击判定到达的超时时间（秒；同 HeavyWaitTimeout） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ZC|Anbi|AssistParry", meta = (ClampMin = "0.1"))
+	float LightWaitTimeout = 2.0f;
+
 
 protected:
 	/** 把配置写入技能字段（构造时用默认配置，运行时用数据资产） */
@@ -182,6 +207,9 @@ protected:
 	UZCAbilitySystemComponent* GetOwnerZCASC() const;
 	UZCCombatComponent* GetOwnerCombat() const;
 
+	/** 取所属角色的动画实例（绑定 MontageNotify 用） */
+	UAnimInstance* GetOwnerAnimInstance() const;
+
 	/** 当前正在播/定格的弹刀蒙太奇（GA_Parry_H 为 AMT_Parry_H；轻击为 AMT_Parry_L） */
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> ActiveParryMontage;
@@ -201,6 +229,15 @@ protected:
 
 	/** 本次是否已弹刀成功（OnParrySuccess 已触发；防止重复进入定格/击退） */
 	bool bParrySucceeded = false;
+
+	/** 本次是否已触发"招架支援弹刀瞬间"（相机读取） */
+	bool bParryMomentTriggered = false;
+
+	/** "招架支援弹刀瞬间"触发时刻（世界时间秒） */
+	float ParryMomentWorldTime = 0.0f;
+
+	/** 弹刀表现序列（BeginParrySequence）开始的世界时间（秒；蒙太奇位置读不到时的兜底估算用） */
+	float ParrySequenceWorldStartTime = 0.0f;
 
 private:
 	/** OnParrySuccess 动态委托接收器：转发到虚函数 OnParrySuccess */

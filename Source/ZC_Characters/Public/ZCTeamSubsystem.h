@@ -162,6 +162,12 @@ public:
 	 */
 	static FVector ComputeHeavyParryStandLocation(const FVector& OutgoingLocation, const FVector& OutgoingForward, const FVector& EnemyLocation, const FVector& EnemyForward, float HeavyAttackMaxReach);
 
+	/**
+	 * 纯逻辑：换人弹刀 B 的入场朝向 —— 水平面朝向被弹刀敌人（只取 Yaw，Roll/Pitch 归零）。
+	 * B 与敌人水平位置重合（无有效方向）时回退为 FallbackYaw。
+	 */
+	static FRotator ComputeParryFacingRotation(const FVector& IncomingLocation, const FVector& EnemyLocation, float FallbackYaw);
+
 	/** 换人成功广播（UI / 表现层订阅：刷新队伍栏高亮等） */
 	UPROPERTY(BlueprintAssignable, Category = "ZC|Team")
 	FZCTeamSwitchedSignature OnTeamSwitched;

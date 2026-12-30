@@ -185,6 +185,81 @@ enum class EZCCameraSwitchPhase : uint8
 	Finished		UMETA(DisplayName = "过渡完成")
 };
 
+/** 轻击弹刀（GA_Parry_L）镜头阶段 */
+UENUM(BlueprintType)
+enum class EZCLightParryCameraPhase : uint8
+{
+	/** 未处于轻击弹刀镜头 */
+	Inactive				UMETA(DisplayName = "无"),
+	/** 等待"招架支援弹刀瞬间"通知：停在开始视角并持续缩进 WaitPushInDistance */
+	WaitingMoment			UMETA(DisplayName = "等待弹刀瞬间（开始视角缩进）"),
+	/** 已触发瞬间通知：切到瞬间视角 + 规律震动（幅度由大到小，持续到攻击序列结束） */
+	MomentShaking			UMETA(DisplayName = "瞬间视角震动"),
+	/** 收招序列期间自然过渡回主视角相机 */
+	ReturningToMain			UMETA(DisplayName = "回归主视角")
+};
+
+/**
+ * 轻击弹刀（GA_Parry_L）镜头配置（仅等待缩进 / 瞬间震动 / 收招回归参数）。
+ *
+ * 相机机位（5 个 UCameraComponent）定义在角色类 AZCPlayerCharacter 上，可在角色蓝图视口中直接
+ * 拖动/旋转调节，相机导演运行时直接读取它们相对角色支点（胶囊中心）的局部 Transform：
+ *   1) MainViewCamera：主视角基准（常规主机位 FollowConfig 的基准距离/俯仰/偏航偏移）；
+ *   2) ParryStartLeftCamera / ParryStartRightCamera：招架支援开始视角（左 / 右）；
+ *   3) ParryMomentLeftCamera / ParryMomentRightCamera：招架支援瞬间视角（左 / 右特写）。
+ *
+ * 时间轴（适配不定时长攻击序列）：
+ *   - GA 触发：经 ToStartViewBlendDuration 自然过渡到开始视角；等待敌人攻击判定到达期间共缩进 WaitPushInDistance cm；
+ *   - 触发动画通知"招架支援弹刀瞬间"：经 ToMomentViewBlendDuration 自然过渡到瞬间视角，
+ *     镜头规律震动（幅度由大到小）直到攻击序列结束；
+ *   - 收招序列期间自然过渡回主视角；收招被打断/GA 结束立刻切回主视角。
+ */
+USTRUCT(BlueprintType)
+struct ZC_PRESENTATION_API FZCLightParryCameraConfig
+{
+	GENERATED_BODY()
+
+	// ---------------- 视角过渡（自然过渡，避免硬切） ----------------
+	/** GA 触发时 主视角 → 开始视角 的过渡时长（秒；0 = 直接切换） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "视角过渡", meta = (ClampMin = "0.0"))
+	float ToStartViewBlendDuration = 0.15f;
+
+	/** 触发弹刀瞬间通知时 开始视角（当前缩进位置）→ 瞬间视角 的过渡时长（秒；0 = 直接切换） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "视角过渡", meta = (ClampMin = "0.0"))
+	float ToMomentViewBlendDuration = 0.12f;
+
+	// ---------------- 等待弹刀瞬间：开始视角缩进 ----------------
+	/** 等待期间从开始视角沿指向角色支点方向缩进的总距离（cm，默认 50） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "等待缩进", meta = (ClampMin = "0.0"))
+	float WaitPushInDistance = 50.0f;
+
+	/** 完成上述缩进所需时长（秒；smootherstep 缓动，超过该时长保持最大缩进量） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "等待缩进", meta = (ClampMin = "0.0"))
+	float WaitPushInDuration = 1.0f;
+
+	// ---------------- 瞬间视角：规律震动（幅度由大到小，到攻击序列结束停止） ----------------
+	/** 震动初始位置振幅（cm，沿相机右方向；随攻击序列进度线性衰减到 0） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "瞬间震动", meta = (ClampMin = "0.0"))
+	float ShakeLocationAmplitude = 5.0f;
+
+	/** 震动初始旋转振幅（度；随攻击序列进度线性衰减到 0） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "瞬间震动", meta = (ClampMin = "0.0"))
+	float ShakeRotationAmplitude = 1.2f;
+
+	/** 震动频率（Hz；规律正弦震动） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "瞬间震动", meta = (ClampMin = "0.0"))
+	float ShakeFrequency = 20.0f;
+
+	// ---------------- 收招回归主视角 ----------------
+	/**
+	 * 收招阶段回归主视角的过渡时长（秒）：
+	 * 0 = 跟随整个收招序列进度（收招开始 Alpha=0，蒙太奇播完 Alpha=1 恰好回到主视角）；
+	 * >0 = 固定时长内完成回归（不超过收招序列结束）。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "回归主视角", meta = (ClampMin = "0.0"))
+	float ReturnBlendDuration = 0.0f;
+};
+
 /**
  * 相机纯逻辑（无世界/无状态依赖，自动化测试锁定公式与边界）。
  */
@@ -242,6 +317,23 @@ namespace ZCCameraMath
 	inline FVector ComputeOrbitCameraLocation(const FVector& Pivot, const FRotator& OrbitRotation, float OrbitDistance)
 	{
 		return Pivot - OrbitRotation.Vector() * OrbitDistance;
+	}
+
+	/**
+	 * 以主视角相机组件（相对角色支点的局部旋转）为基准的环绕角：
+	 *   Pitch = 控制旋转 Pitch + 主视角相机局部 Pitch（夹到 [MinPitch, MaxPitch]）
+	 *   Yaw   = 控制旋转 Yaw + 主视角相机局部 Yaw（默认 0 → 与原 ComputeOrbitRotation 完全一致）
+	 *   Roll  = 0
+	 */
+	inline FRotator ComputeOrbitRotationWithBase(const FRotator& ControlRotation, const FRotator& BaseLocalRotation, float MinPitch, float MaxPitch)
+	{
+		const float SafeMin = FMath::Clamp(FMath::Min(MinPitch, MaxPitch), -89.0f, 89.0f);
+		const float SafeMax = FMath::Clamp(FMath::Max(MinPitch, MaxPitch), -89.0f, 89.0f);
+		FRotator Result;
+		Result.Pitch = FMath::Clamp(FRotator::NormalizeAxis(ControlRotation.Pitch) + BaseLocalRotation.Pitch, SafeMin, SafeMax);
+		Result.Yaw = FRotator::NormalizeAxis(ControlRotation.Yaw + BaseLocalRotation.Yaw);
+		Result.Roll = 0.0f;
+		return Result;
 	}
 
 	/** 从相机位置看向目标点的旋转（零向量返回零旋转） */
@@ -375,5 +467,98 @@ namespace ZCCameraMath
 		const float Roll = FMath::Sin(Phase * 1.41f + S * 3.3f) * 0.7f + FMath::Sin(Phase * 2.89f + S * 0.5f) * 0.3f;
 		const float Scale = RotationAmplitude * Envelope;
 		return FRotator(Pitch * Scale, Yaw * Scale, Roll * Scale);
+	}
+
+	// ================= 轻击弹刀镜头（GA_Parry_L）纯逻辑 =================
+
+	/**
+	 * 当前主视角是否位于角色左侧：
+	 * 角色朝向 Yaw 的右方向（+Y 轴旋转）与（相机位置 − 角色支点）点积 < 0 → 相机在角色左侧。
+	 * （角色朝向 +X 时：相机 Y 为负 = 角色左侧，Y 为正 = 角色右侧）
+	 */
+	inline bool IsMainCameraOnCharacterLeft(const FVector& CameraLocation, const FVector& CharacterPivot, float CharacterYaw)
+	{
+		const FVector Right = FRotator(0.0f, CharacterYaw, 0.0f).RotateVector(FVector::RightVector);
+		return FVector::DotProduct(CameraLocation - CharacterPivot, Right) < 0.0f;
+	}
+
+	/**
+	 * 把角色局部空间的相机 Transform 转换到世界空间：
+	 *   - 位置：CharacterPivot + CharacterYaw 旋转后的局部位置（角色局部 X=前、Y=右、Z=上）；
+	 *   - 旋转：角色朝向 Yaw × 局部旋转（保持相机相对角色的俯仰/偏航关系）。
+	 */
+	inline FTransform ComputeCharacterRelativeTransform(const FVector& CharacterPivot, float CharacterYaw, const FTransform& LocalTransform)
+	{
+		const FRotator CharacterRotation(0.0f, CharacterYaw, 0.0f);
+		const FVector WorldLocation = CharacterPivot + CharacterRotation.RotateVector(LocalTransform.GetLocation());
+		const FRotator WorldRotation = (CharacterRotation.Quaternion() * LocalTransform.GetRotation()).Rotator();
+		return FTransform(WorldRotation, WorldLocation, LocalTransform.GetScale3D());
+	}
+
+	/** 缩进：从 Location 沿指向 Pivot 的方向移动 PushDistance（最多到 Pivot，不越过） */
+	inline FVector ComputePushInLocation(const FVector& Location, const FVector& Pivot, float PushDistance)
+	{
+		if (PushDistance <= 0.0f)
+		{
+			return Location;
+		}
+		const FVector ToPivot = Pivot - Location;
+		const float Length = ToPivot.Size();
+		if (Length <= KINDA_SMALL_NUMBER)
+		{
+			return Location;
+		}
+		const float Move = FMath::Min(PushDistance, Length);
+		return Location + ToPivot / Length * Move;
+	}
+
+	/** 等待弹刀瞬间期间缩进进度（0→1，smootherstep；Duration<=0 立即 1） */
+	inline float ComputeLightParryWaitPushAlpha(float Elapsed, float Duration)
+	{
+		return ComputeSwitchBlendAlpha(Elapsed, Duration);
+	}
+
+	/**
+	 * 瞬间视角规律震动因子：
+	 *   sin(2π·Frequency·Elapsed) × (1 − Progress)
+	 *   Progress ∈ [0,1] 为攻击序列进度（0=通知触发瞬间，1=攻击序列结束）；Progress 越界（>=1）返回 0，
+	 *   保证震动幅度由大到小并在攻击序列结束时恰好归零。
+	 */
+	inline float ComputeLightParryMomentShakeFactor(float Elapsed, float Frequency, float Progress)
+	{
+		if (Progress < 0.0f || Progress >= 1.0f || Frequency <= 0.0f)
+		{
+			return 0.0f;
+		}
+		const float Decay = 1.0f - FMath::Clamp(Progress, 0.0f, 1.0f);
+		return FMath::Sin(2.0f * PI * Frequency * Elapsed) * Decay;
+	}
+
+	/**
+	 * 收招阶段回归主视角的混合系数（0 → 1，smootherstep）：
+	 *   - MontagePosition <= AttackEndTime → 0（尚未进入收招）；
+	 *   - ReturnBlendDuration > 0：按 (MontagePosition − AttackEndTime) / ReturnBlendDuration；
+	 *   - ReturnBlendDuration <= 0：按整个收招序列进度 (MontagePosition − AttackEndTime) / (MontageLength − AttackEndTime)。
+	 * 收招序列长度异常（<= 0）直接返回 1。
+	 */
+	inline float ComputeLightParryReturnAlpha(
+		float MontagePosition,
+		float AttackEndTime,
+		float MontageLength,
+		float ReturnBlendDuration)
+	{
+		const float RecoveryLength = MontageLength - AttackEndTime;
+		if (RecoveryLength <= KINDA_SMALL_NUMBER)
+		{
+			// 没有收招序列（总长 <= 攻击结束）：到达攻击结束时直接视为已完成回归
+			return MontagePosition >= AttackEndTime ? 1.0f : 0.0f;
+		}
+		if (MontagePosition <= AttackEndTime)
+		{
+			return 0.0f;
+		}
+		const float ElapsedInRecovery = FMath::Min(MontagePosition - AttackEndTime, RecoveryLength);
+		const float Duration = ReturnBlendDuration > 0.0f ? ReturnBlendDuration : RecoveryLength;
+		return ComputeSwitchBlendAlpha(ElapsedInRecovery, Duration);
 	}
 }
