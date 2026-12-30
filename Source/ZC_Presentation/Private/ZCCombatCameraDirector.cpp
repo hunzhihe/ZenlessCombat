@@ -527,8 +527,11 @@ bool AZCCombatCameraDirector::UpdateLightParryCamera(
 	const float AttackEndTime = ActiveMontage ? UGA_Anbi_NormalAttack::ComputeAttackPhaseDuration(ActiveMontage) : 0.0f;
 	const float MontageLength = ActiveMontage ? ActiveMontage->GetPlayLength() : 0.0f;
 	const float MontagePosition = ActiveMontage ? ActiveParry->GetParryMontagePosition() : 0.0f;
-	const bool bRecoveryStarted = ActiveMontage && AttackEndTime > KINDA_SMALL_NUMBER && MontagePosition >= AttackEndTime;
-	const bool bMomentTriggered = ActiveParry->HasParryMomentTriggered();
+	// 瞬间视角/震动的唯一触发时机：敌人攻击判定到达并弹刀成功（OnParrySuccess，bParrySucceeded 置位），
+	// 不由动画通知或固定时刻驱动
+	const bool bParryImpactArrived = ActiveParry->HasParrySucceeded();
+	const bool bRecoveryStarted = bParryImpactArrived && ActiveMontage && AttackEndTime > KINDA_SMALL_NUMBER
+		&& MontagePosition >= AttackEndTime;
 
 	if (bRecoveryStarted)
 	{
@@ -543,9 +546,9 @@ bool AZCCombatCameraDirector::UpdateLightParryCamera(
 		OutLocation = ZCCameraMath::ComputeSwitchBlendLocation(MomentViewLocation, MainTargetLocation, ReturnAlpha);
 		OutRotation = ZCCameraMath::ComputeSwitchBlendRotation(MomentViewRotation, MainTargetRotation, ReturnAlpha);
 	}
-	else if (bMomentTriggered)
+	else if (bParryImpactArrived)
 	{
-		// 动画通知"招架支援弹刀瞬间"触发：从当前相机 POV 自然过渡到瞬间视角，同时开始规律震动（幅度由大到小，持续到攻击序列结束）
+		// 敌人攻击判定到达（OnParrySuccess）：从当前相机 POV 0.12s 自然过渡到瞬间视角，同时开始规律震动（幅度由大到小，持续到攻击序列结束）
 		if (LightParryCameraPhase != EZCLightParryCameraPhase::MomentShaking)
 		{
 			LightParryMomentStartWorldTime = Now;
@@ -555,7 +558,7 @@ bool AZCCombatCameraDirector::UpdateLightParryCamera(
 			LightParryMomentBlendStartRotation = PrevFrameCameraRotation;
 			LightParryMomentBlendStartTime = Now;
 			UE_LOG(LogZCPresentation, Log,
-				TEXT("[轻击弹刀镜头] 触发动画通知「招架支援弹刀瞬间」→ %.2fs 自然过渡到%s瞬间视角并开始规律震动（当前位置 %.2fs / 攻击序列结束 %.2fs，初始振幅 %.1fcm / %.1f° @ %.0fHz）"),
+				TEXT("[轻击弹刀镜头] 敌人判定到达（OnParrySuccess）→ %.2fs 自然过渡到%s瞬间视角并开始规律震动（当前蒙太奇位置 %.2fs / 攻击序列结束 %.2fs，初始振幅 %.1fcm / %.1f° @ %.0fHz）"),
 				Config.ToMomentViewBlendDuration, bLeft ? TEXT("左") : TEXT("右"), MontagePosition, AttackEndTime,
 				Config.ShakeLocationAmplitude, Config.ShakeRotationAmplitude, Config.ShakeFrequency);
 		}

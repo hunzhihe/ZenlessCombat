@@ -19,8 +19,6 @@ UGA_Parry_L::UGA_Parry_L()
 void UGA_Parry_L::BeginParrySequence()
 {
 	bLightParryStarted = false;
-	bParryMomentTriggered = false;
-	ParryMomentWorldTime = 0.0f;
 
 	// 等待阶段：只取 AMT_Parry_Start 开头姿势（播放后立即定格在 0 秒，蒙太奇本身不走时）
 	UAnimMontage* StartMontage = HeavyStartMontage.LoadSynchronous();
@@ -28,17 +26,7 @@ void UGA_Parry_L::BeginParrySequence()
 	ActiveParryMontage = nullptr;
 	PlayMontageAt(StartMontage, 0.0f, /*bPauseAtStart=*/true, BlendInTime);
 
-	// 绑定蒙太奇通知（PlayMontageNotify）：捕获"招架支援弹刀瞬间"
-	if (UAnimInstance* AnimInstance = GetOwnerAnimInstance())
-	{
-		if (!bNotifyBound)
-		{
-			AnimInstance->OnPlayMontageNotifyBegin.AddUniqueDynamic(this, &UGA_Parry_L::HandlePlayMontageNotifyBegin);
-			bNotifyBound = true;
-		}
-	}
-
-	// 等待超时兜底：超时则从 0 正常播放 AMT_Parry_L（不击退/不定格）
+	// 等待超时兜底：超时则从 0 正常播放 AMT_Parry_L（不触发瞬间视角/震动）
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(ParryWaitTimerHandle);
@@ -50,12 +38,14 @@ void UGA_Parry_L::BeginParrySequence()
 	}
 
 	UE_LOG(LogZCCombat, Log,
-		TEXT("[换人弹刀] GA_Parry_L 起手：B 定格在 %s 开头姿势等待敌人轻攻击判定到达（等待超时 %.2fs；弹刀瞬间通知=%s）"),
-		StartMontage ? *StartMontage->GetName() : TEXT("无"), LightWaitTimeout, *ParryMomentNotifyName.ToString());
+		TEXT("[换人弹刀] GA_Parry_L 起手：B 定格在 %s 开头姿势等待敌人轻攻击判定到达（等待超时 %.2fs；判定到达即 OnParrySuccess 触发相机过渡与震动）"),
+		StartMontage ? *StartMontage->GetName() : TEXT("无"), LightWaitTimeout);
 }
 
 void UGA_Parry_L::OnParrySuccess(AActor* Attacker)
 {
+	// 仅由 CombatComponent::OnParrySuccess（敌人攻击判定到达）进入；bParrySucceeded 已在基类置位，
+	// 相机据此开始 0.12s 自然过渡到瞬间视角并震动
 	if (!IsActive() || bLightParryStarted)
 	{
 		return;
@@ -73,14 +63,13 @@ void UGA_Parry_L::OnParrySuccess(AActor* Attacker)
 		return;
 	}
 
-	// 切到 AMT_Parry_L：从蒙太奇内"招架支援弹刀瞬间"通知时刻开始播放（找不到通知则回退从 0 秒播放）
+	// 切到 AMT_Parry_L：从蒙太奇内"招架支援弹刀瞬间"通知时刻作为起播点正常播放（找不到通知则从 0 秒播放）
 	UAnimMontage* LightMontage = ParryMontage.LoadSynchronous();
 	ActiveParryMontage = LightMontage;
 	ActiveWaitMontage = nullptr; // PlayMontageAt 的 bStopAllMontages=true 会把等待姿势蒙太奇停掉
 
 	float MomentTime = FindMontageNotifyTime(LightMontage, ParryMomentNotifyName);
-	bool bHasMomentNotify = MomentTime >= 0.0f;
-	if (!bHasMomentNotify)
+	if (MomentTime < 0.0f)
 	{
 		UE_LOG(LogZCCombat, Warning,
 			TEXT("[换人弹刀] GA_Parry_L 在 %s 中找不到通知「%s」，回退从 0 秒开始播放"),
@@ -95,10 +84,7 @@ void UGA_Parry_L::OnParrySuccess(AActor* Attacker)
 	{
 		const float Rate = FMath::Max(PlayRate, 0.05f);
 		ParrySequenceWorldStartTime = World->GetTimeSeconds() - MomentTime / Rate;
-		ParryMomentWorldTime = World->GetTimeSeconds();
 	}
-	// 开始即处于瞬间（从通知时刻起播）→ 相机切瞬间视角并开始规律震动
-	bParryMomentTriggered = true;
 
 	float Remaining = FMath::Max(FallbackDuration, 0.1f);
 	if (LightMontage)
@@ -108,7 +94,7 @@ void UGA_Parry_L::OnParrySuccess(AActor* Attacker)
 	SetEndTimer(Remaining);
 
 	UE_LOG(LogZCCombat, Log,
-		TEXT("[换人弹刀] GA_Parry_L 弹刀成功：%s 从 %s 的通知「%s」时刻 %.2fs 开始播放（轻击无击退，剩余 %.2fs；追击窗口不变）"),
+		TEXT("[换人弹刀] GA_Parry_L 弹刀成功（OnParrySuccess 判定到达）：%s 从 %s 的起播点（通知「%s」时刻 %.2fs）开始播放（轻击无击退，剩余 %.2fs；追击窗口不变；相机开始过渡到瞬间视角）"),
 		*Avatar->GetName(), LightMontage ? *LightMontage->GetName() : TEXT("无"),
 		*ParryMomentNotifyName.ToString(), MomentTime, Remaining);
 }
@@ -120,9 +106,9 @@ void UGA_Parry_L::HandleWaitTimeout()
 		return;
 	}
 
-	// 等待超时（敌人前摇被取消 / 判定未到达）：不触发瞬间通知置位，从 0 正常播放 AMT_Parry_L
+	// 等待超时（敌人前摇被取消 / 判定未到达）：不置位弹刀成功、不触发瞬间视角/震动，从 0 正常播放 AMT_Parry_L
 	UE_LOG(LogZCCombat, Warning,
-		TEXT("[换人弹刀] GA_Parry_L 等待敌人轻攻击判定超时（%.2fs）：从 0 正常播放 AMT_Parry_L"),
+		TEXT("[换人弹刀] GA_Parry_L 等待敌人轻攻击判定超时（%.2fs）：不触发瞬间视角，从 0 正常播放 AMT_Parry_L"),
 		LightWaitTimeout);
 
 	UAnimMontage* LightMontage = ParryMontage.LoadSynchronous();
@@ -140,36 +126,4 @@ void UGA_Parry_L::HandleWaitTimeout()
 	}
 	PlayMontageAt(LightMontage, 0.0f, /*bPauseAtStart=*/false, BlendInTime);
 	SetEndTimer(Duration);
-}
-
-void UGA_Parry_L::HandlePlayMontageNotifyBegin(FName NotifyName, const FBranchingPointNotifyPayload& BranchingPointPayload)
-{
-	// PlayMontageNotify 的委托可能传出自定义名或通用事件名 "PlayMontageNotify"，两者都接受
-	if (!IsActive() || (NotifyName != ParryMomentNotifyName && NotifyName != FName(TEXT("PlayMontageNotify"))))
-	{
-		return;
-	}
-	if (!bParryMomentTriggered)
-	{
-		bParryMomentTriggered = true;
-		ParryMomentWorldTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
-		UE_LOG(LogZCCombat, Log, TEXT("[换人弹刀] GA_Parry_L 触发动画通知「%s」→ 弹刀瞬间（相机切瞬间视角）"),
-			*NotifyName.ToString());
-	}
-}
-
-void UGA_Parry_L::EndAbility(
-	const FGameplayAbilitySpecHandle Handle,
-	const FGameplayAbilityActorInfo* ActorInfo,
-	const FGameplayAbilityActivationInfo ActivationInfo,
-	bool bReplicateEndAbility,
-	bool bWasCancelled)
-{
-	if (UAnimInstance* AnimInstance = GetOwnerAnimInstance())
-	{
-		AnimInstance->OnPlayMontageNotifyBegin.RemoveDynamic(this, &UGA_Parry_L::HandlePlayMontageNotifyBegin);
-	}
-	bNotifyBound = false;
-
-	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }

@@ -78,8 +78,11 @@ public:
 	 */
 	static float ComputeMontageRootMotionDistance(const UAnimMontage* Montage);
 
-	/** 本次弹刀是否已触发"招架支援弹刀瞬间"（轻击弹刀通知；相机据此切到瞬间视角并开始震动） */
-	bool HasParryMomentTriggered() const { return bParryMomentTriggered; }
+	/**
+	 * 敌人攻击判定是否已到达并弹刀成功（仅由 OnParrySuccess 回调置位）。
+	 * 轻击弹刀相机据此在"判定到达"这一刻开始过渡到瞬间视角并震动（不由动画通知驱动）。
+	 */
+	bool HasParrySucceeded() const { return bParrySucceeded; }
 
 	/** 在蒙太奇通知列表中查找指定名称通知的触发时刻（秒，蒙太奇时间）；找不到返回 -1 */
 	static float FindMontageNotifyTime(const UAnimMontage* Montage, FName NotifyName);
@@ -227,14 +230,8 @@ protected:
 	/** 重击弹刀等待敌人攻击判定到达的超时计时 */
 	FTimerHandle ParryWaitTimerHandle;
 
-	/** 本次是否已弹刀成功（OnParrySuccess 已触发；防止重复进入定格/击退） */
+	/** 本次是否已弹刀成功（敌人攻击判定到达 → OnParrySuccess；防止重复进入定格/击退/瞬间镜头） */
 	bool bParrySucceeded = false;
-
-	/** 本次是否已触发"招架支援弹刀瞬间"（相机读取） */
-	bool bParryMomentTriggered = false;
-
-	/** "招架支援弹刀瞬间"触发时刻（世界时间秒） */
-	float ParryMomentWorldTime = 0.0f;
 
 	/** 弹刀表现序列（BeginParrySequence）开始的世界时间（秒；蒙太奇位置读不到时的兜底估算用） */
 	float ParrySequenceWorldStartTime = 0.0f;

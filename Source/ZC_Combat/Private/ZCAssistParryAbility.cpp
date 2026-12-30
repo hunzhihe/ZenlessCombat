@@ -189,8 +189,6 @@ void UZCAssistParryAbility::ActivateAbility(
 	ASC->CancelAbilitiesByTag(ZCGameplayTags::Ability_Dodge);
 
 	bParrySucceeded = false;
-	bParryMomentTriggered = false;
-	ParryMomentWorldTime = 0.0f;
 	ActiveParryMontage = nullptr;
 	ActiveWaitMontage = nullptr;
 
