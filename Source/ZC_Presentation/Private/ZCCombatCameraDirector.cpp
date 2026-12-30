@@ -402,6 +402,7 @@ void AZCCombatCameraDirector::ResetLightParryCameraState()
 	LightParryMomentBlendStartRotation = FRotator::ZeroRotator;
 	LightParryMomentBlendStartTime = 0.0f;
 	LightParryKnockbackPushAlpha = 0.0f;
+	bLightParryKnockbackShakePending = false;
 	LightParryActor = nullptr;
 }
 
@@ -547,7 +548,8 @@ bool AZCCombatCameraDirector::UpdateLightParryCamera(
 
 	// 重击弹刀：定格/击退期间（State.AssistParryKnockback）相机向角色支点逐渐缩进，
 	// 进度单调保留（击退结束后保持缩进位置，不回弹跳变）
-	if (bHeavyParry && ActiveParry->IsParryKnockbackActive())
+	const bool bKnockbackActive = bHeavyParry && ActiveParry->IsParryKnockbackActive();
+	if (bKnockbackActive)
 	{
 		const float KnockbackProgress = FMath::Clamp(ActiveParry->GetParryKnockbackProgress(), 0.0f, 1.0f);
 		const float KnockbackAlpha = ZCCameraMath::ComputeSwitchBlendAlpha(KnockbackProgress, 1.0f);
@@ -595,9 +597,24 @@ bool AZCCombatCameraDirector::UpdateLightParryCamera(
 				TEXT("[弹刀镜头] %s 敌人判定到达（OnParrySuccess）→ %.2fs 自然过渡到%s瞬间视角并开始规律震动（当前蒙太奇位置 %.2fs / 攻击序列结束 %.2fs，初始振幅 %.1fcm / %.1f° @ %.0fHz%s）"),
 				ParryKindLabel, Config.ToMomentViewBlendDuration, bLeft ? TEXT("左") : TEXT("右"), MontagePosition, AttackEndTime,
 				Config.ShakeLocationAmplitude, Config.ShakeRotationAmplitude, Config.ShakeFrequency,
-				bHeavyParry ? TEXT("；击退期间相机逐渐向角色缩进") : TEXT(""));
+				bHeavyParry ? TEXT("；重击弹刀击退期间相机逐渐向角色缩进且不震动，击退结束后再开始震动") : TEXT(""));
 		}
 		LightParryCameraPhase = EZCLightParryCameraPhase::MomentShaking;
+
+		// 重击弹刀：击退/定格期间不震动；击退结束时重置震动计时基准（从 0 振幅开始，避免震动值突跳）
+		if (bKnockbackActive)
+		{
+			bLightParryKnockbackShakePending = true;
+		}
+		else if (bLightParryKnockbackShakePending)
+		{
+			bLightParryKnockbackShakePending = false;
+			LightParryMomentStartWorldTime = Now;
+			LightParryMomentStartMontagePosition = MontagePosition;
+			UE_LOG(LogZCPresentation, Log,
+				TEXT("[弹刀镜头] %s 击退结束 → 恢复震动（从 0 振幅开始衰减，当前蒙太奇位置 %.2fs / 攻击序列结束 %.2fs）"),
+				ParryKindLabel, MontagePosition, AttackEndTime);
+		}
 
 		float ShakeProgress = 0.0f;
 		if (ActiveMontage && AttackEndTime > KINDA_SMALL_NUMBER)
@@ -605,8 +622,10 @@ bool AZCCombatCameraDirector::UpdateLightParryCamera(
 			const float ShakeSpan = FMath::Max(AttackEndTime - LightParryMomentStartMontagePosition, KINDA_SMALL_NUMBER);
 			ShakeProgress = FMath::Clamp((MontagePosition - LightParryMomentStartMontagePosition) / ShakeSpan, 0.0f, 1.0f);
 		}
-		const float ShakeFactor = ZCCameraMath::ComputeLightParryMomentShakeFactor(
-			Now - LightParryMomentStartWorldTime, Config.ShakeFrequency, ShakeProgress);
+		const float ShakeFactor = bKnockbackActive
+			? 0.0f
+			: ZCCameraMath::ComputeLightParryMomentShakeFactor(
+				Now - LightParryMomentStartWorldTime, Config.ShakeFrequency, ShakeProgress);
 		const FVector CameraRight = FRotationMatrix(MomentBaseRotation).GetScaledAxis(EAxis::Y);
 		const FVector ShakeLocation = MomentBaseLocation + CameraRight * (ShakeFactor * Config.ShakeLocationAmplitude);
 		const FRotator ShakeRotation = MomentBaseRotation + FRotator(
