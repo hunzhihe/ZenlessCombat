@@ -484,6 +484,7 @@ bool FZCCameraLightParryDefaultsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("切换瞬间视角自然过渡 0.12s"), FMath::IsNearlyEqual(Config.ToMomentViewBlendDuration, 0.12f, 0.0001f));
 	TestTrue(TEXT("等待期间缩进总距离 50cm"), FMath::IsNearlyEqual(Config.WaitPushInDistance, 50.0f, 0.01f));
 	TestTrue(TEXT("重击弹刀击退期间相机向角色缩进 30cm"), FMath::IsNearlyEqual(Config.HeavyKnockbackPushInDistance, 30.0f, 0.01f));
+	TestTrue(TEXT("重击弹刀瞬间震动（击退之前）0.12s"), FMath::IsNearlyEqual(Config.HeavyImpactShakeDuration, 0.12f, 0.0001f));
 	TestTrue(TEXT("等待期间缩进时长 0.4s（对齐敌人 0.4s 前摇）"), FMath::IsNearlyEqual(Config.WaitPushInDuration, 0.4f, 0.0001f));
 	TestTrue(TEXT("震动初始位置振幅 > 0"), Config.ShakeLocationAmplitude > 0.0f);
 	TestTrue(TEXT("震动初始旋转振幅 > 0"), Config.ShakeRotationAmplitude > 0.0f);
@@ -517,6 +518,8 @@ bool FZCCameraLightParryDefaultsTest::RunTest(const FString& Parameters)
 		FMath::IsNearlyEqual(DataConfig.WaitPushInDistance, 50.0f, 0.01f) && FMath::IsNearlyEqual(DataConfig.WaitPushInDuration, 0.4f, 0.0001f));
 	TestTrue(TEXT("数据资产 CDO：重击弹刀击退缩进 30cm"),
 		FMath::IsNearlyEqual(DataConfig.HeavyKnockbackPushInDistance, 30.0f, 0.01f));
+	TestTrue(TEXT("数据资产 CDO：重击弹刀瞬间震动 0.12s"),
+		FMath::IsNearlyEqual(DataConfig.HeavyImpactShakeDuration, 0.12f, 0.0001f));
 	TestTrue(TEXT("数据资产 CDO：主机位环绕 600cm 与导演一致"),
 		FMath::IsNearlyEqual(DataCDO->FollowConfig.OrbitDistance, DirectorCDO->FollowConfig.OrbitDistance, 0.01f));
 	TestTrue(TEXT("数据资产 CDO：换人过渡时长与导演一致"),

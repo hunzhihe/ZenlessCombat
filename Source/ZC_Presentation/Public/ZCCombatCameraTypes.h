@@ -236,6 +236,13 @@ struct ZC_PRESENTATION_API FZCLightParryCameraConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "重击弹刀", meta = (ClampMin = "0.0"))
 	float HeavyKnockbackPushInDistance = 30.0f;
 
+	/**
+	 * 重击弹刀瞬间震动时长（秒）：从敌人判定到达（OnParrySuccess）起算、位于击退之前；
+	 * 震动幅度在该时长内由大衰减到 0（规律正弦 × (1−进度)），之后击退期间及击退恢复播放后均不震动。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "重击弹刀", meta = (ClampMin = "0.0"))
+	float HeavyImpactShakeDuration = 0.12f;
+
 	// ---------------- 等待弹刀瞬间：开始视角缩进 ----------------
 	/** 等待期间从开始视角沿指向角色支点方向缩进的总距离（cm，默认 50） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "等待缩进", meta = (ClampMin = "0.0"))

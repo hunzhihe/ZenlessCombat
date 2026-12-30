@@ -217,9 +217,6 @@ protected:
 	/** 重击弹刀：击退阶段向角色缩进的单调进度（0→1，击退结束后保持，避免回弹跳变） */
 	float LightParryKnockbackPushAlpha = 0.0f;
 
-	/** 重击弹刀：击退期间抑制震动，击退结束后才从 0 振幅重新开始震动（待重置震动计时基准） */
-	bool bLightParryKnockbackShakePending = false;
-
 	/** 敌人焦点刷新计时 */
 	float EnemyRefreshTimer = 0.0f;
 
