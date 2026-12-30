@@ -130,10 +130,10 @@ struct ZC_COMBAT_API FZCAssistParryConfig
 
 	/**
 	 * 招架判定窗口（秒，从 GA 起手开始计）：窗口内被敌人命中即弹刀成功。
-	 * 默认 1.2s：覆盖敌人完整 0.4s 前摇（前摇刚开始就按换人，0.4s 后敌人出手时仍在窗口内）+ 余量
+	 * 默认 0.6s：覆盖敌人完整 0.4s 前摇（前摇刚开始就按换人，0.4s 后敌人出手时仍在窗口内）+ 0.2s 余量
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "时序", meta = (ClampMin = "0.05"))
-	float ParryWindow = 1.2f;
+	float ParryWindow = 0.6f;
 
 	/** 弹刀蒙太奇播放倍率 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "参数", meta = (ClampMin = "0.05", ClampMax = "4.0"))

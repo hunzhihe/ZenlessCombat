@@ -483,7 +483,7 @@ bool FZCCameraLightParryDefaultsTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("切换开始视角自然过渡 0.15s"), FMath::IsNearlyEqual(Config.ToStartViewBlendDuration, 0.15f, 0.0001f));
 	TestTrue(TEXT("切换瞬间视角自然过渡 0.12s"), FMath::IsNearlyEqual(Config.ToMomentViewBlendDuration, 0.12f, 0.0001f));
 	TestTrue(TEXT("等待期间缩进总距离 50cm"), FMath::IsNearlyEqual(Config.WaitPushInDistance, 50.0f, 0.01f));
-	TestTrue(TEXT("等待期间缩进时长 1.0s"), FMath::IsNearlyEqual(Config.WaitPushInDuration, 1.0f, 0.0001f));
+	TestTrue(TEXT("等待期间缩进时长 0.4s（对齐敌人 0.4s 前摇）"), FMath::IsNearlyEqual(Config.WaitPushInDuration, 0.4f, 0.0001f));
 	TestTrue(TEXT("震动初始位置振幅 > 0"), Config.ShakeLocationAmplitude > 0.0f);
 	TestTrue(TEXT("震动初始旋转振幅 > 0"), Config.ShakeRotationAmplitude > 0.0f);
 	TestTrue(TEXT("震动频率 > 0"), Config.ShakeFrequency > 0.0f);
@@ -512,8 +512,8 @@ bool FZCCameraLightParryDefaultsTest::RunTest(const FString& Parameters)
 
 	// 数据资产 CDO 默认值（只保留时序参数）
 	const FZCLightParryCameraConfig& DataConfig = DataCDO->LightParryCamera;
-	TestTrue(TEXT("数据资产 CDO：等待缩进 50cm / 1.0s"),
-		FMath::IsNearlyEqual(DataConfig.WaitPushInDistance, 50.0f, 0.01f) && FMath::IsNearlyEqual(DataConfig.WaitPushInDuration, 1.0f, 0.0001f));
+	TestTrue(TEXT("数据资产 CDO：等待缩进 50cm / 0.4s"),
+		FMath::IsNearlyEqual(DataConfig.WaitPushInDistance, 50.0f, 0.01f) && FMath::IsNearlyEqual(DataConfig.WaitPushInDuration, 0.4f, 0.0001f));
 	TestTrue(TEXT("数据资产 CDO：主机位环绕 600cm 与导演一致"),
 		FMath::IsNearlyEqual(DataCDO->FollowConfig.OrbitDistance, DirectorCDO->FollowConfig.OrbitDistance, 0.01f));
 	TestTrue(TEXT("数据资产 CDO：换人过渡时长与导演一致"),

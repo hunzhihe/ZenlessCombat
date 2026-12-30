@@ -24,7 +24,7 @@ struct FZCAssistParryConfig;
  *     故意不含 Ability.Parry —— 弹刀成功时 NotifyAttackParried 的 CancelAbilitiesByTag(Ability.Parry) 不会打断弹刀动作本身）
  *   - ActivationOwnedTags：State.Attacking + State.AssistParrying（动作锁定：动画实例忽略移动转向/TurnBack）
  *   - 起手：Commit → 取消残留攻击/招架/闪避 → 绑定 CombatComponent::OnParrySuccess → 挂 loose
- *     State.Parrying + State.AssistParry 开启 ParryWindow（默认 1.2s，覆盖敌人 0.4s 前摇）→ BeginParrySequence()（子类表现序列）
+ *     State.Parrying + State.AssistParry 开启 ParryWindow（默认 0.6s，覆盖敌人 0.4s 前摇）→ BeginParrySequence()（子类表现序列）
  *   - 窗口内被敌人命中：伤害层归类为招架 → NotifyAttackParried 清窗口、硬直敌人、开支援追击窗口；
  *     本 GA 收到 OnParrySuccess → OnParrySuccess(Attacker) 虚函数（重击弹刀在这里启动定格/击退；轻击无需额外动作）
  *   - 受击/闪避/连携/支援突击/终结技/再次换人等取消 GA：EndAbility 清理计时/委托/标签并停掉蒙太奇

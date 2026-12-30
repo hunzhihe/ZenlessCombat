@@ -2620,3 +2620,9 @@ ZenlessCombat 采用 GAS + 自研战斗框架的架构。
 
 
 
+
+
+**攻击前摇回退 0.4s 后的判定同步（2026-12-30 晚）：**
+
+- `FZCAssistParryConfig::ParryWindow` 1.2s → **0.6s**（覆盖完整 0.4s 前摇 + 0.2s 余量）；`UZCTeamSubsystem::AssistParryWindow` 1.2s → **0.6s**；相关注释与测试断言同步。
+- 轻击弹刀相机 `FZCLightParryCameraConfig::WaitPushInDuration` 1.0s → **0.4s**（与 0.4s 前摇对齐：判定到达时 50cm 缩进恰好完成）；`DA_Camera` 重建；全量测试 65/65。

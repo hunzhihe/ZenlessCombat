@@ -233,9 +233,9 @@ struct ZC_PRESENTATION_API FZCLightParryCameraConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "等待缩进", meta = (ClampMin = "0.0"))
 	float WaitPushInDistance = 50.0f;
 
-	/** 完成上述缩进所需时长（秒；smootherstep 缓动，超过该时长保持最大缩进量） */
+	/** 完成上述缩进所需时长（秒；smootherstep 缓动，超过该时长保持最大缩进量；默认 0.4s 对齐敌人 0.4s 前摇，判定到达时恰好缩进到位） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "等待缩进", meta = (ClampMin = "0.0"))
-	float WaitPushInDuration = 1.0f;
+	float WaitPushInDuration = 0.4f;
 
 	// ---------------- 瞬间视角：规律震动（幅度由大到小，到攻击序列结束停止） ----------------
 	/** 震动初始位置振幅（cm，沿相机右方向；随攻击序列进度线性衰减到 0） */
