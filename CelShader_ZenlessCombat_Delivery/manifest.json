@@ -1,0 +1,2343 @@
+{
+ "schemaVersion": 1,
+ "generatedFor": "ZenlessCombat (UE 5.8, C++ multi-module)",
+ "paths": {
+  "materialDir": "/Game/zzz/Rendering/CelShader",
+  "materialName": "M_CelShader_Character",
+  "instanceDir": "/Game/zzz/Rendering/CelShader/MI",
+  "textureDir": "/Game/zzz/Rendering/CelShader/Textures",
+  "mesh": "/Game/zzz/Character/Ellen/Model/SK_Ellen/SkeletalMeshes/SK_Ellen",
+  "legacyMIPrefix": "/Game/zzz/Character/Ellen/Model/SK_Ellen/Materials/"
+ },
+ "resources": [
+  {
+   "file": "T_Hair_01_M.png",
+   "importAs": "T_Hair_01_M",
+   "kind": "mask",
+   "srgb": false,
+   "compression": "Masks"
+  },
+  {
+   "file": "T_Mermaid_FaceShadow_M.png",
+   "importAs": "T_Mermaid_FaceShadow_M",
+   "kind": "mask",
+   "srgb": false,
+   "compression": "Masks",
+   "address": "Clamp"
+  },
+  {
+   "file": "circle_dot_noise.png",
+   "importAs": "T_CircleDotNoise",
+   "kind": "mask",
+   "srgb": false,
+   "compression": "Masks"
+  },
+  {
+   "file": "HDRI_WhiteCubemap.hdr",
+   "importAs": "T_HDRI_WhiteCubemap",
+   "kind": "cube",
+   "srgb": false
+  },
+  {
+   "file": "T_CelMaskWhite.png",
+   "importAs": "T_CelMaskWhite",
+   "kind": "mask",
+   "srgb": false,
+   "compression": "Masks"
+  },
+  {
+   "file": "T_CelCurveRamp.png",
+   "importAs": "T_CelCurveRamp",
+   "kind": "mask",
+   "srgb": false,
+   "compression": "Default",
+   "address": "Clamp",
+   "mips": "NoMipmaps"
+  },
+  {
+   "file": "T_Mermaid_Body_M.png",
+   "importAs": "T_Mermaid_Body_M",
+   "kind": "mask",
+   "srgb": false,
+   "compression": "Masks"
+  },
+  {
+   "file": "T_MetallicMatcap_M.png",
+   "importAs": "T_MetallicMatcap_M",
+   "kind": "mask",
+   "srgb": false,
+   "compression": "Masks"
+  }
+ ],
+ "existingTextureFixes": [
+  {
+   "asset": "/Game/zzz/Character/Ellen/Model/SK_Ellen/Textures/Ellen_Body_Map1_D",
+   "srgb": true,
+   "compression": "Default"
+  },
+  {
+   "asset": "/Game/zzz/Character/Ellen/Model/SK_Ellen/Textures/Ellen_Body_Map2_D",
+   "srgb": true,
+   "compression": "Default"
+  },
+  {
+   "asset": "/Game/zzz/Character/Ellen/Model/SK_Ellen/Textures/Ellen_Face_D",
+   "srgb": true,
+   "compression": "Default"
+  },
+  {
+   "asset": "/Game/zzz/Character/Ellen/Model/SK_Ellen/Textures/Ellen_Weapon_D",
+   "srgb": true,
+   "compression": "Default"
+  },
+  {
+   "asset": "/Game/zzz/Character/Ellen/Model/SK_Ellen/Textures/Ellen_Body_Map2_N",
+   "srgb": false,
+   "compression": "Normalmap"
+  },
+  {
+   "asset": "/Game/zzz/Character/Ellen/Model/SK_Ellen/Textures/Ellen_Weapon_N",
+   "srgb": false,
+   "compression": "Normalmap"
+  }
+ ],
+ "parameters": {
+  "vectors": [
+   {
+    "name": "Light Color",
+    "default": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   {
+    "name": "Shadow Color",
+    "default": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   {
+    "name": "Emissive Color",
+    "default": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   {
+    "name": "Rimlight Color",
+    "default": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   {
+    "name": "Inline Color",
+    "default": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   {
+    "name": "Specular Color",
+    "default": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   {
+    "name": "Hair Specular Color",
+    "default": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   {
+    "name": "HitFlashColor",
+    "default": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   {
+    "name": "Cel_SunVector",
+    "default": [
+     0.4,
+     0.2,
+     -1.0,
+     0
+    ]
+   },
+   {
+    "name": "Cel_MoonVector",
+    "default": [
+     0,
+     0,
+     -1,
+     0
+    ]
+   },
+   {
+    "name": "Cel_SunColor",
+    "default": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   {
+    "name": "Cel_MoonColor",
+    "default": [
+     0.6,
+     0.7,
+     1,
+     1
+    ]
+   },
+   {
+    "name": "Cel_FaceForward",
+    "default": [
+     1,
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "name": "Cel_FaceRight",
+    "default": [
+     0,
+     1,
+     0,
+     0
+    ]
+   },
+   {
+    "name": "Mask ID Light Color",
+    "default": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   {
+    "name": "Mask ID Shadow Color",
+    "default": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   {
+    "name": "Metallic Light Color",
+    "default": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   {
+    "name": "Metallic Shadow Color",
+    "default": [
+     1,
+     1,
+     1,
+     1
+    ]
+   }
+  ],
+  "scalars": [
+   {
+    "name": "Use Face Shadow",
+    "default": 0.0
+   },
+   {
+    "name": "Use Hair Specular",
+    "default": 0.0
+   },
+   {
+    "name": "Use Normal Map",
+    "default": 0.0
+   },
+   {
+    "name": "Use Rimlight",
+    "default": 0.0
+   },
+   {
+    "name": "Use Inline",
+    "default": 0.0
+   },
+   {
+    "name": "Use Specular",
+    "default": 0.0
+   },
+   {
+    "name": "Use Cubemap",
+    "default": 0.0
+   },
+   {
+    "name": "Use Emissive",
+    "default": 0.0
+   },
+   {
+    "name": "Band Number",
+    "default": 4.0
+   },
+   {
+    "name": "Band Position",
+    "default": 0.0
+   },
+   {
+    "name": "Band Softness",
+    "default": 0.0
+   },
+   {
+    "name": "Band Falloff",
+    "default": 0.5
+   },
+   {
+    "name": "Band Contrast",
+    "default": 1.0
+   },
+   {
+    "name": "Light Global Intensity",
+    "default": 1.0
+   },
+   {
+    "name": "Shadow Global Intensity",
+    "default": 1.0
+   },
+   {
+    "name": "Emissive Intensity",
+    "default": 0.0
+   },
+   {
+    "name": "MaskAlpha",
+    "default": 1.0
+   },
+   {
+    "name": "Rimlight Position",
+    "default": 0.6
+   },
+   {
+    "name": "Rimlight Falloff",
+    "default": 0.05
+   },
+   {
+    "name": "Rimlight Contrast",
+    "default": 1.0
+   },
+   {
+    "name": "Rimlight Intensity",
+    "default": 0.0
+   },
+   {
+    "name": "Inline Position",
+    "default": 0.8
+   },
+   {
+    "name": "Inline Falloff",
+    "default": 0.1
+   },
+   {
+    "name": "Inline Intensity",
+    "default": 0.0
+   },
+   {
+    "name": "Specular Position",
+    "default": 0.8
+   },
+   {
+    "name": "Specular Falloff",
+    "default": 0.05
+   },
+   {
+    "name": "Specular Contrast",
+    "default": 0.0
+   },
+   {
+    "name": "Specular Intensity",
+    "default": 0.0
+   },
+   {
+    "name": "Hair X Tile",
+    "default": 1.0
+   },
+   {
+    "name": "Hair Y Tile",
+    "default": 1.0
+   },
+   {
+    "name": "Hair Distortion",
+    "default": 0.0552
+   },
+   {
+    "name": "Hair Offset",
+    "default": 0.152
+   },
+   {
+    "name": "Hair Specular Falloff",
+    "default": 1.554
+   },
+   {
+    "name": "Hair Specular Width",
+    "default": 2.611
+   },
+   {
+    "name": "Hair Specular Intensity",
+    "default": 1.0
+   },
+   {
+    "name": "Cubemap Position",
+    "default": 0.0
+   },
+   {
+    "name": "Cubemap Falloff",
+    "default": 1.0
+   },
+   {
+    "name": "Cubemap Contrast",
+    "default": 0.0
+   },
+   {
+    "name": "Cubemap Intensity",
+    "default": 0.0
+   },
+   {
+    "name": "Face Shadow Smoothness",
+    "default": 1.0
+   },
+   {
+    "name": "Face Invert",
+    "default": 0.0
+   },
+   {
+    "name": "Normal Map Intensity",
+    "default": 1.0
+   },
+   {
+    "name": "HitFlashAlpha",
+    "default": 0.0
+   },
+   {
+    "name": "DestroyAlpha",
+    "default": 0.0
+   },
+   {
+    "name": "Dissolve Edge Width",
+    "default": 0.05
+   },
+   {
+    "name": "Enable Camera Fade",
+    "default": 0.0
+   },
+   {
+    "name": "Camera Fade Near",
+    "default": 40.0
+   },
+   {
+    "name": "Camera Fade Far",
+    "default": 80.0
+   },
+   {
+    "name": "Cel_SunIntensity",
+    "default": 1.0
+   },
+   {
+    "name": "Cel_MoonIntensity",
+    "default": 0.0
+   },
+   {
+    "name": "Use Mask Specular",
+    "default": 1.0
+   },
+   {
+    "name": "Use Mask Shadow",
+    "default": 0.0
+   },
+   {
+    "name": "Use Mask ID",
+    "default": 0.0
+   },
+   {
+    "name": "Use Curve Band",
+    "default": 0.0
+   },
+   {
+    "name": "Band Offset Curves",
+    "default": 0.0
+   },
+   {
+    "name": "Smooth Shadow Transition",
+    "default": 0.0
+   },
+   {
+    "name": "ID Map Intensity",
+    "default": 1.0
+   },
+   {
+    "name": "ColorRamp Day ID1",
+    "default": 0.0
+   },
+   {
+    "name": "ColorRamp Day ID2",
+    "default": 1.0
+   },
+   {
+    "name": "ColorRamp Day ID3",
+    "default": 2.0
+   },
+   {
+    "name": "ColorRamp Day ID4",
+    "default": 3.0
+   },
+   {
+    "name": "ColorRamp Day ID5",
+    "default": 4.0
+   },
+   {
+    "name": "Value to Mask ID 1",
+    "default": 0.0
+   },
+   {
+    "name": "Value to Mask ID 2",
+    "default": 1.0
+   },
+   {
+    "name": "Value to Mask ID 3",
+    "default": 0.5
+   },
+   {
+    "name": "Value to Mask ID 4",
+    "default": 0.3
+   },
+   {
+    "name": "Value to Mask ID 5",
+    "default": 0.7
+   },
+   {
+    "name": "Shadow Opacity",
+    "default": 1.0
+   },
+   {
+    "name": "Shadow Map Intensity",
+    "default": 1.0
+   },
+   {
+    "name": "Use Metallic",
+    "default": 0.0
+   },
+   {
+    "name": "Use Metallic Map as Metallic Mask",
+    "default": 1.0
+   },
+   {
+    "name": "Metallic Map Intensity",
+    "default": 1.0
+   },
+   {
+    "name": "Matcap Position",
+    "default": 0.0
+   },
+   {
+    "name": "Matcap Falloff",
+    "default": 1.0
+   },
+   {
+    "name": "Matcap Contrast",
+    "default": 0.0
+   },
+   {
+    "name": "Matcap Intensity",
+    "default": 1.0
+   },
+   {
+    "name": "Matcap Opacity",
+    "default": 0.5
+   }
+  ]
+ },
+ "textureSamples": [
+  {
+   "key": "BaseColor",
+   "param": "T_BaseColor",
+   "class": "2d",
+   "uv": {
+    "geom": "TEXCOORD0"
+   }
+  },
+  {
+   "key": "NormalMap",
+   "param": "T_NormalMap",
+   "class": "2d",
+   "uv": {
+    "geom": "TEXCOORD0"
+   }
+  },
+  {
+   "key": "FaceShadow",
+   "param": "T_FaceShadow",
+   "class": "2d",
+   "uv": {
+    "append": [
+     {
+      "node": "Cel_FaceAngle"
+     },
+     {
+      "constant": 0.5
+     }
+    ]
+   }
+  },
+  {
+   "key": "HairSpec",
+   "param": "T_HairSpec",
+   "class": "2d",
+   "uv": {
+    "node": "Cel_ScaledUV"
+   }
+  },
+  {
+   "key": "Cubemap",
+   "param": "T_Cubemap",
+   "class": "cube",
+   "uv": {
+    "geom": "REFLECTION_WS"
+   }
+  },
+  {
+   "key": "DissolveNoise",
+   "param": "T_DissolveNoise",
+   "class": "2d",
+   "uv": {
+    "geom": "TEXCOORD0"
+   }
+  },
+  {
+   "key": "Mask",
+   "param": "T_Mask",
+   "class": "2d",
+   "uv": {
+    "geom": "TEXCOORD0"
+   },
+   "default": "/Game/zzz/Rendering/CelShader/Textures/T_CelMaskWhite"
+  },
+  {
+   "key": "Curve1L",
+   "param": "T_CurveRamp",
+   "class": "2d",
+   "uv": {
+    "node": "Cel_CurveUV1L"
+   },
+   "default": "/Game/zzz/Rendering/CelShader/Textures/T_CelCurveRamp"
+  },
+  {
+   "key": "Curve1R",
+   "param": "T_CurveRamp",
+   "class": "2d",
+   "uv": {
+    "node": "Cel_CurveUV1R"
+   },
+   "default": "/Game/zzz/Rendering/CelShader/Textures/T_CelCurveRamp"
+  },
+  {
+   "key": "Curve2L",
+   "param": "T_CurveRamp",
+   "class": "2d",
+   "uv": {
+    "node": "Cel_CurveUV2L"
+   },
+   "default": "/Game/zzz/Rendering/CelShader/Textures/T_CelCurveRamp"
+  },
+  {
+   "key": "Curve2R",
+   "param": "T_CurveRamp",
+   "class": "2d",
+   "uv": {
+    "node": "Cel_CurveUV2R"
+   },
+   "default": "/Game/zzz/Rendering/CelShader/Textures/T_CelCurveRamp"
+  },
+  {
+   "key": "Curve3L",
+   "param": "T_CurveRamp",
+   "class": "2d",
+   "uv": {
+    "node": "Cel_CurveUV3L"
+   },
+   "default": "/Game/zzz/Rendering/CelShader/Textures/T_CelCurveRamp"
+  },
+  {
+   "key": "Curve3R",
+   "param": "T_CurveRamp",
+   "class": "2d",
+   "uv": {
+    "node": "Cel_CurveUV3R"
+   },
+   "default": "/Game/zzz/Rendering/CelShader/Textures/T_CelCurveRamp"
+  },
+  {
+   "key": "Curve4L",
+   "param": "T_CurveRamp",
+   "class": "2d",
+   "uv": {
+    "node": "Cel_CurveUV4L"
+   },
+   "default": "/Game/zzz/Rendering/CelShader/Textures/T_CelCurveRamp"
+  },
+  {
+   "key": "Curve4R",
+   "param": "T_CurveRamp",
+   "class": "2d",
+   "uv": {
+    "node": "Cel_CurveUV4R"
+   },
+   "default": "/Game/zzz/Rendering/CelShader/Textures/T_CelCurveRamp"
+  },
+  {
+   "key": "Curve5L",
+   "param": "T_CurveRamp",
+   "class": "2d",
+   "uv": {
+    "node": "Cel_CurveUV5L"
+   },
+   "default": "/Game/zzz/Rendering/CelShader/Textures/T_CelCurveRamp"
+  },
+  {
+   "key": "Curve5R",
+   "param": "T_CurveRamp",
+   "class": "2d",
+   "uv": {
+    "node": "Cel_CurveUV5R"
+   },
+   "default": "/Game/zzz/Rendering/CelShader/Textures/T_CelCurveRamp"
+  },
+  {
+   "key": "Matcap",
+   "param": "T_Matcap",
+   "class": "2d",
+   "uv": {
+    "node": "Cel_MatcapUV"
+   },
+   "default": "/Game/zzz/Rendering/CelShader/Textures/T_MetallicMatcap_M"
+  }
+ ],
+ "nodes": [
+  {
+   "name": "Cel_ScaledUV",
+   "output": "float2",
+   "inputs": [
+    {
+     "pin": "UV",
+     "from": {
+      "geom": "TEXCOORD0"
+     }
+    },
+    {
+     "pin": "TileX",
+     "from": {
+      "scalar": "Hair X Tile"
+     }
+    },
+    {
+     "pin": "TileY",
+     "from": {
+      "scalar": "Hair Y Tile"
+     }
+    }
+   ],
+   "code": "return UV * float2(TileX, TileY);"
+  },
+  {
+   "name": "Cel_LightDir",
+   "output": "float3",
+   "inputs": [
+    {
+     "pin": "SunVec",
+     "from": {
+      "vector": "Cel_SunVector"
+     }
+    },
+    {
+     "pin": "MoonVec",
+     "from": {
+      "vector": "Cel_MoonVector"
+     }
+    },
+    {
+     "pin": "SunInt",
+     "from": {
+      "scalar": "Cel_SunIntensity"
+     }
+    },
+    {
+     "pin": "MoonInt",
+     "from": {
+      "scalar": "Cel_MoonIntensity"
+     }
+    }
+   ],
+   "code": "float3 Ls = normalize(-SunVec + float3(1e-5, 1e-5, 1e-5));\nfloat3 Lm = normalize(-MoonVec + float3(1e-5, 1e-5, 1e-5));\nreturn (SunInt >= MoonInt) ? Ls : Lm;"
+  },
+  {
+   "name": "Cel_LightTint",
+   "output": "float3",
+   "inputs": [
+    {
+     "pin": "SunColor",
+     "from": {
+      "vector": "Cel_SunColor"
+     }
+    },
+    {
+     "pin": "SunInt",
+     "from": {
+      "scalar": "Cel_SunIntensity"
+     }
+    },
+    {
+     "pin": "MoonColor",
+     "from": {
+      "vector": "Cel_MoonColor"
+     }
+    },
+    {
+     "pin": "MoonInt",
+     "from": {
+      "scalar": "Cel_MoonIntensity"
+     }
+    }
+   ],
+   "code": "float3 cs = max(SunColor, 0.0) * max(SunInt, 0.0);\nfloat3 cm = max(MoonColor, 0.0) * max(MoonInt, 0.0);\nreturn (SunInt >= MoonInt) ? cs : cm;"
+  },
+  {
+   "name": "Cel_Band",
+   "output": "float1",
+   "inputs": [
+    {
+     "pin": "N",
+     "from": {
+      "geom": "N_GEOM"
+     }
+    },
+    {
+     "pin": "L",
+     "from": {
+      "node": "Cel_LightDir"
+     }
+    },
+    {
+     "pin": "BandNumber",
+     "from": {
+      "scalar": "Band Number"
+     }
+    },
+    {
+     "pin": "BandPosition",
+     "from": {
+      "scalar": "Band Position"
+     }
+    },
+    {
+     "pin": "BandSoftness",
+     "from": {
+      "scalar": "Band Softness"
+     }
+    },
+    {
+     "pin": "BandFalloff",
+     "from": {
+      "scalar": "Band Falloff"
+     }
+    },
+    {
+     "pin": "BandContrast",
+     "from": {
+      "scalar": "Band Contrast"
+     }
+    },
+    {
+     "pin": "LightGlobal",
+     "from": {
+      "scalar": "Light Global Intensity"
+     }
+    }
+   ],
+   "code": "float ndl = saturate(dot(normalize(N), normalize(L)) * LightGlobal);\nfloat nb = max(BandNumber, 1.0);\nfloat x = ndl * nb + BandPosition;\nfloat q = floor(x);\nfloat f = frac(x);\nfloat soft = max(saturate(BandSoftness + BandFalloff * 0.5), 0.001);\nfloat aa = smoothstep(0.5 - soft, 0.5 + soft, f);\nfloat t = (q + aa) / nb;\nt = saturate((t - 0.5) * BandContrast + 0.5);\nreturn saturate(t);"
+  },
+  {
+   "name": "Cel_FaceAngle",
+   "output": "float1",
+   "inputs": [
+    {
+     "pin": "L",
+     "from": {
+      "node": "Cel_LightDir"
+     }
+    },
+    {
+     "pin": "FaceForward",
+     "from": {
+      "vector": "Cel_FaceForward"
+     }
+    },
+    {
+     "pin": "FaceRight",
+     "from": {
+      "vector": "Cel_FaceRight"
+     }
+    }
+   ],
+   "code": "float3 ln = normalize(L);\nfloat x = dot(ln, normalize(FaceRight));\nfloat y = dot(ln, normalize(FaceForward));\nfloat ang = atan2(x, y);\nreturn saturate(ang / 3.14159265 + 0.5);"
+  },
+  {
+   "name": "Cel_FaceT",
+   "output": "float1",
+   "inputs": [
+    {
+     "pin": "FaceSample",
+     "from": {
+      "tex": "FaceShadow",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "FaceSmoothness",
+     "from": {
+      "scalar": "Face Shadow Smoothness"
+     }
+    },
+    {
+     "pin": "Invert",
+     "from": {
+      "scalar": "Face Invert"
+     }
+    },
+    {
+     "pin": "BandContrast",
+     "from": {
+      "scalar": "Band Contrast"
+     }
+    }
+   ],
+   "code": "float s = FaceSample.r;\nif (Invert > 0.5) s = 1.0 - s;\nfloat e = 0.02 / max(FaceSmoothness, 0.001);\nfloat t = smoothstep(0.5 - e, 0.5 + e, s);\nt = saturate((t - 0.5) * BandContrast + 0.5);\nreturn saturate(t);"
+  },
+  {
+   "name": "Cel_SelectT",
+   "output": "float1",
+   "inputs": [
+    {
+     "pin": "TBand",
+     "from": {
+      "node": "Cel_Band"
+     }
+    },
+    {
+     "pin": "TFace",
+     "from": {
+      "node": "Cel_FaceT"
+     }
+    },
+    {
+     "pin": "UseFace",
+     "from": {
+      "scalar": "Use Face Shadow"
+     }
+    }
+   ],
+   "code": "return saturate(lerp(TBand, TFace, saturate(UseFace)));"
+  },
+  {
+   "name": "Cel_NMDecode",
+   "output": "float3",
+   "inputs": [
+    {
+     "pin": "NMRGB",
+     "from": {
+      "tex": "NormalMap",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "Intensity",
+     "from": {
+      "scalar": "Normal Map Intensity"
+     }
+    }
+   ],
+   "code": "return (NMRGB * 2.0 - 1.0) * max(Intensity, 0.0);"
+  },
+  {
+   "name": "Cel_NMApply",
+   "output": "float3",
+   "inputs": [
+    {
+     "pin": "N",
+     "from": {
+      "geom": "N_GEOM"
+     }
+    },
+    {
+     "pin": "Delta",
+     "from": {
+      "transform_t2w": "Cel_NMDecode"
+     }
+    },
+    {
+     "pin": "UseNM",
+     "from": {
+      "scalar": "Use Normal Map"
+     }
+    }
+   ],
+   "code": "float3 n = normalize(N);\nfloat3 nn = normalize(n + Delta);\nreturn normalize(lerp(n, nn, saturate(UseNM)));"
+  },
+  {
+   "name": "Cel_Rim",
+   "output": "float1",
+   "inputs": [
+    {
+     "pin": "N",
+     "from": {
+      "node": "Cel_NMApply"
+     }
+    },
+    {
+     "pin": "V",
+     "from": {
+      "geom": "VIEW_WS"
+     }
+    },
+    {
+     "pin": "Position",
+     "from": {
+      "scalar": "Rimlight Position"
+     }
+    },
+    {
+     "pin": "Falloff",
+     "from": {
+      "scalar": "Rimlight Falloff"
+     }
+    },
+    {
+     "pin": "Contrast",
+     "from": {
+      "scalar": "Rimlight Contrast"
+     }
+    },
+    {
+     "pin": "Intensity",
+     "from": {
+      "scalar": "Rimlight Intensity"
+     }
+    }
+   ],
+   "code": "float f = 1.0 - saturate(dot(normalize(N), normalize(V)));\nfloat rim = smoothstep(Position - Falloff, Position + Falloff, f);\nrim = pow(saturate(rim), max(Contrast, 0.001));\nreturn rim * Intensity;"
+  },
+  {
+   "name": "Cel_Inline",
+   "output": "float1",
+   "inputs": [
+    {
+     "pin": "N",
+     "from": {
+      "geom": "N_GEOM"
+     }
+    },
+    {
+     "pin": "V",
+     "from": {
+      "geom": "VIEW_WS"
+     }
+    },
+    {
+     "pin": "Position",
+     "from": {
+      "scalar": "Inline Position"
+     }
+    },
+    {
+     "pin": "Falloff",
+     "from": {
+      "scalar": "Inline Falloff"
+     }
+    },
+    {
+     "pin": "Intensity",
+     "from": {
+      "scalar": "Inline Intensity"
+     }
+    }
+   ],
+   "code": "float f = 1.0 - saturate(dot(normalize(N), normalize(V)));\nfloat up = smoothstep(Position - Falloff, Position, f);\nfloat dn = 1.0 - smoothstep(Position, Position + max(Falloff * 0.5, 0.001), f);\nreturn saturate(up * dn) * Intensity;"
+  },
+  {
+   "name": "Cel_Spec",
+   "output": "float1",
+   "inputs": [
+    {
+     "pin": "N",
+     "from": {
+      "node": "Cel_NMApply"
+     }
+    },
+    {
+     "pin": "L",
+     "from": {
+      "node": "Cel_LightDir"
+     }
+    },
+    {
+     "pin": "V",
+     "from": {
+      "geom": "VIEW_WS"
+     }
+    },
+    {
+     "pin": "Position",
+     "from": {
+      "scalar": "Specular Position"
+     }
+    },
+    {
+     "pin": "Falloff",
+     "from": {
+      "scalar": "Specular Falloff"
+     }
+    },
+    {
+     "pin": "Contrast",
+     "from": {
+      "scalar": "Specular Contrast"
+     }
+    },
+    {
+     "pin": "Intensity",
+     "from": {
+      "scalar": "Specular Intensity"
+     }
+    },
+    {
+     "pin": "MaskSpec",
+     "from": {
+      "tex": "Mask",
+      "out": "B"
+     }
+    },
+    {
+     "pin": "UseMaskSpec",
+     "from": {
+      "scalar": "Use Mask Specular"
+     }
+    }
+   ],
+   "code": "float3 h = normalize(normalize(L) + normalize(V));\nfloat nh = saturate(dot(normalize(N), h));\nfloat edge = max(Falloff, 0.001);\nfloat s = smoothstep(Position - edge, Position + edge * 0.5, nh);\ns = pow(s, 1.0 + max(Contrast, 0.0));\nreturn s * Intensity * lerp(1.0, saturate(MaskSpec), saturate(UseMaskSpec));"
+  },
+  {
+   "name": "Cel_HairSpec",
+   "output": "float1",
+   "inputs": [
+    {
+     "pin": "N",
+     "from": {
+      "node": "Cel_NMApply"
+     }
+    },
+    {
+     "pin": "L",
+     "from": {
+      "node": "Cel_LightDir"
+     }
+    },
+    {
+     "pin": "V",
+     "from": {
+      "geom": "VIEW_WS"
+     }
+    },
+    {
+     "pin": "Tangent",
+     "from": {
+      "geom": "TANGENT_WS"
+     }
+    },
+    {
+     "pin": "Noise",
+     "from": {
+      "tex": "HairSpec",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "Position",
+     "from": {
+      "scalar": "Specular Position"
+     }
+    },
+    {
+     "pin": "Falloff",
+     "from": {
+      "scalar": "Specular Falloff"
+     }
+    },
+    {
+     "pin": "Contrast",
+     "from": {
+      "scalar": "Specular Contrast"
+     }
+    },
+    {
+     "pin": "Intensity",
+     "from": {
+      "scalar": "Specular Intensity"
+     }
+    },
+    {
+     "pin": "HairFalloff",
+     "from": {
+      "scalar": "Hair Specular Falloff"
+     }
+    },
+    {
+     "pin": "HairDistortion",
+     "from": {
+      "scalar": "Hair Distortion"
+     }
+    },
+    {
+     "pin": "HairOffset",
+     "from": {
+      "scalar": "Hair Offset"
+     }
+    },
+    {
+     "pin": "HairWidth",
+     "from": {
+      "scalar": "Hair Specular Width"
+     }
+    },
+    {
+     "pin": "HairIntensity",
+     "from": {
+      "scalar": "Hair Specular Intensity"
+     }
+    }
+   ],
+   "code": "float3 n = normalize(N);\nfloat3 l = normalize(L);\nfloat3 v = normalize(V);\nfloat3 h = normalize(l + v);\nfloat3 t = normalize(Tangent);\nfloat nz = (Noise.r - 0.5) * 2.0;\nfloat3 np = normalize(n + t * nz * (HairDistortion * 4.0));\nfloat nh = saturate(dot(np, h));\nfloat c = saturate((nh - 0.5) * (1.0 + max(Contrast, 0.0)) + 0.5);\nfloat pos = saturate(Position - HairOffset * 0.25);\nfloat fall = max(Falloff * HairFalloff * 6.0, 0.001);\nfloat w = max(HairWidth * 0.015, 0.005);\nfloat rise = smoothstep(pos - fall, pos, c);\nfloat edge = 1.0 - smoothstep(pos + w, pos + w + fall, c);\nreturn saturate(rise * edge) * Intensity * HairIntensity;"
+  },
+  {
+   "name": "Cel_Cube",
+   "output": "float3",
+   "inputs": [
+    {
+     "pin": "CubeRGB",
+     "from": {
+      "tex": "Cubemap",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "N",
+     "from": {
+      "node": "Cel_NMApply"
+     }
+    },
+    {
+     "pin": "V",
+     "from": {
+      "geom": "VIEW_WS"
+     }
+    },
+    {
+     "pin": "Position",
+     "from": {
+      "scalar": "Cubemap Position"
+     }
+    },
+    {
+     "pin": "Falloff",
+     "from": {
+      "scalar": "Cubemap Falloff"
+     }
+    },
+    {
+     "pin": "Contrast",
+     "from": {
+      "scalar": "Cubemap Contrast"
+     }
+    },
+    {
+     "pin": "Intensity",
+     "from": {
+      "scalar": "Cubemap Intensity"
+     }
+    }
+   ],
+   "code": "float f = 1.0 - saturate(dot(normalize(N), normalize(V)));\nfloat pos = min(Position, 1.0);\nfloat k = saturate((f - pos) / max(Falloff, 0.001));\nk = k * k * (3.0 - 2.0 * k);\nk = pow(k, 1.0 + max(Contrast, 0.0));\nreturn CubeRGB * k * Intensity;"
+  },
+  {
+   "name": "Cel_CameraFade",
+   "output": "float1",
+   "inputs": [
+    {
+     "pin": "CamPos",
+     "from": {
+      "geom": "CAMPOS"
+     }
+    },
+    {
+     "pin": "WorldPos",
+     "from": {
+      "geom": "WORLDPOS"
+     }
+    },
+    {
+     "pin": "Near",
+     "from": {
+      "scalar": "Camera Fade Near"
+     }
+    },
+    {
+     "pin": "Far",
+     "from": {
+      "scalar": "Camera Fade Far"
+     }
+    },
+    {
+     "pin": "Enable",
+     "from": {
+      "scalar": "Enable Camera Fade"
+     }
+    }
+   ],
+   "code": "float d = distance(CamPos, WorldPos);\nfloat a = saturate((d - Near) / max(Far - Near, 0.001));\nreturn lerp(1.0, a, saturate(Enable));"
+  },
+  {
+   "name": "Cel_DissolveMask",
+   "output": "float1",
+   "inputs": [
+    {
+     "pin": "Noise",
+     "from": {
+      "tex": "DissolveNoise",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "DestroyAlpha",
+     "from": {
+      "scalar": "DestroyAlpha"
+     }
+    }
+   ],
+   "code": "float m = Noise.r - DestroyAlpha;\nreturn saturate(m * 1000.0 + 0.0001);"
+  },
+  {
+   "name": "Cel_DissolveEdge",
+   "output": "float1",
+   "inputs": [
+    {
+     "pin": "Noise",
+     "from": {
+      "tex": "DissolveNoise",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "DestroyAlpha",
+     "from": {
+      "scalar": "DestroyAlpha"
+     }
+    },
+    {
+     "pin": "EdgeWidth",
+     "from": {
+      "scalar": "Dissolve Edge Width"
+     }
+    }
+   ],
+   "code": "float m = Noise.r - DestroyAlpha;\nreturn saturate(1.0 - m / max(EdgeWidth, 0.001)) * step(0.0, m);"
+  },
+  {
+   "name": "Cel_Opacity",
+   "output": "float1",
+   "inputs": [
+    {
+     "pin": "MaskAlpha",
+     "from": {
+      "scalar": "MaskAlpha"
+     }
+    },
+    {
+     "pin": "Fade",
+     "from": {
+      "node": "Cel_CameraFade"
+     }
+    },
+    {
+     "pin": "FadeEnable",
+     "from": {
+      "scalar": "Enable Camera Fade"
+     }
+    },
+    {
+     "pin": "DissolveMask",
+     "from": {
+      "node": "Cel_DissolveMask"
+     }
+    }
+   ],
+   "code": "float a = MaskAlpha * lerp(1.0, Fade, saturate(FadeEnable));\nreturn saturate(a * DissolveMask);"
+  },
+  {
+   "name": "Cel_CurveX_L",
+   "output": "float1",
+   "inputs": [
+    {
+     "pin": "N",
+     "from": {
+      "geom": "N_GEOM"
+     }
+    },
+    {
+     "pin": "L",
+     "from": {
+      "node": "Cel_LightDir"
+     }
+    },
+    {
+     "pin": "LightGlobal",
+     "from": {
+      "scalar": "Light Global Intensity"
+     }
+    },
+    {
+     "pin": "Offset",
+     "from": {
+      "scalar": "Band Offset Curves"
+     }
+    },
+    {
+     "pin": "Smooth",
+     "from": {
+      "scalar": "Smooth Shadow Transition"
+     }
+    },
+    {
+     "pin": "MaskShade",
+     "from": {
+      "tex": "Mask",
+      "out": "G"
+     }
+    },
+    {
+     "pin": "ShadowMapInt",
+     "from": {
+      "scalar": "Shadow Map Intensity"
+     }
+    }
+   ],
+   "code": "float ndl = saturate(dot(normalize(N), normalize(L)) * LightGlobal);\nfloat x = saturate(ndl - Offset);\nfloat sm = saturate(MaskShade * max(ShadowMapInt, 0.0));\nx = x * (1.0 - saturate(sm));\nfloat d = 0.09 * max(Smooth, 0.0);\nreturn saturate(x + d);"
+  },
+  {
+   "name": "Cel_CurveX_R",
+   "output": "float1",
+   "inputs": [
+    {
+     "pin": "N",
+     "from": {
+      "geom": "N_GEOM"
+     }
+    },
+    {
+     "pin": "L",
+     "from": {
+      "node": "Cel_LightDir"
+     }
+    },
+    {
+     "pin": "LightGlobal",
+     "from": {
+      "scalar": "Light Global Intensity"
+     }
+    },
+    {
+     "pin": "Offset",
+     "from": {
+      "scalar": "Band Offset Curves"
+     }
+    },
+    {
+     "pin": "Smooth",
+     "from": {
+      "scalar": "Smooth Shadow Transition"
+     }
+    },
+    {
+     "pin": "MaskShade",
+     "from": {
+      "tex": "Mask",
+      "out": "G"
+     }
+    },
+    {
+     "pin": "ShadowMapInt",
+     "from": {
+      "scalar": "Shadow Map Intensity"
+     }
+    }
+   ],
+   "code": "float ndl = saturate(dot(normalize(N), normalize(L)) * LightGlobal);\nfloat x = saturate(ndl - Offset);\nfloat sm = saturate(MaskShade * max(ShadowMapInt, 0.0));\nx = x * (1.0 - saturate(sm));\nfloat d = 0.09 * max(Smooth, 0.0);\nreturn saturate(x - d);"
+  },
+  {
+   "name": "Cel_CurveUV1L",
+   "output": "float2",
+   "inputs": [
+    {
+     "pin": "X",
+     "from": {
+      "node": "Cel_CurveX_L"
+     }
+    },
+    {
+     "pin": "Slot",
+     "from": {
+      "scalar": "ColorRamp Day ID1"
+     }
+    }
+   ],
+   "code": "return float2(saturate(X), (Slot + 0.5) * 0.2);"
+  },
+  {
+   "name": "Cel_CurveUV1R",
+   "output": "float2",
+   "inputs": [
+    {
+     "pin": "X",
+     "from": {
+      "node": "Cel_CurveX_R"
+     }
+    },
+    {
+     "pin": "Slot",
+     "from": {
+      "scalar": "ColorRamp Day ID1"
+     }
+    }
+   ],
+   "code": "return float2(saturate(X), (Slot + 0.5) * 0.2);"
+  },
+  {
+   "name": "Cel_CurveUV2L",
+   "output": "float2",
+   "inputs": [
+    {
+     "pin": "X",
+     "from": {
+      "node": "Cel_CurveX_L"
+     }
+    },
+    {
+     "pin": "Slot",
+     "from": {
+      "scalar": "ColorRamp Day ID2"
+     }
+    }
+   ],
+   "code": "return float2(saturate(X), (Slot + 0.5) * 0.2);"
+  },
+  {
+   "name": "Cel_CurveUV2R",
+   "output": "float2",
+   "inputs": [
+    {
+     "pin": "X",
+     "from": {
+      "node": "Cel_CurveX_R"
+     }
+    },
+    {
+     "pin": "Slot",
+     "from": {
+      "scalar": "ColorRamp Day ID2"
+     }
+    }
+   ],
+   "code": "return float2(saturate(X), (Slot + 0.5) * 0.2);"
+  },
+  {
+   "name": "Cel_CurveUV3L",
+   "output": "float2",
+   "inputs": [
+    {
+     "pin": "X",
+     "from": {
+      "node": "Cel_CurveX_L"
+     }
+    },
+    {
+     "pin": "Slot",
+     "from": {
+      "scalar": "ColorRamp Day ID3"
+     }
+    }
+   ],
+   "code": "return float2(saturate(X), (Slot + 0.5) * 0.2);"
+  },
+  {
+   "name": "Cel_CurveUV3R",
+   "output": "float2",
+   "inputs": [
+    {
+     "pin": "X",
+     "from": {
+      "node": "Cel_CurveX_R"
+     }
+    },
+    {
+     "pin": "Slot",
+     "from": {
+      "scalar": "ColorRamp Day ID3"
+     }
+    }
+   ],
+   "code": "return float2(saturate(X), (Slot + 0.5) * 0.2);"
+  },
+  {
+   "name": "Cel_CurveUV4L",
+   "output": "float2",
+   "inputs": [
+    {
+     "pin": "X",
+     "from": {
+      "node": "Cel_CurveX_L"
+     }
+    },
+    {
+     "pin": "Slot",
+     "from": {
+      "scalar": "ColorRamp Day ID4"
+     }
+    }
+   ],
+   "code": "return float2(saturate(X), (Slot + 0.5) * 0.2);"
+  },
+  {
+   "name": "Cel_CurveUV4R",
+   "output": "float2",
+   "inputs": [
+    {
+     "pin": "X",
+     "from": {
+      "node": "Cel_CurveX_R"
+     }
+    },
+    {
+     "pin": "Slot",
+     "from": {
+      "scalar": "ColorRamp Day ID4"
+     }
+    }
+   ],
+   "code": "return float2(saturate(X), (Slot + 0.5) * 0.2);"
+  },
+  {
+   "name": "Cel_CurveUV5L",
+   "output": "float2",
+   "inputs": [
+    {
+     "pin": "X",
+     "from": {
+      "node": "Cel_CurveX_L"
+     }
+    },
+    {
+     "pin": "Slot",
+     "from": {
+      "scalar": "ColorRamp Day ID5"
+     }
+    }
+   ],
+   "code": "return float2(saturate(X), (Slot + 0.5) * 0.2);"
+  },
+  {
+   "name": "Cel_CurveUV5R",
+   "output": "float2",
+   "inputs": [
+    {
+     "pin": "X",
+     "from": {
+      "node": "Cel_CurveX_R"
+     }
+    },
+    {
+     "pin": "Slot",
+     "from": {
+      "scalar": "ColorRamp Day ID5"
+     }
+    }
+   ],
+   "code": "return float2(saturate(X), (Slot + 0.5) * 0.2);"
+  },
+  {
+   "name": "Cel_CurveTint",
+   "output": "float3",
+   "inputs": [
+    {
+     "pin": "C1L",
+     "from": {
+      "tex": "Curve1L",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "C1R",
+     "from": {
+      "tex": "Curve1R",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "C2L",
+     "from": {
+      "tex": "Curve2L",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "C2R",
+     "from": {
+      "tex": "Curve2R",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "C3L",
+     "from": {
+      "tex": "Curve3L",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "C3R",
+     "from": {
+      "tex": "Curve3R",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "C4L",
+     "from": {
+      "tex": "Curve4L",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "C4R",
+     "from": {
+      "tex": "Curve4R",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "C5L",
+     "from": {
+      "tex": "Curve5L",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "C5R",
+     "from": {
+      "tex": "Curve5R",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "MaskID",
+     "from": {
+      "tex": "Mask",
+      "out": "A"
+     }
+    },
+    {
+     "pin": "IDMapIntensity",
+     "from": {
+      "scalar": "ID Map Intensity"
+     }
+    },
+    {
+     "pin": "V1",
+     "from": {
+      "scalar": "Value to Mask ID 1"
+     }
+    },
+    {
+     "pin": "V2",
+     "from": {
+      "scalar": "Value to Mask ID 2"
+     }
+    },
+    {
+     "pin": "V3",
+     "from": {
+      "scalar": "Value to Mask ID 3"
+     }
+    },
+    {
+     "pin": "V4",
+     "from": {
+      "scalar": "Value to Mask ID 4"
+     }
+    },
+    {
+     "pin": "V5",
+     "from": {
+      "scalar": "Value to Mask ID 5"
+     }
+    }
+   ],
+   "code": "float id = saturate(MaskID * max(IDMapIntensity, 0.0));\nfloat w1 = max(0.0, 1.0 - abs(id - V1) * 24.0);\nfloat w2 = max(0.0, 1.0 - abs(id - V2) * 24.0);\nfloat w3 = max(0.0, 1.0 - abs(id - V3) * 24.0);\nfloat w4 = max(0.0, 1.0 - abs(id - V4) * 24.0);\nfloat w5 = max(0.0, 1.0 - abs(id - V5) * 24.0);\nfloat ws = w1 + w2 + w3 + w4 + w5;\nif (ws < 1e-4) { w1 = 1.0; ws = 1.0; }\nfloat3 c = w1 * (C1L + C1R) + w2 * (C2L + C2R) + w3 * (C3L + C3R) + w4 * (C4L + C4R) + w5 * (C5L + C5R);\nreturn saturate(c / (2.0 * ws));"
+  },
+  {
+   "name": "Cel_MatcapUV",
+   "output": "float2",
+   "inputs": [
+    {
+     "pin": "NView",
+     "from": {
+      "geom": "N_VIEW"
+     }
+    }
+   ],
+   "code": "return saturate(NView.xy * 0.5 + 0.5);"
+  },
+  {
+   "name": "Cel_Compose",
+   "output": "float3",
+   "inputs": [
+    {
+     "pin": "BaseRGB",
+     "from": {
+      "tex": "BaseColor",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "EmissiveMask",
+     "from": {
+      "tex": "BaseColor",
+      "out": "A"
+     }
+    },
+    {
+     "pin": "T",
+     "from": {
+      "node": "Cel_SelectT"
+     }
+    },
+    {
+     "pin": "LightTint",
+     "from": {
+      "node": "Cel_LightTint"
+     }
+    },
+    {
+     "pin": "LightColor",
+     "from": {
+      "vector": "Light Color"
+     }
+    },
+    {
+     "pin": "ShadowColor",
+     "from": {
+      "vector": "Shadow Color"
+     }
+    },
+    {
+     "pin": "ShadowInt",
+     "from": {
+      "scalar": "Shadow Global Intensity"
+     }
+    },
+    {
+     "pin": "LightGlobal",
+     "from": {
+      "scalar": "Light Global Intensity"
+     }
+    },
+    {
+     "pin": "RimMask",
+     "from": {
+      "node": "Cel_Rim"
+     }
+    },
+    {
+     "pin": "RimColor",
+     "from": {
+      "vector": "Rimlight Color"
+     }
+    },
+    {
+     "pin": "UseRim",
+     "from": {
+      "scalar": "Use Rimlight"
+     }
+    },
+    {
+     "pin": "InlineMask",
+     "from": {
+      "node": "Cel_Inline"
+     }
+    },
+    {
+     "pin": "InlineColor",
+     "from": {
+      "vector": "Inline Color"
+     }
+    },
+    {
+     "pin": "UseInline",
+     "from": {
+      "scalar": "Use Inline"
+     }
+    },
+    {
+     "pin": "SpecMask",
+     "from": {
+      "node": "Cel_Spec"
+     }
+    },
+    {
+     "pin": "SpecColor",
+     "from": {
+      "vector": "Specular Color"
+     }
+    },
+    {
+     "pin": "UseSpec",
+     "from": {
+      "scalar": "Use Specular"
+     }
+    },
+    {
+     "pin": "HairMask",
+     "from": {
+      "node": "Cel_HairSpec"
+     }
+    },
+    {
+     "pin": "HairColor",
+     "from": {
+      "vector": "Hair Specular Color"
+     }
+    },
+    {
+     "pin": "UseHair",
+     "from": {
+      "scalar": "Use Hair Specular"
+     }
+    },
+    {
+     "pin": "CubeCol",
+     "from": {
+      "node": "Cel_Cube"
+     }
+    },
+    {
+     "pin": "UseCube",
+     "from": {
+      "scalar": "Use Cubemap"
+     }
+    },
+    {
+     "pin": "EmissiveColor",
+     "from": {
+      "vector": "Emissive Color"
+     }
+    },
+    {
+     "pin": "EmissiveInt",
+     "from": {
+      "scalar": "Emissive Intensity"
+     }
+    },
+    {
+     "pin": "UseEmissive",
+     "from": {
+      "scalar": "Use Emissive"
+     }
+    },
+    {
+     "pin": "HitFlashColor",
+     "from": {
+      "vector": "HitFlashColor"
+     }
+    },
+    {
+     "pin": "HitFlashAlpha",
+     "from": {
+      "scalar": "HitFlashAlpha"
+     }
+    },
+    {
+     "pin": "MaskShadow",
+     "from": {
+      "tex": "Mask",
+      "out": "G"
+     }
+    },
+    {
+     "pin": "UseMaskShadow",
+     "from": {
+      "scalar": "Use Mask Shadow"
+     }
+    },
+    {
+     "pin": "MaskID",
+     "from": {
+      "tex": "Mask",
+      "out": "A"
+     }
+    },
+    {
+     "pin": "UseMaskID",
+     "from": {
+      "scalar": "Use Mask ID"
+     }
+    },
+    {
+     "pin": "IDLightColor",
+     "from": {
+      "vector": "Mask ID Light Color"
+     }
+    },
+    {
+     "pin": "IDShadowColor",
+     "from": {
+      "vector": "Mask ID Shadow Color"
+     }
+    },
+    {
+     "pin": "CurveTint",
+     "from": {
+      "node": "Cel_CurveTint"
+     }
+    },
+    {
+     "pin": "UseCurve",
+     "from": {
+      "scalar": "Use Curve Band"
+     }
+    },
+    {
+     "pin": "ShadowOpacity",
+     "from": {
+      "scalar": "Shadow Opacity"
+     }
+    },
+    {
+     "pin": "UseMetallic",
+     "from": {
+      "scalar": "Use Metallic"
+     }
+    },
+    {
+     "pin": "MaskMetal",
+     "from": {
+      "tex": "Mask",
+      "out": "R"
+     }
+    },
+    {
+     "pin": "UseMetalMask",
+     "from": {
+      "scalar": "Use Metallic Map as Metallic Mask"
+     }
+    },
+    {
+     "pin": "MetalMapInt",
+     "from": {
+      "scalar": "Metallic Map Intensity"
+     }
+    },
+    {
+     "pin": "MatcapRGB",
+     "from": {
+      "tex": "Matcap",
+      "out": "RGB"
+     }
+    },
+    {
+     "pin": "M_Position",
+     "from": {
+      "scalar": "Matcap Position"
+     }
+    },
+    {
+     "pin": "M_Falloff",
+     "from": {
+      "scalar": "Matcap Falloff"
+     }
+    },
+    {
+     "pin": "M_Contrast",
+     "from": {
+      "scalar": "Matcap Contrast"
+     }
+    },
+    {
+     "pin": "M_Intensity",
+     "from": {
+      "scalar": "Matcap Intensity"
+     }
+    },
+    {
+     "pin": "M_Opacity",
+     "from": {
+      "scalar": "Matcap Opacity"
+     }
+    },
+    {
+     "pin": "MetalLightColor",
+     "from": {
+      "vector": "Metallic Light Color"
+     }
+    },
+    {
+     "pin": "MetalShadowColor",
+     "from": {
+      "vector": "Metallic Shadow Color"
+     }
+    }
+   ],
+   "code": "float3 shadow = max(ShadowColor, 0.0) * ShadowInt * saturate(ShadowOpacity);\nfloat3 lightc = max(LightTint, 0.0) * max(LightColor, 0.0) * LightGlobal;\n// T_Mask: R=Metallic G=Shadow B=Specular A=ID（原版 Lightmap 通道语义）\nshadow *= lerp(1.0, saturate(MaskShadow), saturate(UseMaskShadow));\nfloat idf = saturate(MaskID) * saturate(UseMaskID);\nshadow = lerp(shadow, max(IDShadowColor, 0.0) * ShadowInt, idf);\nlightc = lerp(lightc, max(IDLightColor, 0.0) * LightGlobal, idf);\nfloat3 baseShaded = BaseRGB * lerp(shadow, lightc, saturate(T));\nfloat3 curveShaded = BaseRGB * max(CurveTint, 0.0) * max(LightTint, 0.0) * max(LightColor, 0.0) * LightGlobal;\nfloat3 col = lerp(baseShaded, curveShaded, saturate(UseCurve));\ncol += max(RimColor, 0.0) * RimMask * saturate(UseRim);\ncol += max(InlineColor, 0.0) * InlineMask * saturate(UseInline);\ncol += max(SpecColor, 0.0) * SpecMask * saturate(UseSpec);\ncol += max(HairColor, 0.0) * HairMask * saturate(UseHair) * BaseRGB;\ncol += max(CubeCol, 0.0) * saturate(UseCube);\ncol += max(EmissiveColor, 0.0) * EmissiveMask * EmissiveInt * saturate(UseEmissive);\nfloat metalMask = saturate(lerp(1.0, saturate(MaskMetal * max(MetalMapInt, 0.0)), saturate(UseMetalMask)) * saturate(UseMetallic));\nif (metalMask > 0.0001)\n{\n    float mc = saturate(MatcapRGB.r);\n    float mk = saturate((mc - M_Position) / max(M_Falloff, 0.001));\n    mk = pow(mk, 1.0 + max(M_Contrast, 0.0));\n    float3 metalLit = max(MetalLightColor, 0.0) * max(LightTint, 0.0) * max(LightColor, 0.0) * LightGlobal * M_Intensity;\n    float3 metalShade = max(MetalShadowColor, 0.0) * max(ShadowColor, 0.0) * ShadowInt * M_Intensity;\n    float3 metalTone = lerp(metalShade, metalLit, saturate(T));\n    float3 curveMod = lerp(float3(1.0, 1.0, 1.0), max(CurveTint, 0.0), saturate(UseCurve));\n    float3 metalCol = metalTone * curveMod * mk;\n    col = lerp(col, lerp(col, metalCol, saturate(M_Opacity)), metalMask);\n}\ncol = lerp(col, HitFlashColor, saturate(HitFlashAlpha));\nreturn max(col, 0.0);"
+  }
+ ],
+ "materialOutputs": {
+  "EmissiveColor": "Cel_Compose",
+  "OpacityMask": "Cel_Opacity"
+ },
+ "instances": [
+  {
+   "name": "MI_Ellen_Body_Cel",
+   "sourceSlot": "MI_Ellen_Body",
+   "scalars": {
+    "Use Emissive": 1.0,
+    "Band Number": 4.0,
+    "Band Contrast": 1.2,
+    "Emissive Intensity": -0.108401
+   },
+   "vectors": {
+    "Light Color": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "Shadow Color": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "Emissive Color": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "textures": {
+    "T_BaseColor": "/Game/zzz/Character/Ellen/Model/SK_Ellen/Textures/Ellen_Body_Map1_D"
+   }
+  },
+  {
+   "name": "MI_Ellen_Face_Cel",
+   "sourceSlot": "MI_Ellen_Face",
+   "scalars": {
+    "Use Face Shadow": 1.0,
+    "Use Rimlight": 1.0,
+    "Use Cubemap": 1.0,
+    "Use Emissive": 1.0,
+    "Band Number": 4.616,
+    "Band Contrast": 2.295,
+    "Face Shadow Smoothness": 1.0,
+    "Face Invert": 0.0,
+    "Emissive Intensity": 1.13208,
+    "Rimlight Position": 0.6,
+    "Rimlight Falloff": 0.05,
+    "Rimlight Contrast": 1.0,
+    "Rimlight Intensity": 0.05,
+    "Cubemap Position": 1.373481,
+    "Cubemap Falloff": 0.5648,
+    "Cubemap Contrast": 0.0,
+    "Cubemap Intensity": 0.0976
+   },
+   "vectors": {
+    "Light Color": [
+     1.0,
+     0.9412,
+     0.9333,
+     1
+    ],
+    "Shadow Color": [
+     1.0,
+     0.9333,
+     0.9333,
+     1
+    ],
+    "Emissive Color": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "textures": {
+    "T_BaseColor": "/Game/zzz/Character/Ellen/Model/SK_Ellen/Textures/Ellen_Face_D",
+    "T_FaceShadow": "/Game/zzz/Rendering/CelShader/Textures/T_Mermaid_FaceShadow_M",
+    "T_Cubemap": "/Game/zzz/Rendering/CelShader/Textures/T_HDRI_WhiteCubemap"
+   }
+  },
+  {
+   "name": "MI_Ellen_Hair_Cel",
+   "sourceSlot": "MI_Ellen_Hair",
+   "scalars": {
+    "Use Hair Specular": 1.0,
+    "Use Normal Map": 1.0,
+    "Use Rimlight": 1.0,
+    "Use Inline": 1.0,
+    "Use Specular": 1.0,
+    "Use Cubemap": 1.0,
+    "Use Emissive": 1.0,
+    "Band Number": 12.575978,
+    "Band Softness": 0.2,
+    "Band Contrast": 1.0,
+    "Emissive Intensity": 1.248571,
+    "Rimlight Intensity": 0.215569,
+    "Inline Position": 0.8,
+    "Inline Falloff": 0.1,
+    "Inline Intensity": 0.4,
+    "Specular Position": 0.8,
+    "Specular Falloff": 0.05,
+    "Specular Contrast": 0.0,
+    "Specular Intensity": 3.0,
+    "Hair Specular Falloff": 1.554002,
+    "Hair Distortion": 0.0552,
+    "Hair Offset": 0.152136,
+    "Hair Specular Width": 2.611429,
+    "Hair Specular Intensity": 1.0,
+    "Cubemap Position": 0.0,
+    "Cubemap Falloff": 1.0,
+    "Cubemap Contrast": 0.0,
+    "Cubemap Intensity": 1.0,
+    "Normal Map Intensity": 1.0
+   },
+   "vectors": {
+    "Light Color": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "Shadow Color": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "Emissive Color": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "textures": {
+    "T_BaseColor": "/Game/zzz/Character/Ellen/Model/SK_Ellen/Textures/Ellen_Body_Map2_D",
+    "T_NormalMap": "/Game/zzz/Character/Ellen/Model/SK_Ellen/Textures/Ellen_Body_Map2_N",
+    "T_HairSpec": "/Game/zzz/Rendering/CelShader/Textures/T_Hair_01_M",
+    "T_Cubemap": "/Game/zzz/Rendering/CelShader/Textures/T_HDRI_WhiteCubemap"
+   }
+  },
+  {
+   "name": "MI_Ellen_Weapon_Cel",
+   "sourceSlot": "MI_Ellen_Weapon",
+   "scalars": {
+    "Use Normal Map": 1.0,
+    "Band Number": 4.0,
+    "Band Contrast": 1.2,
+    "Emissive Intensity": 0.0
+   },
+   "vectors": {
+    "Light Color": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "Shadow Color": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "Emissive Color": [
+     1,
+     1,
+     1,
+     1
+    ]
+   },
+   "textures": {
+    "T_BaseColor": "/Game/zzz/Character/Ellen/Model/SK_Ellen/Textures/Ellen_Weapon_D",
+    "T_NormalMap": "/Game/zzz/Character/Ellen/Model/SK_Ellen/Textures/Ellen_Weapon_N"
+   }
+  }
+ ],
+ "meshAssignment": {
+  "slots": {
+   "MI_Ellen_Body": "MI_Ellen_Body_Cel",
+   "MI_Ellen_Face": "MI_Ellen_Face_Cel",
+   "MI_Ellen_Hair": "MI_Ellen_Hair_Cel",
+   "MI_Ellen_Weapon": "MI_Ellen_Weapon_Cel"
+  },
+  "note": "新 MI 新建在 /Game/zzz/Rendering/CelShader/MI/，不覆盖 /Game/zzz/Character/Ellen/.../Materials/ 下 glTF 导入生成的同名 MI；在 SK_Ellen 材质槽里手动把父材质换成新 MI。"
+ },
+ "driverParameters": {
+  "class": "AZCCelLightDriver",
+  "module": "ZC_Presentation",
+  "params": [
+   "Cel_SunVector",
+   "Cel_MoonVector",
+   "Cel_SunColor",
+   "Cel_SunIntensity",
+   "Cel_MoonColor",
+   "Cel_MoonIntensity",
+   "Cel_FaceForward",
+   "Cel_FaceRight"
+  ]
+ }
+}
